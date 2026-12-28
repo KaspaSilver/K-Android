@@ -136,7 +136,6 @@ object WalletOnly {
         R.string.this_is_the_public_half_of_your to R.string.wo56_public_half_main,
         R.string.wo56_kpub_chatting_blurb to R.string.wo56_kpub_main_blurb,
         R.string.seed_phrase_explainer_master_key to R.string.wo56_master_key_main,
-        R.string.fund09c_receive_kaspa_sub to R.string.wo56_receive_kaspa_sub_main,
         R.string.portfolio_fees_empty_hint to R.string.wo56_fees_empty_main,
         R.string.when_a_spending_address_receives_kaspa_from to R.string.wo56_notify_receive_main,
         R.string.kpui_notif_empty_all to R.string.wo56_notif_empty_main,

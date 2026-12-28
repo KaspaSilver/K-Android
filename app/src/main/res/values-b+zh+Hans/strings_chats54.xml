@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">此房间已恢复使用应用的索引器。</string>
     <string name="c54_room_indexer_updated">已更新 #%1$s 的索引器。</string>
     <string name="c54_room_could_not_reach">无法连接：%1$s</string>
-    <string name="c54_tap_open_your_chat">点按以打开你的聊天。</string>
-    <string name="c54_tap_start_chat_on_k">点按以在 K 上开始聊天。</string>
+    <string name="c54_tap_open_your_chat">点按查看个人资料</string>
+    <string name="c54_tap_start_chat_on_k">点按查看个人资料</string>
     <string name="c54_stop_recording">停止录音</string>
     <string name="c54_send_voice_message">发送语音消息</string>
 </resources>

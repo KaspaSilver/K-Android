@@ -122,7 +122,7 @@ import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaUnit
 import com.kachat.app.util.KsptCodec
 import com.kachat.app.viewmodels.ColdStorageViewModel
-import com.kachat.app.viewmodels.WalletViewModel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -146,10 +146,6 @@ private const val KASSIGNER_VIDEO_URL = "https://youtu.be/eTplBPaoUH8"
 fun ColdStorageListScreen(
     /** Opens one account's addresses ([ColdStorageDetailScreen]). */
     onOpenAccount: (String) -> Unit,
-    /** The backup banner's tap: Back Up Account. */
-    onOpenAccountBackup: () -> Unit,
-    // MainShell's one WalletViewModel, for the backup banner (see PortfolioScreen).
-    walletViewModel: WalletViewModel,
     viewModel: ColdStorageViewModel = hiltViewModel(),
     /** Pushed from the Wallet tab: a back button (iOS a512e744). */
     onBack: (() -> Unit)? = null,
@@ -276,7 +272,6 @@ fun ColdStorageListScreen(
             MainPageHeader(
                 title = stringResource(R.string.cold_storage),
                 onBack = onBack,
-                // No backup strip: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
             )
         },
         floatingActionButtonPosition = FabPosition.Center,
@@ -1699,6 +1694,10 @@ private fun ColdSendFlow(
     var showSignedScanner by remember { mutableStateOf(false) }
     var showRecipientScanner by remember { mutableStateOf(false) }
     var isEstimatingMax by remember { mutableStateOf(false) }
+    /** The amount Max last set: while it's still the amount, a new fee works Max out again (iOS 03fbc59c, audit 2026-12-26 M4). */
+    var maxSetAmount by remember { mutableStateOf<String?>(null) }
+    var maxJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var maxProblem by remember { mutableStateOf<String?>(null) }
     // Coin control — null means automatic (greedy, largest-first) selection; non-null fixes the
     // exact input set the user picked instead.
     var manualUtxos by remember { mutableStateOf<List<UtxoEntry>?>(null) }
@@ -1747,6 +1746,40 @@ private fun ColdSendFlow(
     val compoundsIntoItself = isCompoundMode && !isQuantumSource
     val sigScriptSize = remember(fromAddress) { ColdStorageSendEngine.signatureScriptSize(fromAddress) }
 
+    /** The amount is what Max set (or Compound's, which is always Max) (iOS 03fbc59c). */
+    fun usedMax(): Boolean = if (isCompoundMode) manualUtxos != null else maxSetAmount != null && maxSetAmount == amountText
+
+    /** Works Max out for [recipient], canceling the estimate before it. The rate and the coins are read as they are after
+     *  the change that asked for this (iOS 03fbc59c `setMaxAmount`). */
+    fun startMax(recipient: String) {
+        isEstimatingMax = true
+        maxJob?.cancel()
+        maxJob = coroutineScope.launch {
+            // Room for the fee at the chosen per-gram rate (iOS bf7867f7)
+            val rate = com.kachat.app.util.ColdSendFeeModel.chosenFeeRate(
+                liveFeeRateSompiPerGram ?: com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM,
+                feeTier.multiplier, customFeeRateSompiPerGram,
+            )
+            try {
+                val maxSompi = viewModel.estimateMaxAmount(fromAddress, rate, manualUtxos, 1L, null, toAddress = recipient)
+                ensureActive()
+                // exact to the sompi (iOS e0ecf6ec, audit 2026-11-29): a Double lost the last
+                // sompi on a large balance and could ask for more than Max
+                maxSetAmount = fiatAmountState.setMaxSompi(maxSompi, fiatPriceInCurrency)
+                isEstimatingMax = false
+            } catch (e: Exception) {
+                // a newer estimate took its place, or the screen closed: nothing touched
+                ensureActive()
+                // the old amount is over what's there at the new fee: none, and the next fee or coin change asks again
+                fiatAmountState.onDisplayTextChange("", fiatPriceInCurrency)
+                amountText = ""
+                maxSetAmount = ""
+                isEstimatingMax = false
+                maxProblem = com.kachat.app.util.UserFacingError.message(e, somethingWentWrong)
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         liveFeeRateSompiPerGram = viewModel.fetchQuotedFeeRateSompiPerGram()
         if (isCompoundMode) {
@@ -1777,17 +1810,8 @@ private fun ColdSendFlow(
             }
             manualUtxos = compound.utxos
             compoundHasMoreRounds = compound.hasMore
-            isEstimatingMax = true
-            try {
-                // a compound pays itself: priced at its own script (iOS 5848fb0)
-                val maxSompi = viewModel.estimateMaxAmount(fromAddress, liveFeeRateSompiPerGram, compound.utxos, toAddress = toAddress)
-                // exact to the sompi (iOS e0ecf6ec): a Double lost the last sompi on a large balance
-                fiatAmountState.setMaxSompi(maxSompi, fiatPriceInCurrency)
-            } catch (e: Exception) {
-                // Leave the amount untouched on failure — same as the Max button itself.
-            } finally {
-                isEstimatingMax = false
-            }
+            // a compound pays itself: priced at its own script (iOS 5848fb0)
+            startMax(toAddress)
         }
     }
 
@@ -2048,27 +2072,15 @@ private fun ColdSendFlow(
         }
     }
 
-    val setMaxAmount: () -> Unit = {
-        if (hasValidRecipient) {
-            coroutineScope.launch {
-                isEstimatingMax = true
-                try {
-                    // Room for the fee at the chosen per-gram rate (iOS bf7867f7)
-                    val maxSompi = viewModel.estimateMaxAmount(
-                        fromAddress, feeRateOverrideSompi, manualUtxos, 1L, null,
-                        toAddress = effectiveAddress.trim()
-                    )
-                    // exact to the sompi (iOS e0ecf6ec, audit 2026-11-29): a Double lost the last
-                    // sompi on a large balance and could ask for more than Max
-                    fiatAmountState.setMaxSompi(maxSompi, fiatPriceInCurrency)
-                } catch (e: Exception) {
-                    // Leave the amount untouched on failure — same as iOS.
-                } finally {
-                    isEstimatingMax = false
-                }
-            }
-        }
+    val setMaxAmount: () -> Unit = { if (hasValidRecipient) startMax(effectiveAddress.trim()) }
+
+    // A new fee takes another bite out of a Max: it's worked out again, or the total goes over what's there and building it
+    // fails (iOS 03fbc59c `feeRateChanged`, audit 2026-12-26 M4).
+    LaunchedEffect(feeTier, customFeeRateSompiPerGram, liveFeeRateSompiPerGram) {
+        if (usedMax()) setMaxAmount()
     }
+
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.max), maxProblem) { maxProblem = null }
 
     // The recipient scanner and coin control are sheets over the send, as iOS's ColdSendFlowView
     // presents its QRScannerView and CoinControlView.
@@ -2113,7 +2125,12 @@ private fun ColdSendFlow(
             // just spent: listed greyed out with why (iOS 5848fb0)
             fetchCoinsWithReasons = { addr -> viewModel.fetchCoinControlCoins(addr) },
             initialSelection = manualUtxos,
-            onDone = { selection -> manualUtxos = selection },
+            onDone = { selection ->
+                // other coins hold another Max (iOS 03fbc59c)
+                val wasMax = usedMax()
+                manualUtxos = selection
+                if (wasMax) setMaxAmount()
+            },
             onDismiss = { showCoinControl = false },
             // KasSigner signs at most this many inputs per transaction.
             maxSelection = com.kachat.app.util.KsptCodec.MAX_INPUTS,
@@ -2279,7 +2296,8 @@ private fun ColdSendFlow(
                             onCancel = onDone,
                             // (iOS 46bde0ad "Building the transaction…")
                             continueTitle = if (isBuilding) stringResource(R.string.token_building_transaction) else stringResource(R.string.build_unsigned_transaction),
-                            canContinue = canBuild && !isBuilding,
+                            // held while Max is worked out again (iOS 03fbc59c)
+                            canContinue = canBuild && !isBuilding && !isEstimatingMax,
                             // a fee past 1 KAS asks "Use a High Fee?" before the KasSigner is handed anything to sign
                             // (iOS 1c54aa68 `buildAfterFeeCheck`, audit 2026-12-10-2 M1)
                             onContinue = {
@@ -2369,6 +2387,7 @@ private fun ColdSendFlow(
                                         feeDraft = KaspaUnit.plain(effectiveFeeSompi)
                                         go(ColdFormStep.FEE)
                                     },
+                                    isCustomFee = customFeeRateSompiPerGram != null, // iOS f4e704f4
                                 )
                             }
                         }
@@ -2538,7 +2557,7 @@ private fun ColdSendFlow(
             }
         },
     )
-    // Put away without Use It (Cancel, a tap outside, a refused presentation): the transaction built with a fee nobody said
+    // Put away without Use It (Cancel, a refused presentation): the transaction built with a fee nobody said
     // yes to is let go, and the form stays (iOS 953af3a1 `onCancel`). Use It clears it first, in the same tap.
     LaunchedEffect(askHighFee, highFeeBuilt) {
         if (!askHighFee && highFeeBuilt != null && screen == ColdSendScreen.Form) {
@@ -3246,7 +3265,6 @@ private fun ColdTransactionActionsSheet(
                 )
             )
         }
-        // a tap outside is the last choice
         add(FloatingActionItem(tr(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
     com.kachat.app.ui.components.PanelQuestion(

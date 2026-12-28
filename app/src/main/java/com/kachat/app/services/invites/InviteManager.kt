@@ -318,6 +318,21 @@ class InviteManager @Inject constructor(
             return _made.value.filter { ended[it.address] == null }.sortedByDescending { it.createdAt }.map { it.address.lowercase() }
         }
 
+    /** When each link goes back to the pot by itself (address -> epoch ms), for the push handler's words: canceled before then,
+     *  "Nobody opened your invite" after (iOS 03fbc59c). None while another account's are loaded, as [waitingAddresses]. */
+    val linkEnds: Map<String, Long>
+        get() {
+            if (account == null || account != signedIn()) {
+                load()
+                return emptyMap()
+            }
+            val life = contracts.linkBack
+            // the first of two at one address counts, as on iPhone
+            return _made.value.asReversed().associate {
+                it.address.lowercase() to com.kachat.app.services.covenants.GiftLinkWatchRules.inviteEndsAt(it.createdAt, life)
+            }
+        }
+
     /** Delete Account: everything saved of [walletAddress] (iOS `WalletManager.removeLocalData`). */
     fun removeAllData(walletAddress: String) {
         // nothing is written back from here on, then gone before this returns

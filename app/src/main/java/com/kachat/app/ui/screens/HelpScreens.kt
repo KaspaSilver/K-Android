@@ -484,7 +484,7 @@ fun HelpGuidesSection(
         HelpRow(
             Icons.Default.AutoAwesome,
             stringResource(R.string.welcome_guide),
-            stringResource(R.string.kg_welcome_body),
+            stringResource(R.string.s561_guide_help_note),
             onWelcomeGuide,
         )
         // KaPay's two guides (iOS 148a5331, all-in-one), beside the Welcome Guide.
@@ -492,8 +492,8 @@ fun HelpGuidesSection(
         HelpRow(
             // iOS person.text.rectangle
             Icons.Outlined.Badge,
-            stringResource(R.string.kg_names_help_title),
-            stringResource(R.string.kg_names_help_body),
+            stringResource(R.string.s561_usernames_guide),
+            stringResource(R.string.s561_usernames_guide_note),
             onKachatNamesGuide,
         )
         SettingsDivider(inset = 60.dp)

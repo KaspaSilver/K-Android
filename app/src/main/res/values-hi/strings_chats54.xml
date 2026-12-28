@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">यह रूम फिर से ऐप के इंडेक्सर का उपयोग करता है।</string>
     <string name="c54_room_indexer_updated">#%1$s के लिए इंडेक्सर अपडेट किया गया।</string>
     <string name="c54_room_could_not_reach">उस तक नहीं पहुंच सके: %1$s</string>
-    <string name="c54_tap_open_your_chat">अपनी चैट खोलने के लिए टैप करें।</string>
-    <string name="c54_tap_start_chat_on_k">K पर चैट शुरू करने के लिए टैप करें।</string>
+    <string name="c54_tap_open_your_chat">प्रोफ़ाइल देखने के लिए टैप करें</string>
+    <string name="c54_tap_start_chat_on_k">प्रोफ़ाइल देखने के लिए टैप करें</string>
     <string name="c54_stop_recording">रिकॉर्डिंग रोकें</string>
     <string name="c54_send_voice_message">वॉइस संदेश भेजें</string>
 </resources>

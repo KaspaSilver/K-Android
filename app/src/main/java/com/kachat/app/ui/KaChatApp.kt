@@ -193,7 +193,7 @@ internal fun dockOwnerTab(route: String?): AppTab? = when (route) {
 
 /**
  * Routes Android pushes for pages iOS presents over its tabs as a sheet or a full-screen cover, checked against iOS: Settings'
- * Seed Phrase and Account Backup (sheets), Wallet's Back Up reminder (a sheet), a chat's and a group's info
+ * Seed Phrase and Account Backup (sheets), the backup check (a sheet), a chat's and a group's info
  * (sheets), Message Requests (a sheet), a chess game from a chat (a full-screen cover), Open Source Licenses (a sheet), Edit
  * KaChat Profile (a sheet), the .kachat guide from Help (a full-screen cover), the Welcome Guide replayed from Help (a
  * full-screen cover), KaPlay's player card (a sheet), and Language and Currency (iOS's pickers, a menu over the page). The
@@ -1200,7 +1200,7 @@ fun MainShell(
         // 2026-11-24 #20); KaPost's own Chat button opens the chat as before.
         val known = chatViewModel.isKnownChatPartner(address)
         // A bot's link (its Share, iOS 63daa3ed, owner 2026-12-10) opens its chat: a bot has no profile to see first, and
-        // starting it is safe (it's always in Chats). One that can't be messaged here opens User Info, as anyone's.
+        // starting it is safe (it's added to Chats, iOS 1e5ef6ca). One that can't be messaged here opens User Info, as anyone's.
         val bot = com.kachat.app.models.KaChatBot.bot(address)?.takeIf { it.unavailableReasonRes == null }
         val botName = bot?.let { com.kachat.app.models.KaChatBot.name(it.address) }
         // pushed over what's open (the chat it was tapped in stays under it), but never over a send that's running: once
@@ -1306,21 +1306,32 @@ fun MainShell(
     // never in the Welcome Guide's launch, nor over anything iOS presents over its tabs - a sheet, a dialog, a full-screen
     // page (as a route or drawn in place), another panel or the accounts menu.
     val starterTipsView = androidx.compose.ui.platform.LocalView.current
+    val opensAreHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true
+    val nothingOverTabs: () -> Boolean = {
+        val routes = navController.currentBackStack.value.map { it.destination.route }
+        com.kachat.app.ui.screens.StarterTipsRules.screenIsFree(
+            windowFocused = starterTipsView.hasWindowFocus(),
+            panelUp = com.kachat.app.ui.components.PanelPresence.isAnyUp,
+            accountMenuUp = showAccountMenu,
+            presentedRoute = navController.currentDestination?.route.let { it in iosPresentedRoutes || it?.startsWith("welcome_guide") == true },
+            presentedCover = com.kachat.app.ui.screens.DockCover.presented ||
+                com.kachat.app.ui.screens.KaPostsDock.threadOpen ||
+                // a section full screen with Kaspa Hub off the dock (iOS `NoHubSectionCover`, a full-screen cover)
+                (hubInFront(routes) && AppTab.HUB !in DockLayout.dock.value),
+        )
+    }
+    // Before them, the backup while it's owed, each time K opens (iOS f4e704f4 `BackupReminderPresenter`, owner 2026-12-25)
+    com.kachat.app.ui.screens.BackupReminderHost(
+        viewModel = walletViewModel,
+        isHeld = opensAreHeld,
+        currentRoute = currentTopRoute,
+        screenIsFree = nothingOverTabs,
+        onBackUp = { navController.navigate("account_backup") },
+        onCheck = { navController.navigate("backup_hygiene") },
+    )
     com.kachat.app.ui.screens.StarterTipsHost(
-        isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
-        screenIsFree = {
-            val routes = navController.currentBackStack.value.map { it.destination.route }
-            com.kachat.app.ui.screens.StarterTipsRules.screenIsFree(
-                windowFocused = starterTipsView.hasWindowFocus(),
-                panelUp = com.kachat.app.ui.components.PanelPresence.isAnyUp,
-                accountMenuUp = showAccountMenu,
-                presentedRoute = navController.currentDestination?.route.let { it in iosPresentedRoutes || it?.startsWith("welcome_guide") == true },
-                presentedCover = com.kachat.app.ui.screens.DockCover.presented ||
-                    com.kachat.app.ui.screens.KaPostsDock.threadOpen ||
-                    // a section full screen with Kaspa Hub off the dock (iOS `NoHubSectionCover`, a full-screen cover)
-                    (hubInFront(routes) && AppTab.HUB !in DockLayout.dock.value),
-            )
-        },
+        isHeld = opensAreHeld,
+        screenIsFree = nothingOverTabs,
         onClaimUsername = { KachatDeepLink.pendingTab.value = true },
         onFindPublicChats = {
             com.kachat.app.ui.screens.AddPublicChatRoute.pending.value = true
@@ -1709,6 +1720,16 @@ fun MainShell(
                             val dockScope = this
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                // a question on the screen waits for its answer: the dock takes the touch and does
+                                // nothing with it (iOS f4e704f4 `PanelGuard`)
+                                if (com.kachat.app.ui.components.PanelPresence.mustAnswer) {
+                                    down.consume()
+                                    do {
+                                        val held = awaitPointerEvent(PointerEventPass.Initial)
+                                        held.changes.forEach { it.consume() }
+                                    } while (held.changes.any { it.pressed })
+                                    return@awaitEachGesture
+                                }
                                 var sliding = false
                                 // Profile held, or pressed and slid up: the saved accounts, and the finger
                                 // slides to one and lets go (iOS 1de489f0, owner 2026-12-03). Kaspa Hub has no
@@ -1829,6 +1850,8 @@ fun MainShell(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null,
                                     ) {
+                                        // TalkBack's tap, as the touch above
+                                        if (com.kachat.app.ui.components.PanelPresence.mustAnswer) return@clickable
                                         // Profile just held on the copy: the tap its release makes is skipped
                                         if (dockIsCopy && tab == AppTab.PROFILE && copyHold.takeHeld()) return@clickable
                                         goToDockTab(tab, onCopy = dockIsCopy)
@@ -1837,8 +1860,7 @@ fun MainShell(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box {
-                                        // Profile carries your picture and the backup dot (iOS
-                                        // 518fdc8c, DockIcons.kt).
+                                        // Profile carries your picture (iOS 518fdc8c, DockIcons.kt).
                                         DockTabIcon(
                                             tab = tab,
                                             selected = selected,
@@ -1934,8 +1956,6 @@ fun MainShell(
             // inside Wallet ([AppTab.insideRoute]): never a tab or a Hub section
             // (Covenants too, a Wallet square again since iOS 63daa3ed: [WalletRoutes.COVENANTS])
             AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.COVENANTS -> {}
-            // No backup strip on any of these: it's on Profile only, the dock's Profile icon
-            // carrying a yellow dot meanwhile (iOS 518fdc8c, owner 2026-11-23).
             AppTab.KACHAT_NAMES -> KachatMarketScreen(onBack = null)
             // The one KaPost instance that opens links and pushes (it is in one place at a time).
             AppTab.KAPOSTS -> KaPostsScreen(navController = navController, walletViewModel = walletViewModel)
@@ -2139,8 +2159,6 @@ fun MainShell(
                 val coldStorageVm = sharedColdStorageViewModel(navController)
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     ColdStorageTab(
-                        walletViewModel = walletViewModel,
-                        onOpenAccountBackup = { navController.navigate("account_backup") },
                         viewModel = coldStorageVm,
                         onBack = { navController.popBackStack() },
                     )
@@ -2383,8 +2401,7 @@ fun MainShell(
                     walletViewModel = walletViewModel,
                     isOnboardingRun = backStackEntry.arguments?.getBoolean("onboarding") ?: false,
                     onFinished = {
-                        // The import run is over — a later Help replay of this same guide must not
-                        // offer "Change Chatting Address" again (see WelcomeGuideFundingStep).
+                        // The import run is over (its gift request step told an imported account from a new one).
                         walletViewModel.clearJustImportedWallet()
                         // The first sync already ran during the guide, in the background: no
                         // progress screen and no "You're all set" (iOS 824a30bb, owner 2026-11-26).
@@ -2620,6 +2637,8 @@ fun MainShell(
     )
     // a question asked from outside a screen (a room link's Join), in the app's panel (iOS 1c54aa68 `PanelQuestionLayer`)
     com.kachat.app.ui.components.PanelQuestionLayer.Host()
+    // Kaspa received while K is open: K's own banner over every screen and sheet (iOS f4e704f4 `ReceivedBanner`)
+    com.kachat.app.ui.components.ReceivedBannerHost()
     } // Box
     } // LocalUriHandler
 }

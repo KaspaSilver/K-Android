@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">Seus posts aparecerão aqui.</string>
     <string name="kpui_search">Buscar</string>
     <string name="kpui_people">Pessoas</string>
-    <string name="kpui_search_kapost">Buscar no KaPost</string>
+    <string name="kpui_search_kapost">Buscar publicações</string>
     <string name="kpui_search_intro">Encontre posts pelo que dizem e pessoas pelo nome ou domínio. Só aparecem pessoas que já postaram.</string>
     <string name="kpui_nothing_found_yet">Nada encontrado ainda</string>
     <string name="kpui_searched_every">Foram pesquisados todos os posts disponíveis.</string>

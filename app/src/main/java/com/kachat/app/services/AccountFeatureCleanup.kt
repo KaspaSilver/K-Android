@@ -66,8 +66,10 @@ class AccountFeatureCleanup @Inject constructor(
         step("share targets") { shareShortcuts.get().forgetAccount(variant) }
         // its bot games' records and stamped wins (both networks' addresses, any case)
         step("chess bot records") { chessBotProgress.get().removeAll(variant) }
-        // its arcade scores, stamped and waiting (Snake, 2048; iOS 518fdc8c WalletManager)
+        // its arcade scores, stamped and waiting (Snake, 2048, Blocks; iOS 518fdc8c WalletManager)
         step("arcade records") { arcadeProgress.get().removeAll(variant) }
+        // which bots it had in Chats (iOS 1e5ef6ca `AddedBots`)
+        step("added bots") { AddedBots.forget(context, variant) }
         // Public Chats (iOS `PublicChatStore.destroyLocalStore`): the rooms it joined, the senders
         // it hid, the rows it never got out; then rows of rooms no account is in any more.
         step("public chat rooms") {

@@ -86,6 +86,19 @@ interface BroadcastDao {
     @Query("SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) ORDER BY blockTimestamp DESC LIMIT :limit")
     fun getLatestMessagesForChannel(channelName: String, network: String, hidden: List<String>, limit: Int): Flow<List<BroadcastMessageEntity>>
 
+    /** A room's newest rows with words, newest first, for the Chats search (iOS 0cfb9cd4 `searchableMessages`): none over
+     *  [maxBytes] UTF-8 bytes, so photos and voice notes are never loaded. Edit rows are among them. */
+    @Query(
+        "SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) " +
+            "AND length(CAST(content AS BLOB)) <= :maxBytes ORDER BY blockTimestamp DESC LIMIT :limit"
+    )
+    suspend fun getSearchableMessages(channelName: String, network: String, hidden: List<String>, maxBytes: Int, limit: Int): List<BroadcastMessageEntity>
+
+    /** How many of a room's rows are at or after [since]: the newest-rows window that reaches a message (iOS 03fbc59c
+     *  `showHeldMessage`). */
+    @Query("SELECT COUNT(*) FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) AND blockTimestamp >= :since")
+    suspend fun countRowsSince(channelName: String, network: String, hidden: List<String>, since: Long): Int
+
     /** The chain time of a room's ([offset] + 1)th newest row, or null when it holds fewer: the
      *  oldest row a window of that many reaches (iOS a512e744 `loadOlderMessages`). */
     @Query("SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :offset")

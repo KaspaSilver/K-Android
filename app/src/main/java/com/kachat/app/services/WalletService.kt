@@ -37,8 +37,6 @@ class WalletService @Inject constructor(
     private val walletManager: WalletManager,
     private val walletEngine: KaspaWalletEngine,
     private val chatRepository: ChatRepository,
-    /** .kachat names for the chatting-address scan. */
-    private val nameServices: NameServicesClient,
     /** Finishes a KNS reveal an older version left unfinished (audit 2026-11-24 #4). */
     private val knsRevealRecovery: KnsRevealRecovery,
     /** Writes the `saved_handshake` note after every handshake (XP-003). Lazy: the note service
@@ -297,7 +295,7 @@ class WalletService @Inject constructor(
             payloadBytes = payloadBytes,
             manualUtxos = manualUtxos,
             extraFeeSompi = extraFeeSompi,
-            isAddressUsed = { spendingAddressUsedState(it) },
+            isAddressUsed = { freshAddressUsedState(it) }, // iOS f4e704f4
             expectedFeeSompi = expectedFeeSompi,
             slowSend = slowSend,
         ) }
@@ -353,6 +351,43 @@ class WalletService @Inject constructor(
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * For an address about to be handed out as a fresh one: its history says whether it was ever used, and a node whether
+     * it holds anything now (iOS f4e704f4 `freshAddressUsedState`, [FreshAddressCheck]). The history is asked three times
+     * at most, the second time of the Explorer's server when K's own is the one set. True = used, remembered for good;
+     * null = nobody could say, never guessed as unused.
+     *
+     * [nodeIsEnough]: with no history to be had, a node saying the address is empty counts as fresh.
+     */
+    suspend fun freshAddressUsedState(
+        address: String,
+        skipSessionCache: Boolean = false,
+        nodeIsEnough: Boolean = false,
+    ): Boolean? = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        suspend fun ask(api: KaspaRestApi?): Boolean? {
+            val total = (api ?: return null).getTransactionsCount(address).total ?: return null
+            val used = total > 0
+            if (!used) sessionUnusedAddresses.add(address)
+            return used
+        }
+        val used = FreshAddressCheck.usedState(
+            known = cachedSpendingAddressUsedState(address),
+            skipSessionCache = skipSessionCache,
+            nodeIsEnough = nodeIsEnough,
+            histories = listOf(
+                FreshAddressCheck.History(5_000L) { ask(readyApi()) },
+                FreshAddressCheck.History(5_000L) { ask(networkService.secondHistoryApi()) },
+                FreshAddressCheck.History(4_000L) { ask(readyApi()) },
+            ),
+            holdsCoins = { walletEngine.nodeHoldsCoins(address) },
+        )
+        if (used == true) {
+            sessionUnusedAddresses.remove(address)
+            walletManager.markAddressUsed(address)
+        }
+        used
     }
 
     data class SpendingAddressEntry(
@@ -629,60 +664,12 @@ class WalletService @Inject constructor(
     }
 
     /**
-     * One scanned identity-chain slot for the import wizard's "Change Chatting Address" picker —
-     * mirrors iOS's `ChattingAddressCandidate`. The picker lists only the interesting ones
-     * (balance or usernames), always including index 0 and the current index.
-     */
-    data class ChattingAddressCandidate(
-        val index: Int,
-        val address: String,
-        val balanceSompi: Long,
-        /** .kachat names (active or in grace) where the registry is live. */
-        val kachatNames: List<OwnedServiceName> = emptyList(),
-    ) {
-        val nameCount: Int get() = kachatNames.size
-        /** The one name to show on the row when there is exactly one. */
-        val onlyName: String? get() = if (nameCount != 1) null else kachatNames.firstOrNull()?.display
-        val isInteresting: Boolean get() = balanceSompi > 0L || nameCount > 0
-    }
-
-    /**
-     * Derives [indices] on the active account's identity chain — WITHIN its own source family,
-     * see [WalletManager.deriveChattingAddresses] — and checks the whole batch for KAS balance
-     * (one batched `POST addresses/balances` call, with a bounded-concurrency per-address sweep as
-     * fallback) and .kachat names. Never fires 50 raw balance requests.
-     *
-     * Returns ALL derived candidates in index order; the caller filters for interesting ones. Null
-     * when derivation itself fails (no active account / unusable seed), which the UI surfaces as
-     * an error rather than an empty scan.
-     */
-    suspend fun scanChattingAddressCandidates(indices: IntRange): List<ChattingAddressCandidate>? = coroutineScope {
-        val derived = walletManager.deriveChattingAddresses(indices)
-        if (derived.isEmpty()) return@coroutineScope null
-        val addresses = derived.map { it.second }
-
-        val balanceByAddress = fetchBalancesBatched(addresses)
-        // No balance read at all: the batch isn't counted as scanned, so Try Again reads it again rather than
-        // listing every address as empty (iOS 1c54aa68, audit 2026-12-10-3 M18).
-        if (ChattingAddressScanRules.readFailed(addresses.size, balanceByAddress.size)) throw ChattingAddressBalanceReadFailed()
-
-        val kachatNamesByAddress = runCatching { nameServices.kachatNames(addresses) }.getOrDefault(emptyMap())
-
-        derived.map { (index, address) ->
-            ChattingAddressCandidate(
-                index = index,
-                address = address,
-                balanceSompi = balanceByAddress[address] ?: 0L,
-                kachatNames = kachatNamesByAddress[address].orEmpty(),
-            )
-        }
-    }
-
-    /**
      * Import's auto-detect: every wallet type's addresses, keeping the ones with funds, plus any
-     * address #0 with transaction history (a chat identity or an emptied wallet holds no coins).
+     * one with transaction history (a chat identity or an emptied wallet holds no coins).
      * The wallet type holding the most comes first and each type's addresses are in index order,
-     * so the first entry is the likeliest account ([ImportAccountCandidate.ranked]). Empty when
+     * so the first entry is the likeliest account ([ImportAccountCandidate.ranked]) - unless one is
+     * already an account on this phone, or it's another address K has written its notes from
+     * ([ImportAccountCandidate.likeliestMoved], iOS 03fbc59c). Empty when
      * nothing has any activity; null when the words are invalid or the balances couldn't be
      * checked (iOS da467165).
      */
@@ -695,12 +682,82 @@ class WalletService @Inject constructor(
         }
         if (candidates.isEmpty()) return@coroutineScope null
         val used = async { addressesWithHistory(candidates.filter { it.index == 0 }.map { it.address }) }
-        val balances = fetchBalancesBatched(candidates.map { it.address })
-        if (balances.isEmpty()) {
+        // every address's last use, in one question; not answered soon, #0's alone is known (iOS 03fbc59c)
+        val lastUsed = async {
+            withTimeoutOrNull(LAST_USE_TIMEOUT_MS) { AddressActivityService(networkService).lastActivity(candidates.map { it.address }) }
+        }
+        val balances = importBalances(candidates.map { it.address })
+        if (balances == null) {
             used.cancel()
+            lastUsed.cancel()
             return@coroutineScope null
         }
-        com.kachat.app.models.ImportAccountCandidate.ranked(candidates, balances, used.await())
+        val sorted = with(com.kachat.app.models.ImportAccountCandidate) {
+            ranked(candidates, balances, withHistory(candidates, used.await(), lastUsed.await()))
+        }
+        val saved = withContext(kotlinx.coroutines.Dispatchers.IO) { walletManager.getAllAccounts().map { it.address } }
+        val known = sorted.indexOfFirst { found -> saved.any { com.kachat.app.util.KaspaNetwork.isSameAccount(it, found.address) } }
+        com.kachat.app.models.ImportAccountCandidate.leading(sorted, if (known >= 0) known else likeliestMovedAccount(sorted))
+    }
+
+    /** What import found on each address; null when it couldn't be checked, every address's included: one that wasn't
+     *  answered for is never "empty". */
+    private suspend fun importBalances(addresses: List<String>): Map<String, Long>? = coroutineScope {
+        val api = readyApi()
+        try {
+            api?.getBalances(BalancesRequest(addresses))?.associate { it.address to it.balance }
+                ?.takeIf { answered -> addresses.all { it in answered } }?.let { return@coroutineScope it }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("WalletService", "Import: batched balances unavailable, asking a node", e)
+        }
+        withTimeoutOrNull(LAST_USE_TIMEOUT_MS) { walletEngine.nodeBalancesByAddress(addresses) }?.let { return@coroutineScope it }
+        val out = mutableMapOf<String, Long>()
+        for (chunk in addresses.chunked(8)) {
+            val read = chunk.map { address ->
+                async {
+                    val balance: Long? = try {
+                        api?.getBalance(address)?.balance
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                    address to balance
+                }
+            }.awaitAll()
+            for ((address, balance) in read) out[address] = balance ?: return@coroutineScope null
+        }
+        out
+    }
+
+    /** An account whose Chatting Address an older K moved off #0: K writes notes to itself from the address it chats from,
+     *  so the one that has some, when #0 has none, is the account (iOS 03fbc59c, audit 2026-12-26 M3). */
+    private suspend fun likeliestMovedAccount(found: List<com.kachat.app.models.ImportAccountCandidate>): Int? = coroutineScope {
+        val asked = com.kachat.app.models.ImportAccountCandidate.movedAsks(found)
+        if (asked.isEmpty()) return@coroutineScope null
+        val answers = asked.map { at -> async { at to hasSelfStash(found[at].address) } }.awaitAll().toMap()
+        com.kachat.app.models.ImportAccountCandidate.likeliestMoved(found, asked, answers)
+    }
+
+    /** Whether K wrote any note to itself from [owner]; null when the indexer can't say (iOS 03fbc59c `hasSelfStash`).
+     *  Import is waiting: three seconds, no more. While the indexer is down the chain answers in its place, and may not
+     *  reach back far enough: that's no answer here. */
+    private suspend fun hasSelfStash(owner: String): Boolean? {
+        val indexer = networkService.indexerApi.value ?: return null
+        if (IndexerHealth.isDown.value) return null
+        val scope = com.kachat.app.util.SavedHandshakeNote.SCOPE.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
+        val rows = withTimeoutOrNull(SELF_STASH_TIMEOUT_MS) {
+            try {
+                indexer.getSelfStashByOwner(owner, scope, limit = 1, blockTime = 0L)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        } ?: return null
+        return if (IndexerHealth.isDown.value) null else rows.isNotEmpty()
     }
 
     /** The addresses with at least one transaction. A failed probe counts as no history: this only
@@ -735,14 +792,6 @@ class WalletService @Inject constructor(
             out
         }
     }
-
-    /**
-     * Makes the identity-chain address at [index] this account's chatting address, returning the
-     * new address. Delegates straight to [WalletManager.switchChattingAddress] (which rewrites the
-     * account record and routes the change through the normal account-switch machinery); the
-     * caller is responsible for refreshing its own derived UI state afterwards.
-     */
-    fun switchChattingAddress(index: Int): String = walletManager.switchChattingAddress(index)
 
     /**
      * Hides (or shows) one spending-chain address in Manage Addresses (iOS 245a5d2
@@ -798,7 +847,7 @@ class WalletService @Inject constructor(
         // the slot is probed on that account's chain and revealed there, whichever account is
         // active by then. Removed meanwhile: nothing is revealed.
         val account = walletManager.spendingSweepAccount(owner) ?: throw IllegalStateException("No active account")
-        val index = walletManager.verifyFreshQuantumIndex(account) { spendingAddressUsedState(it) }
+        val index = walletManager.verifyFreshQuantumIndex(account) { freshAddressUsedState(it) }
         if (!walletManager.sweepAccountStillSaved(account)) return index
         return walletManager.generateNextQuantumAddress(account.owner)
     }
@@ -1088,6 +1137,12 @@ class WalletService @Inject constructor(
         /** How long import's history probe waits for one address (iOS da467165 `timeoutInterval`). */
         private const val HISTORY_PROBE_TIMEOUT_MS = 8_000L
 
+        /** Import's question about every address's last use (iOS 03fbc59c `lastUse(within: 5)`). */
+        private const val LAST_USE_TIMEOUT_MS = 5_000L
+
+        /** Import's question about notes to oneself (iOS 03fbc59c `hasSelfStash`). */
+        private const val SELF_STASH_TIMEOUT_MS = 3_000L
+
         /** The shield probe's page size and how many pages it reads at most (iOS da2c8e2: 200 x
          *  50 = 10,000 transactions). */
         internal const val QUANTUM_SPENT_PAGE_SIZE = 200
@@ -1155,13 +1210,4 @@ internal object QuantumNotSpentMemo {
 internal object RestOnlyBalance {
     /** [fromNode] null: no node answered, and [balance] is the REST API's. */
     fun saysNothing(fromNode: Long?, balance: Long): Boolean = fromNode == null && balance == 0L
-}
-
-/** No node or REST answer to a chatting-address batch's balance read (iOS 1c54aa68 `scanChattingAddressCandidates` throws). */
-class ChattingAddressBalanceReadFailed : Exception("No Kaspa node answered")
-
-/** The picker's rule, pure for tests (iOS 1c54aa68, audit 2026-12-10-3 M18). */
-object ChattingAddressScanRules {
-    /** Every address came back without a balance: the read failed, it doesn't mean they're all empty. */
-    fun readFailed(asked: Int, answered: Int): Boolean = asked > 0 && answered == 0
 }

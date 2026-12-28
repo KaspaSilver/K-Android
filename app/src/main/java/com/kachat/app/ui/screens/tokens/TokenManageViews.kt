@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowCircleUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -146,7 +147,7 @@ import kotlinx.coroutines.withContext
 // `Views/Tokens/TokenManageViews.swift`, owner's design 2026-11-19, from KaPay; laid out as Manage
 // Addresses since iOS 824a30bb): the addresses holding it, each on Manage Addresses' card with
 // Copy, Send, Receive and Rename, each with its own page (its history of just that token), and a
-// floating + at the bottom right. Buying, swapping and the pool are Trestly's site, opened from the
+// Address Actions pill at the bottom. Buying, swapping and the pool are Trestly's site, opened from the
 // Wallet tab's Swap Stablecoins (iOS 148a5331: KaChat trades too).
 
 // MARK: - Manage kUSDT
@@ -154,9 +155,10 @@ import kotlinx.coroutines.withContext
 /**
  * "Manage kUSDT" (iOS `TokenManageView`): the total, then every address holding it (the Chatting
  * Address and regular spending addresses), each on Manage Addresses' card ([ManagedAddressCard],
- * iOS 824a30bb, owner 2026-11-26: "the same setup") opening [TokenAddressScreen]. As there: kUSDT
- * Address Visibility at the top right, a floating + for a fresh address (a regular one: kUSDT never
- * lives on quantum addresses), and a pull down is Discover kUSDT Addresses. Full-screen content: it
+ * iOS 824a30bb, owner 2026-11-26: "the same setup") opening [TokenAddressScreen]. As there: the
+ * Address Actions pill (iOS 0cfb9cd4, owner 2026-12-25; a + in the corner and a top right icon
+ * before) for a fresh regular address (kUSDT never lives on quantum ones), hiding the empty used
+ * ones and Address Visibility, and a pull down is Discover kUSDT Addresses. Full-screen content: it
  * draws its own bar ([onBack]).
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -202,6 +204,7 @@ fun TokenManageScreen(
     var openedHolding by remember { mutableStateOf<TokenHolding?>(null) }
     var lastOpenedHolding by remember { mutableStateOf<TokenHolding?>(null) }
     var isGenerating by remember { mutableStateOf(false) }
+    var isHidingEmpty by remember { mutableStateOf(false) }
     /** Discover kUSDT Addresses, run by pulling down: how far it is, under the total. */
     var isDiscovering by remember { mutableStateOf(false) }
     var discoveryChecking by remember { mutableIntStateOf(0) }
@@ -244,6 +247,30 @@ fun TokenManageScreen(
                 com.kachat.app.ui.screens.IosToasts.show(context.getString(R.string.address_number_is_ready, number))
             } finally {
                 isGenerating = false
+            }
+        }
+    }
+
+    /** Address Actions > Hide Empty Used Addresses (iOS 0cfb9cd4 [TokenViewModel.hideEmptyUsed]). */
+    fun hideEmptyUsed() {
+        if (isHidingEmpty) return
+        isHidingEmpty = true
+        scope.launch {
+            try {
+                when (val result = tokenViewModel.hideEmptyUsed(token, account = { walletViewModel.address.value }, isUsed = { isUsed(it) })) {
+                    null -> Unit
+                    TokenViewModel.HideEmptyUsed.Unreachable ->
+                        com.kachat.app.ui.screens.IosToasts.error(context.getString(R.string.a1c54_cov_couldnt_reach_network))
+                    is TokenViewModel.HideEmptyUsed.Done ->
+                        if (result.count == 0) {
+                            com.kachat.app.ui.screens.IosToasts.show(context.getString(R.string.w56_no_empty_used))
+                        } else {
+                            haptic(IosHaptic.SUCCESS)
+                            com.kachat.app.ui.screens.IosToasts.show(context.getString(R.string.w56_addresses_hidden, result.count))
+                        }
+                }
+            } finally {
+                isHidingEmpty = false
             }
         }
     }
@@ -310,6 +337,8 @@ fun TokenManageScreen(
         }
     }
 
+    // before the page, the pill and the ⋮ panel, whose own Back closes them first
+    BackHandler(enabled = openedHolding == null, onBack = onBack)
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = colors.background,
@@ -320,18 +349,6 @@ fun TokenManageScreen(
                         Text(stringResource(R.string.token_manage_title, token.symbol), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     },
                     navigationIcon = { SheetBarBackButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp)) },
-                    // kUSDT Address Visibility at the top right, as on Manage Addresses (iOS 824a30bb)
-                    actions = {
-                        SheetBarIconButton(
-                            Icons.Filled.Checklist,
-                            stringResource(R.string.token_address_visibility_title, token.symbol),
-                            onClick = {
-                                haptic(IosHaptic.IMPACT_LIGHT)
-                                showVisibility = true
-                            },
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                    },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background),
                 )
             },
@@ -496,30 +513,45 @@ fun TokenManageScreen(
                             }
                         }
                     }
-                    // Room to scroll the last row out from under the floating button.
+                    // Room to scroll the last row out from under Address Actions, and its shadow.
                     item { Spacer(Modifier.height(72.dp + 16.dp + dockInset)) }
                 }
 
                 if (showTrestly) {
                     SwapStablecoinsSheet(walletViewModel = walletViewModel, onDismissed = { showTrestly = false }, startToken = token)
                 }
-                // The floating +: a fresh regular address on the list, as Manage Addresses' +
-                // (kUSDT never lives on quantum addresses).
-                com.kachat.app.ui.screens.NewAddressFloatingButton(
-                    isBusy = isGenerating,
-                    enabled = !isGenerating,
-                    contentDescription = stringResource(R.string.generate_new_address),
-                    onClick = { generateFresh() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 20.dp, bottom = 16.dp + dockInset),
-                )
-
                 if (pullRefreshState.verticalOffset > 0f || pullRefreshState.isRefreshing) {
                     PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
                 }
             }
         }
+
+        // Address Actions, Manage Addresses' own pill (iOS 0cfb9cd4, owner 2026-12-25): a fresh regular address, since
+        // kUSDT never lives on a quantum-protected one, then the list's own two. Not while a pull-down Discover is still
+        // writing the list.
+        com.kachat.app.ui.components.FloatingActionMenu(
+            label = stringResource(R.string.address_actions),
+            width = 312.dp,
+            bottomInset = dockInset,
+            pillTitle = stringResource(R.string.address_actions),
+            items = listOf(
+                FloatingActionItem(
+                    stringResource(R.string.addrcard_regular_address), Icons.Filled.Add,
+                    hint = stringResource(R.string.addrcard_regular_address_subtitle), showsHint = true,
+                ) { generateFresh() },
+                FloatingActionItem(
+                    stringResource(R.string.w56_hide_empty_used), Icons.Filled.VisibilityOff,
+                    hint = stringResource(R.string.w56_hide_empty_used_hint), startsGroup = true, showsHint = true,
+                ) { hideEmptyUsed() },
+                FloatingActionItem(
+                    stringResource(R.string.address_visibility), Icons.Filled.Checklist,
+                    hint = stringResource(R.string.w56_address_visibility_hint), showsHint = true,
+                ) { showVisibility = true },
+            ),
+            warning = stringResource(R.string.addrcard_no_kusdt_on_quantum),
+            isBusy = isGenerating || isHidingEmpty,
+            isDisabled = isDiscovering,
+        )
 
         // One address's page, pushed over this one.
         AnimatedVisibility(
@@ -538,7 +570,6 @@ fun TokenManageScreen(
             }
         }
     }
-    BackHandler(enabled = openedHolding == null, onBack = onBack)
     // after the page's own Back, so Back closes it first
     PanelMenuOverlay(cardMenu)
 

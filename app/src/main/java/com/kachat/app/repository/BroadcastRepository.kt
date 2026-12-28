@@ -23,6 +23,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
@@ -458,14 +459,15 @@ class BroadcastRepository @Inject constructor(
             }
         }
         val olderEdge: Flow<Long?> = if (limit == null) flowOf(null) else olderHistoryEdge(channelName)
-        return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow, olderEdge) { messages, hidden, me, edge ->
+        val floors = foundFloors.map { it[MessageProtocol.normalizeChannelName(channelName)] }.distinctUntilChanged()
+        return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow, olderEdge, floors) { messages, hidden, me, edge, foundFloor ->
             val hiddenHere = hiddenAddressesIn(channelName, hidden)
             // And never two rows with one id: the room's LazyColumn is keyed by it, and a
             // duplicate key crashes Compose (iOS d0b819f - there it left a blank gap). The table's
             // primary key is the id, so this is a guard, not a cleanup.
             val seen = HashSet<String>(messages.size)
             val fresh = messages.filter {
-                seen.add(it.id) && RoomHistory.isPastGap(it.blockTimestamp, edge) &&
+                seen.add(it.id) && RoomHistory.isPastGap(it.blockTimestamp, edge, foundFloor) &&
                     it.senderAddress !in hiddenHere && !isOtherAccountsUnsent(it, me) && isReadableContent(it.content)
             }
             // A long voice note is one bubble at its lowest-index part; its other parts aren't drawn.
@@ -482,6 +484,68 @@ class BroadcastRepository @Inject constructor(
         // backfill that is once per page. Collected from the screen it ran on the main thread
         // (iOS 9c9e3e0, 5463ccc).
         }.flowOn(Dispatchers.Default)
+    }
+
+    /** Per room, how far back a message found by the Chats search opened it: rows from there on show, whatever gap the
+     *  indexer hasn't filled lies between (iOS 03fbc59c `foundFloor`). Given back with the room's window. */
+    private val foundFloors = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** The window (newest rows) that reaches [messageId], a message this phone holds, with a few rows above it; the
+     *  room shows from there on. Null when it isn't held, or its sender is hidden or blocked (iOS 03fbc59c
+     *  `showHeldMessage`). */
+    suspend fun windowReaching(channelName: String, messageId: String): Int? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val channel = MessageProtocol.normalizeChannelName(channelName)
+        val row = database.broadcastDao().getMessage(messageId)?.takeIf { it.channelName == channel } ?: return@withContext null
+        val hidden = hiddenSendersIn(channel).first()
+        if (row.senderAddress in hidden) return@withContext null
+        val network = networkSenderPattern()
+        val wanted = database.broadcastDao().countRowsSince(channel, network, hidden, row.blockTimestamp) + RoomHistory.ROWS_ABOVE_FOUND
+        val top = minOf(database.broadcastDao().nthNewestBlockTimestamp(channel, network, hidden, wanted - 1) ?: 0L, row.blockTimestamp)
+        foundFloors.update { it + (channel to minOf(top, it[channel] ?: top)) }
+        wanted
+    }
+
+    /** The room closed for good: its window starts from the newest again, the gap out of sight. */
+    fun forgetFoundFloor(channelName: String) {
+        foundFloors.update { it - MessageProtocol.normalizeChannelName(channelName) }
+    }
+
+    /**
+     * The words of every message in the rooms you're in, for the Chats search (iOS 0cfb9cd4 `searchableMessages`): none
+     * from someone blocked or hidden there, an edited message with its newest words.
+     */
+    suspend fun searchableMessages(): List<com.kachat.app.services.SearchableMessage> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val me = myAddress() ?: return@withContext emptyList()
+        val network = networkSenderPattern()
+        val result = ArrayList<com.kachat.app.services.SearchableMessage>()
+        for (joined in joinedChannelsNow()) {
+            val channel = joined.channelName
+            if (FeaturedBroadcastChannels.isReservedRoom(channel)) continue
+            val hidden = hiddenSendersIn(channel).first()
+            val rows = database.broadcastDao()
+                .getSearchableMessages(channel, network, hidden, com.kachat.app.services.MessageSearch.MAX_STORED_BYTES, MAX_SEARCHED_PER_ROOM)
+                .filter { !isOtherAccountsUnsent(it, me) }
+            // newest first, so the first edit of a message by its own sender is the one that counts
+            val senders = rows.associate { it.id to it.senderAddress }
+            val edits = HashMap<String, String>()
+            for (row in rows) {
+                if (row.deliveryStatus == "failed" || !row.content.contains("\"edit\"")) continue
+                val edit = com.kachat.app.util.MessageEdit.parseOrNull(row.content) ?: continue
+                if (senders[edit.targetTxId] == row.senderAddress && edit.targetTxId !in edits) edits[edit.targetTxId] = edit.text
+            }
+            for (row in rows) {
+                kotlinx.coroutines.yield()
+                val edit = edits[row.id]?.takeIf { com.kachat.app.util.MessageEdit.isEditable(row.content) }
+                val content = if (edit != null) com.kachat.app.util.MessageEdit.apply(edit, row.content) else row.content
+                val words = com.kachat.app.services.SearchableMessage.words(content) ?: continue
+                result += com.kachat.app.services.SearchableMessage(
+                    place = com.kachat.app.services.MessagePlace.Room(channel), txId = row.id, senderAddress = row.senderAddress,
+                    isOutgoing = row.senderAddress == me, dateMs = row.blockTimestamp,
+                    text = com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(words),
+                )
+            }
+        }
+        if (myAddress() == me) result else emptyList()
     }
 
     /**
@@ -655,6 +719,9 @@ class BroadcastRepository @Inject constructor(
         /** How much of a room the thread screen reads at once, and how much each "Load earlier
          *  messages" adds. iOS's `roomWindowSize`. */
         const val ROOM_WINDOW_SIZE = 400
+
+        /** The most of one room the Chats search reads (iOS `maxSearchedPerRoom`). */
+        private const val MAX_SEARCHED_PER_ROOM = 20_000
 
         /** More rows than any indexer page is asked for: the rest of an answer is ignored (iOS
          *  `PublicChatIndexerClient.maxRowsPerPage`). */

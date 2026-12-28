@@ -259,7 +259,7 @@
     <string name="coming_soon">قريبًا</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">الجولة الكاملة للبداية: المحفظة والمحادثات والمدفوعات والمزيد.</string>
+    <string name="kg_welcome_body">اختار لغتك وعملتك.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">رسوم الشبكة</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1021,7 +1021,7 @@
     <string name="unsilence">شيل الكتم</string>
     <string name="silence">اكتم</string>
     <string name="pin">ثبّت</string>
-    <string name="shared_a_kachat_profile">شارك بروفايل KaChat</string>
+    <string name="shared_a_kachat_profile">شارك بروفايل</string>
     <string name="chess_game">♟️ لعبة شطرنج - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ لعبة شطرنج</string>
     <string name="you_reacted_to_your_message">إنت تفاعلت مع رسالتك</string>
@@ -1202,9 +1202,9 @@
     <string name="search_again">دوّر تاني</string>
     <string name="skip_search_import_address_0">تخطّى البحث: استورد على العنوان رقم 0</string>
     <string name="archive_not_encrypted">الملف ده مش أرشيف KaChat مشفّر، فمينفعش يتستورد.</string>
-    <string name="a_post_on_kapost">بوست على KaPost</string>
-    <string name="tap_to_open_it_in_kapost">دوس عشان تفتحه في KaPost.</string>
-    <string name="shared_a_kapost">شارك بوست من KaPost</string>
+    <string name="a_post_on_kapost">بوست على K</string>
+    <string name="tap_to_open_it_in_kapost">دوس عشان تفتح البوست.</string>
+    <string name="shared_a_kapost">شارك بوست</string>
     <string name="not_sent_you_switched_accounts">ما اتبعتش: غيّرت الحساب قبل ما يتبعت.</string>
     <string name="play_it_again">العب تاني</string>
     <string name="couldnt_look_up_name_try_again">مش قادرين ندوّر على %1$s دلوقتي. جرّب تاني كمان شوية.</string>

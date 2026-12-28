@@ -2848,6 +2848,7 @@ fun KachatTxSheet(
                 isEditingFee = false, customFeeText = "", onCustomFeeTextChange = {}, onStartEditing = {}, onCommit = {},
                 showsCoinControl = false,
                 onEditFee = { openFeeEditor() },
+                isCustomFee = customFee != null, // iOS f4e704f4
             )
 
             val payer = payerInfo ?: vm.myKey?.let { me -> vm.actions.myAddress?.let { it to me } }
@@ -3358,6 +3359,7 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
                                     isEditingFee = false, customFeeText = "", onCustomFeeTextChange = {}, onStartEditing = {}, onCommit = {},
                                     showsCoinControl = false,
                                     onEditFee = { openFeeEditor() },
+                                    isCustomFee = customFeerate != null, // iOS f4e704f4
                                 )
 
                                 Text(

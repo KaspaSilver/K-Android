@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">리더보드 기간을 바꿉니다</string>
     <string name="arcade_board_unreachable">순위표를 불러오지 못했습니다. 아래로 당겨 다시 시도하세요.</string>
     <string name="arcade_board_empty">아직 점수가 없습니다. 첫 번째가 되어 보세요.</string>
-    <string name="arcade_posted">KaPost에 게시했습니다</string>
+    <string name="arcade_posted">게시했습니다</string>
     <string name="arcade_game_over">게임 오버</string>
     <string name="arcade_play_again">다시 플레이</string>
-    <string name="arcade_posting">KaPost에 게시하는 중…</string>
-    <string name="arcade_shared">KaPost에 공유함</string>
+    <string name="arcade_posting">게시하는 중…</string>
+    <string name="arcade_shared">게시물로 공유함</string>
     <string name="arcade_retry_stamp">기록 다시 시도</string>
     <string name="arcade_stamping">점수를 Kaspa에 기록하는 중…</string>
     <string name="arcade_stamped">점수가 Kaspa에 기록됨</string>

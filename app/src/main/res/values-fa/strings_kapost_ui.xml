@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">پست‌های شما اینجا نمایش داده می‌شوند.</string>
     <string name="kpui_search">جستجو</string>
     <string name="kpui_people">افراد</string>
-    <string name="kpui_search_kapost">جستجو در KaPost</string>
+    <string name="kpui_search_kapost">جستجو در پست‌ها</string>
     <string name="kpui_search_intro">پست‌ها را با آنچه می‌گویند پیدا کنید، و افراد را با نام یا دامنه‌شان. فقط افرادی که پست گذاشته‌اند نمایش داده می‌شوند.</string>
     <string name="kpui_nothing_found_yet">هنوز چیزی پیدا نشد</string>
     <string name="kpui_searched_every">همه پست‌های موجود جستجو شد.</string>

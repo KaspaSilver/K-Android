@@ -16,8 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * KaPost's local banners: activity on your posts while the app is open (the poller's, iOS
- * 428a797b) and pushes that arrive meanwhile, one per action, and their removal once you have
+ * Posts' local banners, titled "Posts" (iOS 5f571d4d, owner 2026-12-25): activity on your posts while the app is open (the
+ * poller's, iOS 428a797b) and pushes, one per action, and their removal once you have
  * seen the list. KaPost's `NotificationHelper.showKaPosts`
  * / `cancelKaPostsNotifications`, kept here so KaChat's NotificationHelper stays as it is; it posts
  * on KaChat's own message channels ([NotificationHelper.channelFor]).
@@ -49,6 +49,8 @@ class KaPostsNotifier @Inject constructor(
         focusTxId: String? = null,
         /** Who acted, as the app names them (iOS `content.subtitle` on a KaPost push, 2026-11-22). */
         subtitle: String? = null,
+        /** A tip ([receivedTip]): with K open its own banner shows it, never the system's (iOS f4e704f4). */
+        received: ReceivedNotice? = null,
     ) {
         if (!settings.notificationsEnabled.first()) return
         if (!claim(actionTxId)) return
@@ -66,11 +68,14 @@ class KaPostsNotifier @Inject constructor(
         )
         val soundEnabled = settings.notificationSoundEnabled.first()
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
-        val notification = NotificationCompat.Builder(context, NotificationHelper.channelFor(soundEnabled, vibrationEnabled))
+        val channelId = NotificationHelper.channelFor(soundEnabled, vibrationEnabled)
+        if (received != null && ReceivedNotices.takesOver(context, received, intent, channelId)) return
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_kachat_logo)
             .apply {
                 // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy, owner 2026-12-19)
-                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, "KaPost", text, isMessage = false)
+                // titled "Posts", never KaPost (iOS f4e704f4, owner 2026-12-25)
+                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, postsTitle(), text, isMessage = false)
                 setContentTitle(shown.title)
                 // without bidi controls, so a name or post can't reorder what the lock screen shows
                 // (iOS 428a797b NotificationService `withoutBidiControls`)
@@ -98,29 +103,47 @@ class KaPostsNotifier @Inject constructor(
         }
     }
 
+    /** "Posts", in the app's language (iOS `AppLocalization.string("Posts")`). */
+    private fun postsTitle(): String = text(R.string.s561_posts)
+
+    private fun text(id: Int, vararg args: Any?): String =
+        runCatching { com.kachat.app.util.tr(id, *args) }.getOrElse { if (args.isEmpty()) context.getString(id) else context.getString(id, *args) }
+
+    /** A tip in K's own banner: "Received tip" over [kas] ("0.2", null when it isn't known). */
+    fun receivedTip(kas: String?): ReceivedNotice =
+        ReceivedWording.tip(kas, com.kachat.app.util.KaspaUnit.symbol, text(R.string.s561_received_tip), postsTitle())
+
     /**
-     * Takes every KaPost banner out of the shade once the list was seen (iOS markSeen clears the
-     * "kaposts" thread): ours by their group, the ones FCM drew in the background by their title
-     * ("KaPosts" or "KaPost", as the push service sends it).
+     * Takes every Posts banner out of the shade once the list was seen (iOS markSeen clears the
+     * "kaposts" thread): ours by their group, the ones the system drew in the background by their title
+     * ([isPostsNotice]).
      */
     fun cancelKaPostsNotifications() {
         val ids = synchronized(shownIds) { shownIds.toList().also { shownIds.clear() } }
         val manager = NotificationManagerCompat.from(context)
         for (id in ids) manager.cancel(id)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val posts = postsTitle()
         runCatching {
             val system = context.getSystemService(NotificationManager::class.java) ?: return
             for (sbn in system.activeNotifications) {
                 val title = sbn.notification.extras
                     ?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()
-                val isKaPosts = sbn.notification.group == KAPOSTS_GROUP || title == "KaPosts" || title == "KaPost"
-                if (isKaPosts) system.cancel(sbn.tag, sbn.id)
+                if (isPostsNotice(sbn.notification.group, title, isTagged = sbn.tag != null, posts)) system.cancel(sbn.tag, sbn.id)
             }
         }
     }
 
     companion object {
         const val KAPOSTS_GROUP = "kaposts"
+
+        /**
+         * Whether a notification in the shade is Posts': K's own carry its [group]; one the system drew from a push has the
+         * push service's [title], "KaPosts", or "KaPost" and "Posts" from before and after it changed, in English or as the app
+         * says it ([posts]). The system always tags what it draws, K's chats don't: someone you named "Posts" isn't Posts.
+         */
+        internal fun isPostsNotice(group: String?, title: String?, isTagged: Boolean, posts: String): Boolean =
+            group == KAPOSTS_GROUP || title == "KaPosts" || title == "KaPost" || (isTagged && (title == "Posts" || title == posts))
     }
 }
 

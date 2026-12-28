@@ -51,7 +51,7 @@ import javax.inject.Singleton
  * address, sent once when the game ends (ARCADE.md §1).
  */
 data class ArcadeStamp(
-    /** "snake" or "2048". */
+    /** "snake", "2048" or "blocks". */
     val game: String,
     /** Game id: a lowercase UUID chosen by the player's phone. */
     val g: String,
@@ -59,7 +59,8 @@ data class ArcadeStamp(
     val seed: String,
     /** The score the game reached. */
     val score: Int,
-    /** The moves: Snake's turns ("12R 30U"), 2048's swipes ("ULDR..."). */
+    /** The moves: Snake's turns ("12R 30U"), 2048's swipes ("ULDR..."), where each piece of
+     *  Blocks went ("114I2A..."). */
     val m: String,
 ) {
     val type: String get() = "arcade"

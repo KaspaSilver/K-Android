@@ -259,7 +259,7 @@
     <string name="coming_soon">जल्द आ रहा है</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">शुरुआत का पूरा परिचय: वॉलेट, चैट, भुगतान और बहुत कुछ।</string>
+    <string name="kg_welcome_body">अपनी भाषा और मुद्रा चुनें।</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">नेटवर्क शुल्क</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1018,7 +1018,7 @@
     <string name="unsilence">म्यूट हटाएं</string>
     <string name="silence">म्यूट करें</string>
     <string name="pin">पिन करें</string>
-    <string name="shared_a_kachat_profile">एक KaChat प्रोफ़ाइल साझा की</string>
+    <string name="shared_a_kachat_profile">एक प्रोफ़ाइल शेयर की</string>
     <string name="chess_game">♟️ शतरंज का खेल - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ शतरंज का खेल</string>
     <string name="you_reacted_to_your_message">आपने अपने संदेश पर प्रतिक्रिया दी</string>
@@ -1198,9 +1198,9 @@
     <string name="search_again">फिर से खोजें</string>
     <string name="skip_search_import_address_0">खोज छोड़ें: पता #0 पर इंपोर्ट करें</string>
     <string name="archive_not_encrypted">यह फ़ाइल एन्क्रिप्टेड KaChat आर्काइव नहीं है, इसलिए इसे इंपोर्ट नहीं किया जा सकता।</string>
-    <string name="a_post_on_kapost">KaPost पर एक पोस्ट</string>
-    <string name="tap_to_open_it_in_kapost">KaPost में खोलने के लिए टैप करें।</string>
-    <string name="shared_a_kapost">एक KaPost पोस्ट शेयर की</string>
+    <string name="a_post_on_kapost">K पर एक पोस्ट</string>
+    <string name="tap_to_open_it_in_kapost">पोस्ट खोलने के लिए टैप करें।</string>
+    <string name="shared_a_kapost">एक पोस्ट शेयर की</string>
     <string name="not_sent_you_switched_accounts">नहीं भेजा गया: भेजे जाने से पहले आपने खाता बदल लिया।</string>
     <string name="play_it_again">फिर से खेलें</string>
     <string name="couldnt_look_up_name_try_again">अभी %1$s नहीं खोजा जा सका। थोड़ी देर में फिर से कोशिश करें।</string>

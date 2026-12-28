@@ -80,6 +80,19 @@ class NetworkService @Inject constructor(
      *  REST URL has loaded. */
     fun addressActivityApi(): KaspaRestApi? = addressActivityApi ?: _kaspaRestApi.value
 
+    /** The Explorer's server, made once ([secondHistoryApi]). */
+    private val explorerHistoryApi: KaspaRestApi? by lazy {
+        createApi<KaspaRestApi>(com.kachat.app.services.explorer.ExplorerApi.serverUrl())
+    }
+
+    /** A second server to ask an address's history of (iOS f4e704f4 `freshAddressUsedState`): the Explorer's, when K's own
+     *  address is the one set. Never past a server someone chose: theirs again then. */
+    fun secondHistoryApi(): KaspaRestApi? {
+        val builtIn = AppSettingsRepository.defaultKaspaRestUrl(com.kachat.app.util.KaspaNetwork.launch)
+        val isBuiltIn = kaspaRestUrl?.trim()?.trimEnd('/') == builtIn.trim().trimEnd('/')
+        return if (isBuiltIn) explorerHistoryApi else _kaspaRestApi.value
+    }
+
     /** One try of a history page: [api], and [close] once the try is over. */
     class HistoryPageApi(val api: KaspaRestApi, private val ownPool: okhttp3.ConnectionPool?) {
         fun close() { ownPool?.evictAll() }

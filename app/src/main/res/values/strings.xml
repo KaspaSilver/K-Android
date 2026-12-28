@@ -314,7 +314,7 @@
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- Your Domains > .kachat footer (iOS d63b29d): the market lives in KaChat Wallet. English for now, as on iOS. -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">The full first-run tour: wallet, chats, payments and more.</string>
+    <string name="kg_welcome_body">Choose your language and currency.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Network fee</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -970,7 +970,7 @@
     <string name="this_permanently_deletes_every_message_in_each">This permanently deletes every message in each selected chat from this device. This cannot be undone.</string>
     <string name="delete_group_2">Delete Group?</string>
     <string name="this_removes_this_group_and_its_messages">This removes this group and its messages from this device. This cannot be undone, and other members keep their copies.</string>
-    <string name="shared_a_kachat_profile">Shared a KaChat profile</string>
+    <string name="shared_a_kachat_profile">Shared a profile</string>
     <string name="voice_message">Voice message</string>
     <string name="chess_game">♟️ Chess game - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Chess game</string>
@@ -1235,9 +1235,9 @@
     <string name="search_again">Search Again</string>
     <string name="skip_search_import_address_0">Skip the Search: Import on Address #0</string>
     <string name="archive_not_encrypted">This file isn\'t an encrypted KaChat archive, so it can\'t be imported.</string>
-    <string name="a_post_on_kapost">A post on KaPost</string>
-    <string name="tap_to_open_it_in_kapost">Tap to open it in KaPost.</string>
-    <string name="shared_a_kapost">Shared a KaPost</string>
+    <string name="a_post_on_kapost">A post on K</string>
+    <string name="tap_to_open_it_in_kapost">Tap to open the post.</string>
+    <string name="shared_a_kapost">Shared a post</string>
     <string name="not_sent_you_switched_accounts">Not sent: you switched accounts before this went out.</string>
     <string name="play_it_again">Play It Again</string>
     <string name="couldnt_look_up_name_try_again">Couldn\'t look up %1$s right now. Try again in a moment.</string>

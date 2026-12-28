@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">חדשו לפני שיפוג. התאריך מופיע על כל שם.</string>
     <string name="kg_keep_title">שמרו עליו</string>
     <string name="kg_keep_transfer">אפשר להעביר אותו, להציע אותו למכירה או לקבל הצעה עליו.</string>
-    <string name="kg_names_help_body">תבעו שם .kachat, הפכו אותו לשמכם ושמרו עליו.</string>
-    <string name="kg_names_help_title">מדריך שמות .kachat</string>
+    <string name="kg_names_help_body">תבעו שם משתמש, הפכו אותו לשלכם ושמרו עליו.</string>
+    <string name="kg_names_help_title">מדריך שמות משתמש</string>
     <string name="kg_next">הבא</string>
     <string name="kg_previous">הקודם</string>
     <string name="kg_use_body">הגדירו אותו כשם הראשי וכך תופיעו בכל מקום ב-K.</string>

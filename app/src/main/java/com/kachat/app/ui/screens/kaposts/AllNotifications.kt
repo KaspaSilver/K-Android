@@ -374,7 +374,7 @@ internal fun KaPostsWalletNotificationRow(entry: GlobalNotificationCenterStore.E
 /**
  * The bell's Clear All (iOS a0271930): it asks first, in the app's panel in the middle of the screen
  * (iOS 4b37172c, owner 2026-12-05; the system's dialog before): the title, what it does, a red Clear
- * All and Cancel. A tap outside it, or Back, leaves everything as it is.
+ * All and Cancel, which leaves everything as it is.
  */
 @Composable
 internal fun BellClearAllButton(enabled: Boolean, onConfirm: () -> Unit, modifier: Modifier = Modifier) {

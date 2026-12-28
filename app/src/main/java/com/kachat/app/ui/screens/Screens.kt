@@ -100,6 +100,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.composed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
@@ -152,6 +153,7 @@ import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.components.sendFlightField
 import com.kachat.app.ui.components.panelMenuPress
 import com.kachat.app.ui.components.rememberMessageHold
+import com.kachat.app.ui.components.replyModeBackdrop
 import com.kachat.app.ui.screens.covenants.KaspaGiftCalendar
 import com.kachat.app.ui.screens.covenants.KaspaGiftExpiryChoices
 import com.kachat.app.ui.theme.KaspaTeal
@@ -374,6 +376,10 @@ fun ChatThreadScreen(
     // the quality question is asked with the photo's speed below (iOS 7d3fc478)
     val anyReplyingTo by chatViewModel.replyingTo.collectAsState()
     val replyingTo = anyReplyingTo?.takeIf { it.contactId == contactId }
+    /** The message reply mode shows over the blurred chat (iOS 0cfb9cd4 `replyMode`). */
+    val activeReply = replyingTo?.takeIf { editingMessage == null && !isMessageRequest }
+    val replyField = remember { FocusRequester() }
+    com.kachat.app.ui.components.ReplyModeKeyboard(activeReply?.id, replyField)
     val kaspaExplorer by chatViewModel.kaspaExplorer.collectAsState()
     val networkFeeRate by chatViewModel.networkFeeRate.collectAsState()
     val feeRateOverride by chatViewModel.feeRateOverride.collectAsState()
@@ -947,6 +953,11 @@ fun ChatThreadScreen(
         chatFocusManager.clearFocus(force = true)
         if (threadEntry == null || navController.currentBackStackEntry?.id == threadEntry.id) navController.popBackStack()
     }
+    // The X, a tap on the blurred chat, or Back: the reply ends and the keyboard goes (iOS 0cfb9cd4 `closeReply`).
+    val closeReply: () -> Unit = {
+        chatViewModel.cancelReply()
+        chatFocusManager.clearFocus()
+    }
     // Typing a message puts the keyboard back where a Send panel was (iOS 7d3fc478 `isMessageFocused`): Send KAS's goes
     // unless a payment is going out, kUSDT's goes, and a gift's goes unless it's still going out - then the keyboard never
     // stacks over it (audit 2026-12-08-5 M3, -6 L4).
@@ -1092,8 +1103,11 @@ fun ChatThreadScreen(
             ) {
             // iOS 26's bar: Back on a 44pt glass disc leading, the trailing items on one piece of
             // glass - the chess shortcut, or Cancel/Delete while selecting.
-            ChatNavBar(onBack = { navController.popBackStack() }) {
-                if (isSelectingMessages) {
+            ChatNavBar(onBack = { navController.popBackStack() }, showsBack = activeReply == null) {
+                if (activeReply != null) {
+                    // in the bell's place while a reply is written (iOS 0cfb9cd4)
+                    com.kachat.app.ui.components.ReplyCloseButton(closeReply)
+                } else if (isSelectingMessages) {
                     ToolbarGlassGroup {
                         ToolbarTextButton(stringResource(R.string.cancel), onClick = {
                             isSelectingMessages = false
@@ -1398,56 +1412,6 @@ fun ChatThreadScreen(
                                 }
                             }
                         }
-                        if (editingMessage == null) replyingTo?.let { reply ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                                    .background(LocalAppColors.current.surface, RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        stringResource(R.string.replying_to, if (reply.direction == "sent") "yourself" else (conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId))),
-                                        color = KaspaTeal,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    // Head scan, remembered. This is the composer's "replying to"
-                                    // banner, which recomposes on every keystroke - and it was
-                                    // fully deserializing the quoted message's payload twice each
-                                    // time, which for a quoted photo is tens of kilobytes per
-                                    // character typed.
-                                    val quotedPreview = remember(reply.plaintextBody) {
-                                        val body = reply.plaintextBody
-                                        com.kachat.app.util.InlineMediaSniff.mimeType(body)?.let { mime ->
-                                            when {
-                                                mime.startsWith("audio/") -> "🎤 Audio message"
-                                                // iOS d7c56280 MessageReplyCodec.previewText
-                                                mime.lowercase() == com.kachat.app.util.GifPrep.MIME_TYPE -> "GIF"
-                                                mime.startsWith("image/") -> "📷 Photo"
-                                                mime.startsWith("video/") -> "🎬 Video"
-                                                else -> "📎 File"
-                                            }
-                                        } ?: (MessageReply.parseOrNull(body)?.text ?: body.orEmpty())
-                                            .let { MessageReply.giftPreview(it) ?: it }
-                                    }
-                                    Text(
-                                        quotedPreview,
-                                        color = LocalAppColors.current.textSecondary,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(onClick = { chatViewModel.cancelReply() }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel_reply), tint = LocalAppColors.current.textSecondary)
-                                }
-                            }
-                        }
                         composerPaymentRequest?.let { request ->
                             ComposerPaymentRequestPreview(
                                 request = request,
@@ -1592,6 +1556,7 @@ fun ChatThreadScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .focusRequester(replyField)
                                     .onFocusChanged { composerHasFocus.value = it.isFocused }
                                     .backKeyPassesKeyboard(chatBackDispatcher)
                                     .chatComposerFieldModifier(),
@@ -1605,6 +1570,7 @@ fun ChatThreadScreen(
                                 decorationBox = { inner ->
                                     ChatComposerFieldDecoration(
                                         showPlaceholder = composerField.text.isEmpty(),
+                                        placeholder = if (activeReply != null) stringResource(R.string.s561_reply) else null,
                                         top = stagedCardsInBubble,
                                         trailing = {
                                             ComposerEmojiButton { emoji ->
@@ -1959,6 +1925,40 @@ fun ChatThreadScreen(
             }
         }
 
+        // A message the Chats search found (iOS 0cfb9cd4 `goToFoundMessage`): once the chat has laid out, straight to
+        // it, however old, highlighted - also when this chat is already open.
+        val liveAnchorIds by rememberUpdatedState(mediaPartGroups.anchorTxIdByTxId)
+        LaunchedEffect(contactId) {
+            com.kachat.app.services.MessageJumpRoute.pending.collect { waiting ->
+                if (waiting == null) return@collect
+                val foundId = com.kachat.app.services.MessageJumpRoute.take { place ->
+                    when (place) {
+                        is com.kachat.app.services.MessagePlace.Chat -> place.address.equals(contactId, ignoreCase = true)
+                        is com.kachat.app.services.MessagePlace.Bot -> place.address.equals(contactId, ignoreCase = true)
+                        else -> false
+                    }
+                } ?: return@collect
+                if (!com.kachat.app.services.MessageJumpRoute.wait(3_000) { hasScrolledToInitialPosition }) return@collect
+                fun foundIndex(): Int = (liveAnchorIds[foundId] ?: foundId).let { id -> liveMessages.indexOfFirst { it.id == id } }
+                if (foundIndex() < 0) {
+                    val held = chatViewModel.loadOlderMessagesUntil(contactId, foundId)
+                    // this screen's own list follows the store's a moment later
+                    com.kachat.app.services.MessageJumpRoute.wait(if (held) 3_000 else 0) { foundIndex() >= 0 }
+                    delay(150)
+                }
+                val index = foundIndex()
+                if (index < 0) {
+                    IosToasts.error(micContext.getString(R.string.original_message_not_available))
+                    return@collect
+                }
+                val shownId = liveMessages[index].id
+                scrollState.scrollToItem(index + liveOlderSpinnerRows)
+                highlightedMessageId = shownId
+                delay(1200)
+                if (highlightedMessageId == shownId) highlightedMessageId = null
+            }
+        }
+
         // Load older history as the reader nears the top of what is loaded. LazyColumn keeps the
         // first visible row anchored by KEY when rows are inserted above it, so a prepended page
         // does not move what is being read. Only after the initial bottom scroll has happened:
@@ -2128,68 +2128,9 @@ fun ChatThreadScreen(
             }
         }
 
-        // Drawn to the bottom of the screen, NOT padded by the composer: the messages run on
-        // underneath it and the dock (iOS), and the list takes the composer's height (with the
-        // dock's, see the bottomBar) as content padding, so the newest message rests just above it.
-        // From the top of the screen too: the messages run on up behind the header, the list
-        // taking its height as content padding.
-        Box(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            LazyColumn(
-                state = scrollState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .closesQuickReactionBar()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(top = 16.dp + padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding())
-            ) {
-                if (messages.isEmpty()) {
-                    item {
-                        Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                            if (shouldShowBotPrompt) {
-                                // iOS botPrompt: footnote medium on a material capsule.
-                                Text(
-                                    stringResource(R.string.say_anything_to_the_bot_to_get),
-                                    color = LocalAppColors.current.textSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .iosGlass(cornerRadius = 50.dp)
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    // Top pagination spinner while an older page is on its way (iOS
-                    // shouldShowTopPaginationSpinner). Keyed, so its arrival above the first
-                    // visible row does not move that row.
-                    if (showOlderSpinner) {
-                        item(key = "older-history-spinner") {
-                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                com.kachat.app.ui.theme.IosActivityIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = LocalAppColors.current.textSecondary,
-                                )
-                            }
-                        }
-                    }
-                    // Rows of one shape share a reuse pool (audit 2026-11-27 Smoothness S4).
-                    itemsIndexed(messages, key = { _, msg -> msg.id }, contentType = { _, msg -> threadModel.rowKind(msg) }) { index, msg ->
-                        if (index == 0 || !ChatTimeFormat.isSameDay(messages[index - 1].blockTimestamp, msg.blockTimestamp)) {
-                            // iOS: the separator is a row of its own in a list spaced 8, padded
-                            // 10 above and 2 below, under a 1pt top anchor. Here it shares the
-                            // message's row in a list spaced 16, so it takes 2 above (8 + 10 =
-                            // 16 + 2) and 10 below (2 + 8); the first one 19 above (1 + 8 + 10).
-                            ChatDaySeparator(
-                                msg.blockTimestamp,
-                                modifier = Modifier.padding(top = if (index == 0) 19.dp else 2.dp, bottom = 10.dp),
-                            )
-                        }
+        // A message's own row, without its day: the list's, and the one reply mode shows over the blurred list (iOS
+        // 0cfb9cd4 `messageRow`).
+        val messageRow: @Composable (MessageEntity) -> Unit = { msg ->
                         // An edited message reads with its newest text; the row itself is untouched.
                         val editForRow = editsByTxId[msg.id]
                         @Suppress("NAME_SHADOWING")
@@ -2240,13 +2181,21 @@ fun ChatThreadScreen(
                             failures = giftRequestFailures, requests = giftRequests, laterRow = giftLaterRow,
                             notes = giftNotes, dropped = giftDroppedAnswers,
                         )
-                        if (msg.id == quantumSafeStartId) QuantumSafeStartLine { showQuantumSafeInfo = true }
+                        // Not one of K's own rows, not in select mode or over an edit, not in a Message Request, and not one still
+                        // Sending or Failed: its id is only this phone's (iOS 0cfb9cd4 `canSlideToReply`).
+                        val onReplyForRow: (() -> Unit)? = if (giftCardForRow == null && !isSelectingMessages && editingMessage == null &&
+                            !isMessageRequest && !MessageEntity.isProvisionalId(msg.id)) {
+                            { chatViewModel.startReplyTo(msg) }
+                        } else null
                         // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
                         com.kachat.app.ui.components.SentFlightRow(
                             id = msg.id, time = msg.blockTimestamp, isOutgoing = msg.direction == "sent", body = msg.plaintextBody,
                             arrivals = arrivals,
                         ) {
-                        Box {
+                        // slid to the right it's replied to, and away while reply mode shows it (iOS 0cfb9cd4 `.replySlide`)
+                        com.kachat.app.ui.components.ReplySlideRow(
+                            id = msg.id, isAway = activeReply?.id == msg.id, onReply = onReplyForRow,
+                        ) {
                             MessageBubble(
                                 message = if (partGroupForRow == null) msg else msg.copy(deliveryStatus = partGroupForRow.deliveryStatus),
                                 mediaParts = partGroupForRow,
@@ -2281,7 +2230,7 @@ fun ChatThreadScreen(
                                         chatViewModel.retrySendMessage(msg) { chatViewModel.reportSendFailure(contactId, it) }
                                     }
                                 },
-                                onReply = { chatViewModel.startReplyTo(msg) },
+                                onReply = onReplyForRow,
                                 isEdited = editForRow != null,
                                 // the stored original's sender and text (with its edit), or a quote with no name
                                 replyOriginal = replyOriginalForRow?.let { original ->
@@ -2381,6 +2330,73 @@ fun ChatThreadScreen(
                             }
                         }
                         }
+        }
+
+        // Drawn to the bottom of the screen, NOT padded by the composer: the messages run on
+        // underneath it and the dock (iOS), and the list takes the composer's height (with the
+        // dock's, see the bottomBar) as content padding, so the newest message rests just above it.
+        // From the top of the screen too: the messages run on up behind the header, the list
+        // taking its height as content padding.
+        Box(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
+                state = scrollState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .replyModeBackdrop(activeReply != null)
+                    .closesQuickReactionBar()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(top = 16.dp + padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding())
+            ) {
+                if (messages.isEmpty()) {
+                    item {
+                        Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                            if (shouldShowBotPrompt) {
+                                // iOS botPrompt: footnote medium on a material capsule.
+                                Text(
+                                    stringResource(R.string.say_anything_to_the_bot_to_get),
+                                    color = LocalAppColors.current.textSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .iosGlass(cornerRadius = 50.dp)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Top pagination spinner while an older page is on its way (iOS
+                    // shouldShowTopPaginationSpinner). Keyed, so its arrival above the first
+                    // visible row does not move that row.
+                    if (showOlderSpinner) {
+                        item(key = "older-history-spinner") {
+                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                com.kachat.app.ui.theme.IosActivityIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = LocalAppColors.current.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                    // Rows of one shape share a reuse pool (audit 2026-11-27 Smoothness S4).
+                    itemsIndexed(messages, key = { _, msg -> msg.id }, contentType = { _, msg -> threadModel.rowKind(msg) }) { index, msg ->
+                        if (index == 0 || !ChatTimeFormat.isSameDay(messages[index - 1].blockTimestamp, msg.blockTimestamp)) {
+                            // iOS: the separator is a row of its own in a list spaced 8, padded
+                            // 10 above and 2 below, under a 1pt top anchor. Here it shares the
+                            // message's row in a list spaced 16, so it takes 2 above (8 + 10 =
+                            // 16 + 2) and 10 below (2 + 8); the first one 19 above (1 + 8 + 10).
+                            ChatDaySeparator(
+                                msg.blockTimestamp,
+                                modifier = Modifier.padding(top = if (index == 0) 19.dp else 2.dp, bottom = 10.dp),
+                            )
+                        }
+                        if (msg.id == quantumSafeStartId) QuantumSafeStartLine { showQuantumSafeInfo = true }
+                        messageRow(msg)
                     }
                 }
             }
@@ -2388,7 +2404,7 @@ fun ChatThreadScreen(
             // hidden while the fee panel or a Send panel is up, or a staged card waits, where it took the keypad's taps (iOS
             // 7d3fc478 / 7612c310 `scrollToBottomButton`, audit 2026-12-08 L12)
             val sendPanelUp = (showPaymentSheet && !paymentInFullSheet) || dollarSendToken != null || (showGiftSheet && !isMessageRequest)
-            if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel && !sendPanelUp && !paymentStaged && stagedTokenHere == null) {
+            if (activeReply == null && showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel && !sendPanelUp && !paymentStaged && stagedTokenHere == null) {
                 IconButton(
                     onClick = {
                         coroutineScope.launch { scrollState.animateScrollToItem(messages.size - 1 + olderSpinnerRows) }
@@ -2411,6 +2427,14 @@ fun ChatThreadScreen(
 
             // The zero-balance funding card is in the bottom bar, right above the dimmed
             // composer, as on iOS - received messages stay readable and scrollable above it.
+
+            // the message a reply is being written to, over the blurred list (iOS 0cfb9cd4 `.replyMode`)
+            com.kachat.app.ui.components.ReplyMode(
+                message = activeReply?.let { reply -> messagesByTxId[reply.id] ?: reply },
+                id = { it.id }, date = { it.blockTimestamp },
+                spoken = { MessageReply.previewText(it.plaintextBody ?: "") },
+                padding = padding, inset = 16.dp, onClose = closeReply,
+            ) { messageRow(it) }
         }
     }
     // the composer's + panel, over everything (iOS 1de489f0)
@@ -3162,7 +3186,8 @@ fun MessageBubble(
     acceptInFlight: Boolean = false,
     onDecline: () -> Unit = {},
     onRetry: () -> Unit = {},
-    onReply: () -> Unit = {},
+    /** Null: no reply to it - a message still Sending or Failed, one of K's own rows (iOS 0cfb9cd4). */
+    onReply: (() -> Unit)? = null,
     /** The text shown is an edit of what was sent (the caller already swapped `plaintextBody`); a
      *  small "edited" sits under the bubble. [onEdit] opens the composer on this message's text -
      *  passed only for the local user's own editable text messages (null everywhere else). */
@@ -3341,7 +3366,7 @@ fun MessageBubble(
             // K's own rows (gift requests, gift and invite notes) are this phone's only: nothing to quote, react to or edit
             // on chain (iOS 7d3fc478, audit 2026-12-07-3 L6)
             if (onEdit != null && giftRequest == null) add(MessageActions.edit(linkContext, onEdit))
-            if (giftRequest == null) add(MessageActions.reply(linkContext, onReply))
+            if (giftRequest == null && onReply != null) add(MessageActions.reply(linkContext, onReply))
             if (retryOffered) add(MessageActions.retry(linkContext, onRetry))
             if (onSelect != null) add(MessageActions.select(linkContext, onSelect))
         }
@@ -3357,7 +3382,7 @@ fun MessageBubble(
             if (internal != null) openKaChatLink(linkContext, internal, fromChat = true) else uriHandler.openUri(url)
         },
         copy = { copy(url, R.string.hold345_link_copied) },
-        reply = { latestOnReply() },
+        reply = if (onReply != null) { { latestOnReply?.invoke() } } else null,
     )
     // a link's card and a photo still waiting for its tap have their own, or none
     val holdsHere = !isEntirelyInternalLinkMessage && !isEntirelyLinkMessage &&
@@ -5470,35 +5495,6 @@ fun ManageAddressesScreen(
         }
     }
 
-}
-
-/** Manage Addresses' floating + (iOS 824a30bb `newAddressButton`): a spinner while an address is
- *  being made; [enabled] false (half opacity, set by the caller) while a pull-down Discover runs. */
-@Composable
-internal fun NewAddressFloatingButton(
-    isBusy: Boolean,
-    enabled: Boolean,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = com.kachat.app.util.rememberHaptics()
-    Box(
-        modifier = modifier
-            .size(56.dp)
-            .iosGlass(cornerRadius = 28.dp)
-            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (isBusy) {
-            com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(18.dp))
-        } else {
-            Icon(Icons.Default.Add, contentDescription = contentDescription, tint = KaspaTeal, modifier = Modifier.size(28.dp))
-        }
-    }
 }
 
 /**
@@ -9246,7 +9242,8 @@ fun Modifier.closesQuickReactionBar(): Modifier = composed {
 @Composable
 fun QuickReactionBar(
     onReact: (String) -> Unit,
-    onReply: () -> Unit,
+    /** Null: no arrow, the message can't be replied to (iOS 0cfb9cd4). */
+    onReply: (() -> Unit)?,
     onMore: () -> Unit,
     emojis: List<String> = QUICK_REACTION_EMOJIS,
     modifier: Modifier = Modifier,
@@ -9296,7 +9293,7 @@ fun QuickReactionBar(
         }
         // A 44 target without moving the bar's layout (iOS audit 2026-11-24 #39): laid out as 30,
         // drawn and tapped as 44 around it, inside the bar's own padding.
-        Box(
+        if (onReply != null) Box(
             Modifier
                 .layout { measurable, constraints ->
                     val extra = 7.dp.roundToPx()
@@ -9323,10 +9320,12 @@ fun QuickReactionBar(
 fun InlineQuickReactionBar(
     messageId: String,
     onReact: (String) -> Unit,
-    onReply: () -> Unit,
+    onReply: (() -> Unit)?,
     /** The quick set; the Settings > Chats > Quick Reactions one when the caller has none. */
     emojis: List<String>? = null,
 ) {
+    // reply mode's copy of the message only shows (iOS 0cfb9cd4)
+    if (com.kachat.app.ui.components.LocalIsReplyCopy.current) return
     var showFullPicker by remember { mutableStateOf(false) }
     if (showFullPicker) {
         EmojiReactionPickerSheet(
@@ -9341,7 +9340,7 @@ fun InlineQuickReactionBar(
         }
         QuickReactionBar(
             onReact = { emoji -> onReact(emoji); QuickReactionBarState.activeId = null },
-            onReply = { onReply(); QuickReactionBarState.activeId = null },
+            onReply = onReply?.let { reply -> { reply(); QuickReactionBarState.activeId = null } },
             onMore = { QuickReactionBarState.activeId = null; showFullPicker = true },
             emojis = quickSet,
             modifier = Modifier.padding(bottom = 4.dp),
@@ -9884,8 +9883,6 @@ fun SettingsScreen(
                     Box(Modifier.size(12.dp).background(Color(dotColorHex), CircleShape))
                 }
             }
-            // No backup strip over the title: it's on Profile only (iOS 518fdc8c
-            // PinnedListHeader, owner 2026-11-23).
             Text(
                 stringResource(R.string.settings_title),
                 color = LocalAppColors.current.textPrimary,
@@ -9894,8 +9891,6 @@ fun SettingsScreen(
                 maxLines = 1,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
-            // a wallet-only account has no Profile: its backup banner is here (iOS 5.6)
-            if (walletOnly) AccountBackupBanner(viewModel = walletViewModel, onOpenBackup = { navController.navigate("account_backup") })
             }
             }
         }
@@ -10352,7 +10347,7 @@ fun SettingsScreen(
     // coordinator owns the job in its own scope; the overlay is un-leavable while it runs).
     if (sectionKey == "storage") {
         // The app's panel, over the whole page (iOS 4b37172c `resyncChoices`; a half sheet before).
-        // Three outcomes rather than a yes/no, each saying what it does; a tap outside is Cancel.
+        // Three outcomes rather than a yes/no, each saying what it does, Cancel last.
         val syncTrouble by chatViewModel.syncTrouble.collectAsState()
         com.kachat.app.ui.components.PanelQuestion(
             question = if (showResyncScopeDialog) com.kachat.app.ui.components.PanelMenu.Question(
@@ -10485,7 +10480,7 @@ private fun AboutSection(viewModel: WalletViewModel, onOpenLicenses: () -> Unit,
         // on. Same shape as iOS's About row.
         AccountAboutRow(stringResource(R.string.version), com.kachat.app.util.AppVersion.display)
         AccountAboutDivider()
-        AccountAboutRow(stringResource(R.string.website), "home.kachat.app", onClick = { open("https://home.kachat.app") })
+        AccountAboutRow(stringResource(R.string.website), "www.kdigitalfreedom.app", onClick = { open("https://www.kdigitalfreedom.app") })
         AccountAboutDivider()
         AccountAboutRow(
             stringResource(R.string.support_email),
@@ -10498,7 +10493,7 @@ private fun AboutSection(viewModel: WalletViewModel, onOpenLicenses: () -> Unit,
         // The Terms of Use agreed to before first use (iOS 148a5331 `TermsOfUseView`).
         AccountAboutRow(stringResource(R.string.shell_terms_of_use), null, onClick = onOpenTerms)
         AccountAboutDivider()
-        AccountAboutRow(stringResource(R.string.settings_privacy_policy), null, onClick = { open("https://home.kachat.app/privacy/") })
+        AccountAboutRow(stringResource(R.string.settings_privacy_policy), null, onClick = { open("https://www.kdigitalfreedom.app/privacy/") })
         AccountAboutDivider()
         // The notices Opus and Protocol Buffers require to ship with the binary, and the
         // attribution the Apache/MIT libraries ask for. Same row as iOS's About.
@@ -12631,7 +12626,8 @@ enum class QrPageDismiss {
  * The Chatting Address's receive page, on the shared receive screen ([AddressReceiveView], iOS
  * 5b7c772c `ChattingAddressQRView`, as in KaPay): its QR on white, the note that it shows your
  * .kachat name, what may be sent there, and what it's for. A tap anywhere copies it. With
- * [showsBalance] its balance is under the title.
+ * [showsBalance] its balance is under the title. "What is this?" says what the address is and how
+ * little it needs (iOS 0cfb9cd4, owner 2026-12-26).
  */
 @Composable
 fun ChattingAddressQrPage(
@@ -12641,6 +12637,7 @@ fun ChattingAddressQrPage(
     onDismiss: () -> Unit,
     showsBalance: Boolean = true,
 ) {
+    var asksWhat by remember { mutableStateOf(false) }
     AddressReceivePage(dismiss = dismiss, onDismiss = onDismiss) {
         AddressReceiveView(
             title = com.kachat.app.services.accountString(R.string.chatting_address),
@@ -12652,7 +12649,45 @@ fun ChattingAddressQrPage(
                 ReceiveNote(ReceiveNote.Kind.INFO, com.kachat.app.services.accountString(R.string.names54_qr_chatting_address_subtitle)),
             ),
             icon = { KaspaLogoIcon() },
+            // not on a wallet-only account: nobody chats from its Main Address
+            choices = { if (!com.kachat.app.services.WalletOnly.isOn) WhatIsThisButton { asksWhat = true } },
         )
+    }
+    if (asksWhat) {
+        // a text costs about 0.0018 KAS (INVITES.md), so 1 KAS is some 500 of them
+        val explanation = listOf(
+            stringResource(R.string.s561_chatting_address_1),
+            stringResource(R.string.s561_chatting_address_2, KaspaUnit.groupedAmount(200_000L)),
+            stringResource(R.string.s561_chatting_address_3, KaspaUnit.groupedAmount(100_000_000L)),
+            stringResource(R.string.s561_chatting_address_4),
+        ).joinToString("\n\n")
+        com.kachat.app.ui.components.PanelQuestion(
+            question = com.kachat.app.ui.components.PanelMenu.Question(stringResource(R.string.s561_what_is_chatting_address), explanation),
+            choices = listOf(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.ok), Icons.Filled.Check)),
+            onDone = { asksWhat = false },
+        )
+    }
+}
+
+/** "What is this?" on the Chatting Address's QR (iOS 0cfb9cd4 `whatIsThis`): a small tinted capsule. */
+@Composable
+private fun WhatIsThisButton(onClick: () -> Unit) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(50))
+            .background(KaspaTeal.copy(alpha = 0.16f))
+            .clickable {
+                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                onClick()
+            }
+            .padding(horizontal = 14.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp))
+        Text(stringResource(R.string.s561_what_is_this), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -14688,16 +14723,19 @@ internal fun ChatChevronGlyph(height: Dp, stroke: Dp, alpha: Float = 1f) {
 internal fun ChatNavBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Not while a reply is written: only the X ends it (iOS 0cfb9cd4). */
+    showsBack: Boolean = true,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolbarGlassGroup {
+        if (showsBack) ToolbarGlassGroup {
             ToolbarIconButton(Icons.Filled.ArrowBackIosNew, stringResource(R.string.back), onBack, iconSize = 20.dp, tint = LocalAppColors.current.textPrimary)
         }
         Spacer(Modifier.weight(1f))
@@ -14759,12 +14797,14 @@ internal fun ChatComposerFieldDecoration(
     text: String? = null,
     /** Over the text, inside the bubble: a staged payment's or kUSDT's card (iOS 7d3fc478 `inputField`). */
     top: (@Composable () -> Unit)? = null,
+    /** "Reply" while one is written (iOS 0cfb9cd4); null: "Message". */
+    placeholder: String? = null,
     innerTextField: @Composable () -> Unit,
 ) {
     if (top != null) {
         Column(Modifier.padding(top = 8.dp)) {
             Box(Modifier.padding(horizontal = 8.dp)) { top() }
-            ChatComposerFieldDecoration(showPlaceholder, trailing, text, null, innerTextField)
+            ChatComposerFieldDecoration(showPlaceholder, trailing, text, null, placeholder, innerTextField)
         }
         return
     }
@@ -14779,7 +14819,7 @@ internal fun ChatComposerFieldDecoration(
             val placeholderAlpha = com.kachat.app.ui.components.rememberComposerPlaceholderAlpha(text)
             if (showPlaceholder) {
                 Text(
-                    stringResource(R.string.message),
+                    placeholder ?: stringResource(R.string.message),
                     color = LocalAppColors.current.textTertiary,
                     style = chatComposerTextStyle(),
                     maxLines = 1,

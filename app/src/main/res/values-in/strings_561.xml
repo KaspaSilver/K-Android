@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Hadiahmu telah dikembalikan</string>
+    <string name="s561_is_yours_again">%1$s kembali menjadi milik Anda.</string>
+    <string name="s561_invite_canceled">Undangan Anda dibatalkan</string>
+    <string name="s561_invite_nobody">Tidak ada yang membuka undangan Anda</string>
+    <string name="s561_invite_back_to_pot">Kaspa-nya kembali ke dana bersama.</string>
+    <string name="s561_blocks">Balok</string>
+    <string name="s561_blocks_about">Penuhi baris untuk menghapusnya sebelum tumpukan mencapai atas. Skor dicatat di Kaspa.</string>
+    <string name="s561_blocks_how">Ketuk papan untuk memutar keping, seret untuk memindahkannya, geser ke bawah untuk menjatuhkannya.</string>
+    <string name="s561_rows">Baris</string>
+    <string name="s561_level">Level</string>
+    <string name="s561_next_piece">Keping berikutnya</string>
+    <string name="s561_turn_piece">Putar keping</string>
+    <string name="s561_drop_piece">Jatuhkan keping</string>
+    <string name="s561_back_up_now">Cadangkan Sekarang</string>
+    <string name="s561_check_now">Periksa Sekarang</string>
+    <string name="s561_do_later">Nanti</string>
+    <string name="s561_get_kaspa">Dapatkan Kaspa</string>
+    <string name="s561_no_results">Tidak ada hasil</string>
+    <string name="s561_what_is_this">Apa ini?</string>
+    <string name="s561_what_is_chatting_address">Apa itu Alamat Obrolan?</string>
+    <string name="s561_chatting_address_1">Ini alamat yang Anda pakai untuk mengobrol. Pesan dan postingan Anda berasal dari sini, jadi orang tahu itu Anda.</string>
+    <string name="s561_chatting_address_2">Setiap pesan adalah transaksi Kaspa dengan biaya jaringan kecil: sekitar %1$s untuk teks, lebih untuk foto dan pesan suara.</string>
+    <string name="s561_chatting_address_3">%1$s sudah lebih dari cukup untuk mulai. Itu cukup untuk ratusan pesan.</string>
+    <string name="s561_chatting_address_4">Simpan di sini hanya yang Anda perlukan untuk mengobrol, sisanya di alamat Anda yang lain di Dompet.</string>
+    <string name="s561_add_bot">Tambah Bot</string>
+    <string name="s561_add_bot_hint">Peringatan harga, pelacakan dompet, dan jawaban tentang Kaspa.</string>
+    <string name="s561_add_bot_footer">Setiap bot menjawab di obrolannya sendiri. Hapus kapan saja, dan tambahkan lagi di sini.</string>
+    <string name="s561_no_bots">Belum ada bot</string>
+    <string name="s561_no_bots_note">Tambahkan satu untuk mendapat peringatan harga, mengikuti dompet atau alamat mining, atau bertanya tentang Kaspa.</string>
+    <string name="s561_bot_delete_note">Ini menghapus permanen semua pesan di obrolan ini dari perangkat ini. Bot bisa ditambahkan lagi kapan saja, tetapi pesannya tidak.</string>
+    <string name="s561_bot_removed">%1$s dihapus. Tambahkan lagi kapan saja dari Tambah Bot.</string>
+    <string name="s561_to_vault_current">Ke alamat brankas saat ini</string>
+    <string name="s561_move_it">Pindahkan</string>
+    <string name="s561_move_where">Ke mana Kaspa ini dikirim?</string>
+    <string name="s561_move_note">Orang lain mengirim ini ke sini. Ini bukan penarikan Anda, dan Anda bisa memindahkannya.</string>
+    <string name="s561_tap_to_view_profile">Ketuk untuk melihat profil</string>
+    <string name="s561_guide_help_note">Pilih bahasa dan mata uang Anda.</string>
+    <string name="s561_usernames_guide">Panduan Nama Pengguna</string>
+    <string name="s561_usernames_guide_note">Klaim nama pengguna, jadikan milik Anda, dan pertahankan.</string>
+    <string name="s561_back_up_first">Untuk mencadangkannya dulu, masuk ke akun itu dan ketuk Cadangkan Sekarang.</string>
+    <string name="s561_posting">Memposting…</string>
+    <string name="s561_posted">Diposting</string>
+    <string name="s561_shared_as_post">Dibagikan sebagai postingan</string>
+    <string name="s561_share_as_post">Bagikan sebagai postingan</string>
+    <string name="s561_search_posts">Cari postingan</string>
+    <string name="s561_profile">Profil</string>
+    <string name="s561_shared_profile">Membagikan profil</string>
+    <string name="s561_shared_post">Membagikan postingan</string>
+    <string name="s561_post_on_k">Sebuah postingan di K</string>
+    <string name="s561_tap_open_post">Ketuk untuk membuka postingan.</string>
+    <string name="s561_bad_indexer_url">URL indexer tidak valid</string>
+    <string name="s561_bad_indexer_response">Respons tak terduga dari indexer</string>
+    <string name="s561_arcade_blurb">Catur, Snake, 2048, dan Balok, skor di chain.</string>
+    <string name="s561_posts">Postingan</string>
+    <string name="s561_received">Diterima %1$s</string>
+    <string name="s561_received_on">Menerima %1$s pada %2$s</string>
+    <string name="s561_received_tip">Tip diterima</string>
+    <string name="s561_network_fee">Biaya Jaringan</string>
+    <string name="s561_advanced">Lanjutan</string>
+    <string name="s561_reply">Balas</string>
+    <string name="s561_message">Pesan</string>
+    <string name="s561_open">Buka</string>
+    <string name="s561_add">Tambah</string>
+    <string name="s561_swipe_to_dismiss">Geser ke atas untuk menutup</string>
+    <string name="kp_54c45c033f5e" formatted="false">Balok</string>
+    <string name="kp_5f3045b4158f" formatted="false">Bagikan sebagai postingan</string>
+    <string name="kp_20c00d704e69" formatted="false">Memposting…</string>
+    <string name="kp_301777fff418" formatted="false">Diposting</string>
+    <string name="kp_ec5b633ada09" formatted="false">Dibagikan sebagai postingan</string>
+    <string name="kp_97aa58238690" formatted="false">Penuhi baris untuk menghapusnya sebelum tumpukan mencapai atas. Skor dicatat di Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Ketuk papan untuk memutar keping, seret untuk memindahkannya, geser ke bawah untuk menjatuhkannya.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Baris</string>
+    <string name="kp_95446af8b2e5" formatted="false">Keping berikutnya</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Putar keping</string>
+    <string name="kp_0f592a2e8634" formatted="false">Jatuhkan keping</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Level</string>
+</resources>

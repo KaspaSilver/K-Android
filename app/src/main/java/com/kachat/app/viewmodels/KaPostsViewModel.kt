@@ -3582,7 +3582,7 @@ class KaPostsViewModel @Inject constructor(
                     // A comment whose parent has left memory is still a comment (iOS ee5ec98).
                     kaPostsService.submitReply(post.text, post.parentRemoteId, post.parentPosterPubkey, mentionedPubkeys(post.text), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 } else if (post.id in sessionReplyIds) {
-                    error("Unexpected response from the KaPost indexer")
+                    error(com.kachat.app.util.tr(com.kachat.app.R.string.s561_bad_indexer_response))
                 } else {
                     kaPostsService.submitPost(post.text, mentionedPubkeys(post.text), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 }

@@ -186,6 +186,8 @@ class MessageHold internal constructor(
     private var sinkJob: Job? = null
 
     internal var coordinates: LayoutCoordinates? = null
+    /** Reply mode's copy of the message ([ReplyMode]): not held, not flown. */
+    internal var onlyShows = false
     private var overlay: ComposeView? = null
     private var held: Held? = null
     /** From the hold until it's back in its place. */
@@ -446,11 +448,21 @@ fun rememberMessageHold(cornerRadius: Dp = 16.dp, menu: () -> List<FloatingActio
         MessageHold(view, parent, scope, density, cornerRadius = { latestCorner }, menu = { latestMenu() })
     }
     DisposableEffect(hold) { onDispose { hold.sourceLeft() } }
+    // reply mode's copy of the message only shows (iOS 0cfb9cd4)
+    hold.onlyShows = LocalIsReplyCopy.current
+    // its row slides by it (iOS 0cfb9cd4 `ReplySlidePan`)
+    val slideRow = LocalReplySlideRow.current
+    DisposableEffect(hold, slideRow) {
+        slideRow?.holds?.add(hold)
+        onDispose { slideRow?.holds?.remove(hold) }
+    }
     return hold
 }
 
 /** Makes this the bubble that [hold] lifts. Before the bubble's own clip, background and gestures. */
-fun Modifier.messageHold(hold: MessageHold): Modifier = this
+fun Modifier.messageHold(hold: MessageHold): Modifier = if (hold.onlyShows) this else heldBubble(hold)
+
+private fun Modifier.heldBubble(hold: MessageHold): Modifier = this
     // your own flies in from the text field when it's sent (iOS 7e0a520b)
     .flies()
     .onGloballyPositioned { hold.coordinates = it }

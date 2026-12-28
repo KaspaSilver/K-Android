@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.services.VoiceNoteCodec
+import com.kachat.app.ui.components.keepsReplySlideOff
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.ImageMessage
@@ -323,7 +324,8 @@ fun MultipartAudioBubble(input: MediaPartsInput, isSent: Boolean, onLongPress: (
                         positionMs = (fraction * durationMs).toLong()
                     },
                     colors = SliderDefaults.colors(thumbColor = KaspaTeal, activeTrackColor = KaspaTeal),
-                    modifier = Modifier.height(24.dp)
+                    // dragged to scrub, never to reply (iOS 0cfb9cd4)
+                    modifier = Modifier.height(24.dp).keepsReplySlideOff()
                 )
                 Text(
                     text = if (durationMs > 0) VoiceMessage.formatBubbleDuration((if (isPlaying || positionMs > 0) positionMs else durationMs).toInt()) else "...",

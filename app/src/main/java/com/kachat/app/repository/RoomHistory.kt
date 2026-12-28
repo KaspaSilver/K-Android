@@ -39,9 +39,14 @@ object RoomHistory {
      * Whether a row is on this side of the gap the indexer hasn't filled yet ([edge], the next
      * page's `before`: the last page's oldest row plus one; null when there is none). Rows behind
      * it are from before a long absence, and stay out of sight until Load earlier messages reaches
-     * them (iOS 345a03c3, audit 2026-12-03 L14).
+     * them (iOS 345a03c3, audit 2026-12-03 L14). [foundFloor]: a message found by the Chats search opened the room this far
+     * back, over the gap (iOS 03fbc59c `foundFloor`).
      */
-    fun isPastGap(blockTime: Long, edge: Long?): Boolean = edge == null || blockTime >= edge - 1
+    fun isPastGap(blockTime: Long, edge: Long?, foundFloor: Long? = null): Boolean =
+        edge == null || blockTime >= minOf(edge - 1, foundFloor ?: Long.MAX_VALUE)
+
+    /** How many rows a found message's window shows above it (iOS 03fbc59c `showHeldMessage`). */
+    const val ROWS_ABOVE_FOUND = 40
 
     /**
      * Per room, where the indexer's history older than what this phone paged in starts: the next

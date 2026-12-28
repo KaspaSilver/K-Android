@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.HelpOutline
@@ -601,14 +602,16 @@ fun WaitingPeriodsScreen(
         choices = sendingNow.let { hold ->
             listOf(
                 FloatingActionItem(vs(R.string.vault56_send_it, "Send It"), Icons.Filled.ArrowUpward) { hold?.let { scope.launch { sendProblem = manager.sendNow(it) } } },
-                FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Delete, startsGroup = true),
+                FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true),
             )
         },
         onDone = { sendingNow = null },
     )
     PanelQuestion(
         question = cancelling?.let { hold ->
-            PanelMenu.Question(
+            // a stranger's coin is no send of yours to cancel: only where it goes (iOS 03fbc59c)
+            if (hold.stray == true) PanelMenu.Question(context.getString(R.string.s561_move_where), "")
+            else PanelMenu.Question(
                 context.getString(R.string.vault56_cancel_this_send),
                 context.getString(R.string.vault56_cancel_this_send_note, WaitingPeriodText.amount(hold.sompi), WaitingPeriodManager.title(hold, titles)),
             )
@@ -622,7 +625,8 @@ fun WaitingPeriodsScreen(
                     null
                 },
                 FloatingActionItem(vs(R.string.vault56_send_to_safe, "Send to Safe Address"), com.kachat.app.ui.theme.IosSymbols.LockShield, isDestructive = true) { hold?.let { open(VaultSheet.Cancel(it)) } },
-                FloatingActionItem(vs(R.string.vault56_let_it_go, "Let It Go Ahead"), Icons.Filled.HourglassEmpty, startsGroup = true),
+                if (hold?.stray == true) FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true)
+                else FloatingActionItem(vs(R.string.vault56_let_it_go, "Let It Go Ahead"), Icons.Filled.HourglassEmpty, startsGroup = true),
             )
         },
         onDone = { cancelling = null },
@@ -637,7 +641,7 @@ fun WaitingPeriodsScreen(
         choices = sweeping.let { vault ->
             listOf(
                 FloatingActionItem(vs(R.string.vault56_sweep_to_safe, "Sweep to Safe Address"), com.kachat.app.ui.theme.IosSymbols.LockShield, isDestructive = true) { vault?.let { open(VaultSheet.Sweep(it)) } },
-                FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Delete, startsGroup = true),
+                FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true),
             )
         },
         onDone = { sweeping = null },
@@ -860,9 +864,13 @@ private fun HoldCard(hold: WaitingPeriodHold, title: String, now: Long, isBusy: 
             Spacer(Modifier.width(8.dp))
             Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(20.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.to), color = colors.textSecondary, fontSize = 15.sp)
-            MiddleEllipsisText(title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+        if (hold.stray == true) {
+            Text(stringResource(R.string.s561_move_note), color = colors.textSecondary, fontSize = 15.sp)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.to), color = colors.textSecondary, fontSize = 15.sp)
+                MiddleEllipsisText(title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+            }
         }
         // someone else's coin on the hold address: no countdown and no alarm, only a way to move it (iOS 953af3a1)
         if (hold.stray != true) {
@@ -886,7 +894,8 @@ private fun HoldCard(hold: WaitingPeriodHold, title: String, now: Long, isBusy: 
                 if (!hold.letsThroughBySelf && hold.leavesAt <= now) HoldButton(vs(R.string.vault56_send_it, "Send It"), KaspaTeal, false, !isBusy, onSendNow)
                 else HoldButton(vs(R.string.vault56_speed_up, "Speed Up"), KaspaTeal, false, !isBusy, onHurry)
             }
-            HoldButton(stringResource(R.string.cancel), colors.danger, isBusy, !isBusy, onCancel)
+            if (hold.stray == true) HoldButton(stringResource(R.string.s561_move_it), KaspaTeal, isBusy, !isBusy, onCancel)
+            else HoldButton(stringResource(R.string.cancel), colors.danger, isBusy, !isBusy, onCancel)
         }
     }
 }
@@ -1022,7 +1031,9 @@ private fun MoveRow(move: WaitingPeriodManager.VaultMove, titles: Map<String, St
         WaitingPeriodManager.VaultMove.Kind.CANCELLED, WaitingPeriodManager.VaultMove.Kind.SWEPT -> vs(R.string.vault56_to_name, "To %@", vs(R.string.vault56_safe_address, "Safe Address"))
         WaitingPeriodManager.VaultMove.Kind.ESCAPED -> vs(R.string.vault56_to_name, "To %@", vs(R.string.vault56_trusted_address, "Trusted Address"))
         // its key was shown: the rest went along to the next address, still in the vault
-        WaitingPeriodManager.VaultMove.Kind.MOVED, WaitingPeriodManager.VaultMove.Kind.BACK -> vs(R.string.vault56_to_next, "To the vault's next address")
+        WaitingPeriodManager.VaultMove.Kind.MOVED -> vs(R.string.vault56_to_next, "To the vault's next address")
+        // straight to the address the vault is on now, which may be several on (iOS 03fbc59c, owner 2026-12-21)
+        WaitingPeriodManager.VaultMove.Kind.BACK -> stringResource(R.string.s561_to_vault_current)
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,

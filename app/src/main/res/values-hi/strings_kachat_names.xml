@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">समाप्त होने से पहले नवीनीकरण करें। हर नाम पर तारीख दिखती है।</string>
     <string name="kg_keep_title">इसे बनाए रखें</string>
     <string name="kg_keep_transfer">आप इसे ट्रांसफ़र कर सकते हैं, बिक्री के लिए रख सकते हैं या किसी ऑफ़र को स्वीकार कर सकते हैं।</string>
-    <string name="kg_names_help_body">एक .kachat नाम क्लेम करें, उसे अपना नाम बनाएँ और बनाए रखें।</string>
-    <string name="kg_names_help_title">.kachat नाम गाइड</string>
+    <string name="kg_names_help_body">एक उपयोगकर्ता नाम क्लेम करें, उसे अपना बनाएँ और बनाए रखें।</string>
+    <string name="kg_names_help_title">उपयोगकर्ता नाम गाइड</string>
     <string name="kg_next">अगला</string>
     <string name="kg_previous">पिछला</string>
     <string name="kg_use_body">इसे प्राथमिक नाम बनाएँ, फिर K में हर जगह आप इसी नाम से दिखेंगे।</string>

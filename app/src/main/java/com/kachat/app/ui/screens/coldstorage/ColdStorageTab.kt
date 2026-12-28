@@ -12,7 +12,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.util.AppText
 import com.kachat.app.util.MultisigPlace
 import com.kachat.app.viewmodels.ColdStorageViewModel
-import com.kachat.app.viewmodels.WalletViewModel
 
 /**
  * Cold Storage (iOS 148a5331 `Views/ColdStorage/ColdStorageView.swift`, back from KaPay; pushed from
@@ -24,15 +23,10 @@ import com.kachat.app.viewmodels.WalletViewModel
  * [ColdStorageViewModel] for all of it (KaPay shared one across its routes for the same reason: an
  * address's page reads the account's rows for its "Address #N" title). Android Back walks back
  * down that stack; at the list it is left to whatever hosts it.
- *
- * [walletViewModel] is the shell's one, for the backup banner over the title (iOS
- * `pinnedTabHeader("Cold Storage")` with `AccountBackupBanner`); [onOpenAccountBackup] opens Back
- * Up Account from it. The host provides `LocalDockInset` so the lists run on under the dock.
+ * The host provides `LocalDockInset` so the lists run on under the dock.
  */
 @Composable
 fun ColdStorageTab(
-    walletViewModel: WalletViewModel,
-    onOpenAccountBackup: () -> Unit,
     viewModel: ColdStorageViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null,
 ) {
@@ -68,8 +62,6 @@ fun ColdStorageTab(
         )
         openAccount == null -> ColdStorageListScreen(
             onOpenAccount = { accountId = it },
-            onOpenAccountBackup = onOpenAccountBackup,
-            walletViewModel = walletViewModel,
             viewModel = viewModel,
             onBack = onBack,
             onOpenMultisig = { multisigId = it },

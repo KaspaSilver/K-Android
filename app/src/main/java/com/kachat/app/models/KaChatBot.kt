@@ -39,7 +39,7 @@ data class KaChatBot(
         get() = address.trim().takeIf { it.isNotEmpty() }?.let { com.kachat.app.ui.screens.KaChatLink.profileWebUrl(it) }
 
     companion object {
-        /** Every bot, in the order Chats shows the ones never written to (iOS 82ab31d, 7dd508a;
+        /** Every bot, in the order Add Bot lists them and Chats shows ones added at the same time (iOS 82ab31d, 7dd508a;
          *  the mainnet addresses from 64ce0c7). */
         val all: List<KaChatBot> = listOf(
             KaChatBot(
@@ -94,11 +94,11 @@ data class KaChatBot(
             return runCatching { com.kachat.app.util.tr(res) }.getOrNull()
         }
 
-        /** True for a bot's address. A bot is its own row in Chats, always there: it can be
-         *  pinned but not deleted (iOS db9dc228, owner 2026-12-02). */
+        /** True for a bot's address. A bot is its own row in Chats, there once it's added, and can be
+         *  deleted (iOS 1e5ef6ca [com.kachat.app.services.AddedBots], owner 2026-12-25). */
         fun isBot(address: String): Boolean = address.lowercase() in addresses
 
-        /** The bots Chats shows: the ones that can be messaged on this network. */
+        /** The bots that can be messaged on this network. */
         val available: List<KaChatBot> get() = all.filter { it.unavailableReasonRes == null }
     }
 }

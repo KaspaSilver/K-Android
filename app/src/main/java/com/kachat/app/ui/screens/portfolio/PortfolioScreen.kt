@@ -280,7 +280,7 @@ private val portfolioDecimalFormats = java.util.concurrent.ConcurrentHashMap<Str
 @Composable
 fun PortfolioScreen(
     navController: NavController,
-    // MainShell's one WalletViewModel, for the backup banner: a hiltViewModel() here would be a
+    // MainShell's one WalletViewModel: a hiltViewModel() here would be a
     // second instance re-running its init (balance refresh, push registration) for this tab.
     walletViewModel: com.kachat.app.viewmodels.WalletViewModel,
     viewModel: PortfolioViewModel = hiltViewModel(),
@@ -353,7 +353,7 @@ fun PortfolioScreen(
             MainPageHeader(
                 title = stringResource(R.string.portfolio),
                 onBack = onBack,
-                // No backup strip (iOS 518fdc8c: on Profile only) and no connection dot.
+                // No connection dot (iOS 518fdc8c).
                 actions = {
                     // One tap turns every amount on this screen into dots - for reading the
                     // Portfolio somewhere with people around. The KAS price and the percentages
@@ -778,7 +778,7 @@ private fun PortfolioTransactionsContent(
                         IosToasts.show(context.getString(R.string.portfolio_moved_to, portfolio.name))
                     }
                 }
-            } + FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true) // a tap outside is the last choice
+            } + FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true)
         }
         // which transaction is moving, as its row shows it (iOS b4ca4a7b `moveNote`, audit 2026-12-05-2 L17)
         val moveNote = portfolioMoveNote(

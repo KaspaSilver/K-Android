@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Продлевайте до истечения срока. Дата показана у каждого имени.</string>
     <string name="kg_keep_title">Сохраните его</string>
     <string name="kg_keep_transfer">Вы можете передать его, выставить на продажу или принять предложение.</string>
-    <string name="kg_names_help_body">Займите имя .kachat, сделайте его своим и сохраните.</string>
-    <string name="kg_names_help_title">Гид по именам .kachat</string>
+    <string name="kg_names_help_body">Займите имя пользователя, сделайте его своим и сохраните.</string>
+    <string name="kg_names_help_title">Руководство по именам пользователей</string>
     <string name="kg_next">Далее</string>
     <string name="kg_previous">Назад</string>
     <string name="kg_use_body">Назначьте его основным, и вас будут видеть под ним везде в K.</string>

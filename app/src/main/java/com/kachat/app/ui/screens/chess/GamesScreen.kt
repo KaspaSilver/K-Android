@@ -33,9 +33,9 @@ import com.kachat.app.viewmodels.WalletViewModel
 
 /**
  * The KaPlay tab (iOS `.games`, KaPlay's Play tab; iOS 518fdc8c `GamesView`): a card per game.
- * Chess, then the arcade (Snake and 2048, since 2026-11-23, ARCADE.md); a new game is one more
- * card here. Its title is "Arcade" in each language (iOS 47631a48; it was "KaPlay"). No connection dot and no
- * backup strip (iOS 518fdc8c: the dot is on Settings only, the strip on Profile only).
+ * Chess, then the arcade (Snake, 2048 and Blocks, since 2026-11-23, ARCADE.md); a new game is one more
+ * card here. Its title is "Arcade" in each language (iOS 47631a48; it was "KaPlay"). No connection dot
+ * (iOS 518fdc8c: it's on Settings only).
  *
  * A bot challenge from a post (`ChessBotLinks.open`, [ChessBotLinkRouter]) is for chess: this
  * screen opens Chess, and [ChessHomeScreen] takes the challenge from the router. A score challenge

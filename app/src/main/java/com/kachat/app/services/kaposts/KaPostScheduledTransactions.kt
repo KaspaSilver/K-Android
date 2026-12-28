@@ -79,7 +79,7 @@ class KaPostScheduledTxBuilder @Inject constructor(
                 KaspaTransactionSigner.signTransaction(rawTx = rawTx, utxos = ordered, privateKey = privateKey)
             }
             // Not reached: count + 1 different fees give count + 1 different ids.
-            val signed = version ?: return Result.failure(IllegalStateException("Unexpected response from the KaPost indexer"))
+            val signed = version ?: return Result.failure(IllegalStateException(com.kachat.app.util.tr(com.kachat.app.R.string.s561_bad_indexer_response)))
             walletEngine.reserveSpentOutpoints(signed.inputs.map { it.previousOutpoint })
             return Result.success(KaPostSignedPayloadTx(
                 txId = com.kachat.app.util.KaspaTransactionId.compute(signed),

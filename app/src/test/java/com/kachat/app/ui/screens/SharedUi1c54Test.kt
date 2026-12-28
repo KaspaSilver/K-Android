@@ -1,7 +1,6 @@
 package com.kachat.app.ui.screens
 
 import androidx.biometric.BiometricPrompt
-import com.kachat.app.services.ChattingAddressScanRules
 import com.kachat.app.services.explorer.ExplorerDaaRules
 import com.kachat.app.util.DeviceAuthRefusal
 import org.junit.Assert.assertEquals
@@ -42,14 +41,6 @@ class SharedUi1c54Test {
         // empty keeps the old name, unchanged saves nothing
         assertNull(InlineRenameRules.accountNameToSave("   ", "Main"))
         assertNull(InlineRenameRules.accountNameToSave("Main", "Main"))
-    }
-
-    @Test
-    fun `a chatting address batch with no balance answer is a failed read`() {
-        assertTrue(ChattingAddressScanRules.readFailed(asked = 50, answered = 0))
-        assertFalse(ChattingAddressScanRules.readFailed(asked = 50, answered = 50))
-        assertFalse(ChattingAddressScanRules.readFailed(asked = 50, answered = 3))
-        assertFalse(ChattingAddressScanRules.readFailed(asked = 0, answered = 0))
     }
 
     @Test

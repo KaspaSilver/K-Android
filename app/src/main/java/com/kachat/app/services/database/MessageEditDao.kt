@@ -39,6 +39,11 @@ interface MessageEditDao {
     @Query("SELECT * FROM message_edits WHERE walletAddress = :walletAddress AND contactId IS NOT NULL AND targetTxId IN (:targetTxIds)")
     fun getContactEditsForTargets(targetTxIds: List<String>, walletAddress: String): Flow<List<MessageEditEntity>>
 
+    /** Every edit of this wallet's chats and groups, for the Chats search: an edited message is found by its newest
+     *  words (iOS 0cfb9cd4). */
+    @Query("SELECT * FROM message_edits WHERE walletAddress = :walletAddress")
+    suspend fun getAllEditsOnce(walletAddress: String): List<MessageEditEntity>
+
     @Query("DELETE FROM message_edits WHERE walletAddress = :walletAddress AND contactId = :contactId")
     suspend fun deleteAllForContact(contactId: String, walletAddress: String)
 

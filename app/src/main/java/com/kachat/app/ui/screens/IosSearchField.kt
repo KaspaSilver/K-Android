@@ -57,9 +57,11 @@ fun IosSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    /** Set where the field is opened by a button (Chats' search icon, iOS db9dc228): it takes the
+    /** Set where the field is opened by a button: it takes the
      *  keyboard as it appears, and Cancel, always there, closes it. */
     onCancel: (() -> Unit)? = null,
+    /** False where the field always shows and its "x" is enough (Chats' search, iOS 0cfb9cd4). */
+    showsCancel: Boolean = true,
 ) {
     val colors = LocalAppColors.current
     val focusManager = LocalFocusManager.current
@@ -121,7 +123,7 @@ fun IosSearchField(
             }
         },
     )
-    if (focused || onCancel != null) {
+    if (showsCancel && (focused || onCancel != null)) {
         Text(
             stringResource(R.string.cancel),
             color = KaspaTeal,

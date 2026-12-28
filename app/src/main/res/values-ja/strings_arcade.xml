@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">ランキングの期間を切り替えます</string>
     <string name="arcade_board_unreachable">ランキングを読み込めませんでした。下に引いてもう一度お試しください。</string>
     <string name="arcade_board_empty">まだスコアがありません。最初の記録を作りましょう。</string>
-    <string name="arcade_posted">KaPostに投稿しました</string>
+    <string name="arcade_posted">投稿しました</string>
     <string name="arcade_game_over">ゲームオーバー</string>
     <string name="arcade_play_again">もう一度プレイ</string>
-    <string name="arcade_posting">KaPostに投稿しています…</string>
-    <string name="arcade_shared">KaPostで共有済み</string>
+    <string name="arcade_posting">投稿しています…</string>
+    <string name="arcade_shared">投稿としてシェア済み</string>
     <string name="arcade_retry_stamp">記録を再試行</string>
     <string name="arcade_stamping">スコアをKaspaに記録中…</string>
     <string name="arcade_stamped">スコアをKaspaに記録しました</string>

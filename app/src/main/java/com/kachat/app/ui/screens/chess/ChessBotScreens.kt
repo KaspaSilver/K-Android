@@ -697,7 +697,7 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
         )
     }
 
-    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4); a tap outside stays
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
     val leaveAction = pendingLeave
     PanelQuestion(
         question = if (leaveAction != null) PanelMenu.Question(
@@ -715,7 +715,7 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
     )
 
     // Resign, and the back button while the game is on, ask in the app's panel (iOS 4b37172c; half
-    // sheets before); a tap outside stays.
+    // sheets before).
     for (leaving in listOf(false, true)) {
         val shown = if (leaving) showLeaveWarning else showResignConfirm
         // One whole text per case, so a translation can order it as its language needs (iOS 077d777).
@@ -817,7 +817,7 @@ private fun ChessBotEndOverlay(
                                 ChessBotShareState.Posting -> androidx.compose.ui.res.stringResource(com.kachat.app.R.string.arcade_posting)
                                 ChessBotShareState.Shared -> androidx.compose.ui.res.stringResource(com.kachat.app.R.string.arcade_shared)
                                 ChessBotShareState.Unconfirmed -> ChessText.string("Not confirmed")
-                                else -> ChessText.string("Share to KaPost")
+                                else -> ChessText.string("Share as a Post")
                             }
                             is ChessBotGame.Stamp.Failed -> ChessText.string("Retry the stamp")
                             is ChessBotGame.Stamp.Unconfirmed -> ChessText.string("Not confirmed")

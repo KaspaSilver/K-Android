@@ -61,10 +61,12 @@ object GiftOpenedChatRoute {
     const val EXTRA_TX = "gift_opened_tx"
 
     /** The intent extra saying what the notification is about (iOS 7d3fc478 `gift_event`, audit 2026-12-07-3 M1): [EVENT_RETURNED]
-     *  (a gift come home: Kaspa Gifts at once, no opener to wait for) or [EVENT_INVITE_OPENED]; absent for a gift opened. */
+     *  (a gift come home: Kaspa Gifts at once, no opener to wait for), [EVENT_INVITE_OPENED] or [EVENT_INVITE_RETURNED] (an
+     *  invite back in the shared pot: Chats' Invites, iOS 03fbc59c); absent for a gift opened. */
     const val EXTRA_EVENT = "gift_event"
     const val EVENT_RETURNED = "returned"
     const val EVENT_INVITE_OPENED = "invite_opened"
+    const val EVENT_INVITE_RETURNED = "invite_returned"
 
     /** The intent extra naming whoever opened it, from the push's outputs (iOS 7d3fc478, audit 2026-12-07-2 M1). */
     const val EXTRA_OPENER = "gift_opened_opener"

@@ -4,6 +4,8 @@ import android.content.Context
 import coil.ImageLoader
 import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -40,7 +42,10 @@ data class LinkPreviewData(
      *  server address sitting in the transcript. Only ever set on a definite answer FROM the
      *  server; a network failure leaves this false and the card simply renders nothing.
      *  Mirrors iOS's `LinkPreviewData.nextcloudShareRevoked`. */
-    val nextcloudShareRevoked: Boolean = false
+    val nextcloudShareRevoked: Boolean = false,
+    /** Width over height of a picture that has to be seen whole (X's picture of a post), never cropped to the card
+     *  (iOS 5f571d4d `imageAspect`). */
+    val imageAspect: Float? = null,
 )
 
 /**
@@ -67,6 +72,11 @@ object LinkPreviewService {
     private const val MAX_PROFILE_IMAGE_BYTES = 10_000_000L
     private const val CACHE_LIMIT = 2_048
     private const val CACHE_TTL_MS = 24L * 60 * 60 * 1000
+
+    /** A room or feed full of links asked for all of them at once: at most this many pages and pictures are read at a
+     *  time, the rest wait their turn (iOS 03fbc59c `takeTurn`, audit 2026-12-26). */
+    private const val MOST_AT_ONCE = 6
+    private val turns = Semaphore(MOST_AT_ONCE)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -255,7 +265,10 @@ object LinkPreviewService {
     fun previewImageLoader(context: Context): ImageLoader = previewLoader ?: synchronized(this) {
         previewLoader ?: context.applicationContext.imageLoader.newBuilder()
             .okHttpClient(client.newBuilder().addInterceptor(CappedBodyInterceptor(MAX_IMAGE_BYTES)).build())
-            .components { add(PixelCapDecoderFactory()) }
+            .components {
+                add(PixelCapDecoderFactory())
+                add(TakesTurnsFetcherFactory("preview"))
+            }
             .build()
             .also { previewLoader = it }
     }
@@ -265,7 +278,10 @@ object LinkPreviewService {
         fullLoader ?: context.applicationContext.imageLoader.newBuilder()
             // downloadClient: the public-only DNS and the redirect rules are already on it
             .okHttpClient(downloadClient.newBuilder().addInterceptor(CappedBodyInterceptor(MAX_FULL_IMAGE_BYTES)).build())
-            .components { add(PixelCapDecoderFactory()) }
+            .components {
+                add(PixelCapDecoderFactory())
+                add(TakesTurnsFetcherFactory("full"))
+            }
             .build()
             .also { fullLoader = it }
     }
@@ -345,7 +361,9 @@ object LinkPreviewService {
     suspend fun mediaUrlSafeForPlayer(url: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
             val request = Request.Builder().url(url).header("Range", "bytes=0-0").build()
-            client.newCall(request).execute().use { response -> if (response.isSuccessful) response.request.url.toString() else null }
+            turns.withPermit {
+                client.newCall(request).execute().use { response -> if (response.isSuccessful) response.request.url.toString() else null }
+            }
         }.getOrNull()
     }
 
@@ -418,6 +436,67 @@ object LinkPreviewService {
         }
     }
 
+    /** The server answered, but not with a picture K may use: too large. */
+    internal class PictureRefusedException(message: String) : IOException(message)
+
+    /** Pictures a server refused, with when: not asked for again for a few minutes, every time their card is scrolled
+     *  past (iOS 03fbc59c `imageFailedAt`, audit 2026-12-26). A phone with no signal asks again at once. */
+    internal class RefusedPictures(private val now: () -> Long = System::currentTimeMillis) {
+        private val refusedAt = HashMap<String, Long>()
+
+        fun isWaiting(key: String): Boolean = synchronized(refusedAt) {
+            val at = refusedAt[key] ?: return false
+            if (now() - at < WAIT_MS) return true
+            refusedAt.remove(key)
+            false
+        }
+
+        fun note(key: String) = synchronized(refusedAt) {
+            if (refusedAt.size > LIMIT) refusedAt.clear()
+            refusedAt[key] = now()
+        }
+
+        companion object {
+            const val WAIT_MS = 180_000L
+            private const val LIMIT = 500
+
+            /** A server's own refusal (an answer without the picture, or one too large), never a dropped connection. */
+            fun isRefusal(error: Throwable): Boolean =
+                error is coil.network.HttpException || error is PictureRefusedException
+        }
+    }
+
+    private val refusedPictures = RefusedPictures()
+
+    /** One picture under one loader's cap, and under a post card's stricter rules or not. */
+    private fun pictureKey(url: String, loader: String, gated: Boolean): String = "$loader|$gated|$url"
+
+    /**
+     * Coil's own web fetcher, read in turn with every other preview ([turns]) and not asked again for one a server
+     * refused ([refusedPictures]). A picture already in memory never comes here.
+     */
+    private class TakesTurnsFetcherFactory(private val loader: String) : coil.fetch.Fetcher.Factory<android.net.Uri> {
+        override fun create(data: android.net.Uri, options: coil.request.Options, imageLoader: ImageLoader): coil.fetch.Fetcher? {
+            val scheme = data.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") return null
+            val own = imageLoader.components.fetcherFactories.indexOfFirst { it.first === this }
+            if (own < 0) return null
+            val fetcher = imageLoader.components.newFetcher(data, options, imageLoader, own + 1)?.first ?: return null
+            val key = pictureKey(data.toString(), loader, options.tags.tag(RedirectGate::class.java) != null)
+            return object : coil.fetch.Fetcher {
+                override suspend fun fetch(): coil.fetch.FetchResult? {
+                    if (refusedPictures.isWaiting(key)) throw IOException("refused a moment ago")
+                    try {
+                        return turns.withPermit { fetcher.fetch() }
+                    } catch (e: Exception) {
+                        if (RefusedPictures.isRefusal(e)) refusedPictures.note(key)
+                        throw e
+                    }
+                }
+            }
+        }
+    }
+
     /** Past this the source isn't a real picture (iOS 5b7c772c `maxSourcePixels`, matching chat
      *  photos). */
     private const val MAX_SOURCE_PIXELS = 50_000_000.0
@@ -430,7 +509,7 @@ object LinkPreviewService {
             val body = response.body ?: return response
             if (body.contentLength() > limit) {
                 response.close()
-                throw IOException("Response is larger than $limit bytes")
+                throw PictureRefusedException("Response is larger than $limit bytes")
             }
             val capped = object : ForwardingSource(body.source()) {
                 private var total = 0L
@@ -438,7 +517,7 @@ object LinkPreviewService {
                     val read = super.read(sink, byteCount)
                     if (read > 0) {
                         total += read
-                        if (total > limit) throw IOException("Response is larger than $limit bytes")
+                        if (total > limit) throw PictureRefusedException("Response is larger than $limit bytes")
                     }
                     return read
                 }
@@ -462,12 +541,33 @@ object LinkPreviewService {
         }
     }
 
+    /** What [cachedPreview] knows of a link: its preview, or null [data] for a link that has none. */
+    class Known(val data: LinkPreviewData?)
+
+    /** The answer already here for [url], for a card's first frame, a link waiting for a tap included (iOS
+     *  `cachedResultIfKnown`); null when it has to be asked for. */
+    fun cachedPreview(url: String): Known? = synchronized(cacheLock) {
+        val key = cacheKey(url)
+        if (!cache.containsKey(key) || System.currentTimeMillis() - (cacheStoredAt[key] ?: 0L) >= CACHE_TTL_MS) null
+        else Known(cache[key])
+    }
+
+    /** A KaPost link is cached apart from the same link in a chat, since it's fetched under stricter rules (iOS
+     *  `cacheKey(for:)`). */
+    private fun cacheKey(url: String): String = if (KaPostLinkPreviewPolicy.isMarkedForPreview(url)) "kapost|$url" else url
+
+    /** When [data] counts as stored: a post on X without its picture is asked for again in ten minutes, not tomorrow
+     *  (iOS 03fbc59c, audit 2026-12-26). Pure. */
+    internal fun storedAt(data: LinkPreviewData?, url: String, now: Long): Long {
+        val pictureMissing = data != null && data.imageUrl == null && data.siteName == X_SITE_NAME &&
+            url.toHttpUrlOrNull()?.encodedPath?.contains("/status") == true
+        return if (pictureMissing) now + X_PICTURE_RETRY_MS - CACHE_TTL_MS else now
+    }
+
     suspend fun fetchPreview(url: String): LinkPreviewData? {
         // a gift's link opens it: never fetched or kept here, one K can't read included (iOS bbb15042)
         if (com.kachat.app.ui.screens.KaChatLink.isGiftAddress(url)) return null
-        // A KaPost link is cached apart from the same link in a chat, since it's fetched under
-        // stricter rules (iOS `cacheKey(for:)`).
-        val key = if (KaPostLinkPreviewPolicy.isMarkedForPreview(url)) "kapost|$url" else url
+        val key = cacheKey(url)
         synchronized(cacheLock) {
             if (cache.containsKey(key)) {
                 val storedAt = cacheStoredAt[key] ?: 0L
@@ -483,10 +583,12 @@ object LinkPreviewService {
             }
         }
 
-        val (fetched, transient) = withContext(Dispatchers.IO) {
-            lastFetchTransient.set(false)
-            val parsed = fetchAndParse(url)
-            parsed to (lastFetchTransient.get() == true)
+        val (fetched, transient) = turns.withPermit {
+            withContext(Dispatchers.IO) {
+                lastFetchTransient.set(false)
+                val parsed = fetchAndParse(url)
+                parsed to (lastFetchTransient.get() == true)
+            }
         }
         // offline, a timeout, a 429 or 5xx: tried again in a minute, not cached as "no preview" for a day
         if (fetched == null && transient) {
@@ -514,7 +616,7 @@ object LinkPreviewService {
                 }
             }
             cache[key] = result
-            cacheStoredAt[key] = System.currentTimeMillis()
+            cacheStoredAt[key] = storedAt(result, url, System.currentTimeMillis())
         }
         return result
     }
@@ -544,6 +646,10 @@ object LinkPreviewService {
             // Fall through to the generic scrape only if oEmbed itself failed (e.g. a
             // private/deleted video) - unlikely to succeed either, but no harm trying.
         }
+
+        // X's own page says nothing but "X" to anyone not signed in, so the card was a small box reading "X" (iOS
+        // 5f571d4d, owner 2026-12-25).
+        xLink(url)?.let { return fetchXPreview(url, it, kaPostLink) }
 
         // Instagram/Facebook serve a login wall (title/description but no post `og:image`) to a
         // plain/bot UA; Meta's crawler UA gets the full Open Graph tags. Everything else gets a
@@ -610,6 +716,161 @@ object LinkPreviewService {
             imageUrl = null,
             siteName = "Instagram",
         )
+    }
+
+    // MARK: - X (iOS 5f571d4d `fetchXPreview`)
+
+    private val xHosts = setOf("x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
+    private val xReservedNames = setOf(
+        "i", "home", "explore", "search", "hashtag", "intent", "share", "settings",
+        "messages", "notifications", "jobs", "tos", "privacy", "login", "signup",
+    )
+    private const val X_SITE_NAME = "x.com"
+    private const val X_PICTURE_RETRY_MS = 600_000L
+    private const val MAX_OEMBED_BYTES = 200_000L
+    /** X makes every post's picture this shape. */
+    private const val X_PICTURE_ASPECT = 1200f / 630f
+
+    /** What a link on X says by itself: whose it is, and the post's number when it's a post's. */
+    internal data class XLink(val handle: String?, val postId: String?) {
+        val title: String get() = handle?.let { "@$it on X" } ?: "X"
+    }
+
+    /** What X's oEmbed says of a post: who wrote it and its embed code. */
+    internal data class XPost(val authorName: String?, val authorHandle: String?, val html: String?)
+
+    /** [url] read as a link on X, or null when it isn't one. Pure. */
+    internal fun xLink(url: String): XLink? {
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        if (parsed.host !in xHosts) return null
+        val parts = parsed.pathSegments.filter { it.isNotEmpty() }
+        val handle = parts.firstOrNull()?.takeIf { name ->
+            name.length <= 15 && name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' } &&
+                name.lowercase() !in xReservedNames
+        }
+        val marker = parts.indexOfFirst { it == "status" || it == "statuses" }
+        val id = if (marker < 0) null else parts.getOrNull(marker + 1)
+        return XLink(handle, id?.takeIf { it.length <= 20 && it.all { digit -> digit in '0'..'9' } })
+    }
+
+    /** Only the post's number and author are asked for, never what else the link carries (`?s=20&t=...`). Pure. */
+    internal fun xOEmbedUrl(handle: String?, postId: String): String =
+        okhttp3.HttpUrl.Builder().scheme("https").host("publish.x.com").addPathSegment("oembed")
+            .addQueryParameter("url", "https://x.com/${handle ?: "i"}/status/$postId")
+            .addQueryParameter("omit_script", "1")
+            .addQueryParameter("dnt", "true")
+            .build().toString()
+
+    /** Where that request may be redirected: https, on X alone. Pure. */
+    internal fun isOnX(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && listOf("x.com", "twitter.com").any { parsed.host == it || parsed.host.endsWith(".$it") }
+    }
+
+    /** The oEmbed answer, or null when it isn't one. Pure (Gson, so it runs in unit tests). */
+    internal fun parseXPost(json: String): XPost? = runCatching {
+        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
+        fun text(name: String): String? = root.get(name)?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotEmpty() }
+        XPost(
+            authorName = text("author_name"),
+            authorHandle = text("author_url")?.toHttpUrlOrNull()?.pathSegments?.lastOrNull { it.isNotEmpty() },
+            html = text("html"),
+        )
+    }.getOrNull()
+
+    /** The words of a post in X's embed code: what its first paragraph holds, without the tags. Pure. */
+    internal fun xPostText(html: String): String? {
+        val start = html.indexOf("<p")
+        if (start < 0) return null
+        val open = html.indexOf('>', start + 2)
+        if (open < 0) return null
+        val end = html.indexOf("</p>", open + 1)
+        if (end < 0) return null
+        val text = StringBuilder()
+        var inTag = false
+        for (character in html.substring(open + 1, end).replace("<br>", "\n")) {
+            when {
+                character == '<' -> inTag = true
+                character == '>' -> inTag = false
+                !inTag -> text.append(character)
+            }
+        }
+        // a photo's own short link says nothing here
+        return text.toString().decodeHtmlEntities().split(" ")
+            .filterNot { it.startsWith("pic.twitter.com/") || it.startsWith("pic.x.com/") }
+            .joinToString(" ").trim().takeIf { it.isNotEmpty() }
+    }
+
+    /** A post's card: the picture has the words on it already; without it, the card says them. Pure. */
+    internal fun xPostPreview(url: String, link: XLink, post: XPost, picture: String?): LinkPreviewData {
+        val author = post.authorHandle ?: link.handle
+        return LinkPreviewData(
+            url = url,
+            title = if (post.authorName != null && author != null) "${post.authorName} (@$author)" else post.authorName ?: link.title,
+            description = if (picture != null) null else post.html?.let { xPostText(it) },
+            imageUrl = picture,
+            siteName = X_SITE_NAME,
+            imageAspect = if (picture != null) X_PICTURE_ASPECT else null,
+        )
+    }
+
+    /**
+     * A post on X: who wrote it and what it says, from X's own open oEmbed endpoint, with the picture X makes of every
+     * post for previews (its author, words and photo). Any other X link, or a post X doesn't show, is named from the link
+     * itself.
+     */
+    private fun fetchXPreview(url: String, link: XLink, kaPostLink: Boolean): LinkPreviewData? {
+        val named = LinkPreviewData(url = url, title = link.title, description = null, imageUrl = null, siteName = X_SITE_NAME)
+        val id = link.postId ?: return named
+        val post = try {
+            val request = Request.Builder()
+                .url(xOEmbedUrl(link.handle, id))
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .tag(RedirectGate::class.java, RedirectGate { isOnX(it) })
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (isTransientFailure(null, response.code)) {
+                    lastFetchTransient.set(true)
+                    return null
+                }
+                if (!response.isSuccessful) return named
+                val body = response.body ?: return named
+                val source = body.source()
+                // one byte past the cap is enough to know
+                if (source.request(MAX_OEMBED_BYTES + 1)) throw IOException("oEmbed answer too large")
+                parseXPost(source.readUtf8()) ?: return named
+            }
+        } catch (e: Exception) {
+            // offline or a timeout: tried again in a minute, never "no preview" for a day
+            lastFetchTransient.set(true)
+            return null
+        }
+        val picture = "https://jf.x.com/images/post/$id.png"
+        return xPostPreview(url, link, post, picture.takeIf { serverHasPicture(it, url, kaPostLink) })
+    }
+
+    /** Whether [picture] is there and within the cap: its answer's head is enough, the card reads the rest itself. Held to
+     *  the same rules, and the same wait once refused, as the card's own read. */
+    private fun serverHasPicture(picture: String, page: String, kaPostLink: Boolean): Boolean {
+        val key = pictureKey(picture, "preview", kaPostLink)
+        if (refusedPictures.isWaiting(key)) return false
+        return try {
+            val request = Request.Builder()
+                .url(picture)
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .apply {
+                    if (isSameSite(picture, page)) header("Referer", page)
+                    if (kaPostLink) tag(RedirectGate::class.java, RedirectGate { KaPostLinkPreviewPolicy.allowsImage(it, page) })
+                }
+                .build()
+            client.newCall(request).execute().use { response ->
+                val there = response.isSuccessful && (response.body?.contentLength() ?: 0L) <= MAX_IMAGE_BYTES
+                if (!there) refusedPictures.note(key)
+                there
+            }
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun fetchYouTubeOEmbed(url: String, redirectGate: RedirectGate? = null): LinkPreviewData? {

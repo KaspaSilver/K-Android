@@ -281,7 +281,7 @@ internal fun deletePublicRoomNeedsConfirmation(
 
 /** "Delete #room?" (iOS `leaveRoomSheet`): every message cached for it on this device goes. Asked in
  *  the app's panel (iOS 4b37172c `leaveRoomChoices`, owner 2026-12-05; a half sheet before); Keep is
- *  last, so a tap outside keeps it. */
+ *  last. */
 @Composable
 internal fun LeavePublicRoomSheet(
     channelName: String,
@@ -305,7 +305,7 @@ internal fun LeavePublicRoomSheet(
                 startsGroup = true, showsHint = true,
             ),
         ),
-        // Keep, a tap outside or Back
+        // Keep
         onDone = onKeep,
     )
 }

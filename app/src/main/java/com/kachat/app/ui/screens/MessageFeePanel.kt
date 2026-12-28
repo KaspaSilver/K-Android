@@ -362,6 +362,7 @@ fun MessageFeePanel(
                                 }
                             },
                             isCustomFee = isCustomFee,
+                            alwaysFull = true, // opened to pick one (iOS f4e704f4)
                         )
                     }
                 }

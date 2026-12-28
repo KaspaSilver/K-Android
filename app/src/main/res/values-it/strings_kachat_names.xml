@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Rinnovalo prima che scada. Ogni nome mostra quando.</string>
     <string name="kg_keep_title">Tienilo</string>
     <string name="kg_keep_transfer">Puoi trasferirlo, metterlo in vendita o accettare un’offerta.</string>
-    <string name="kg_names_help_body">Rivendica un nome .kachat, rendilo tuo e tienilo.</string>
-    <string name="kg_names_help_title">Guida ai nomi .kachat</string>
+    <string name="kg_names_help_body">Rivendica un nome utente, rendilo tuo e tienilo.</string>
+    <string name="kg_names_help_title">Guida ai nomi utente</string>
     <string name="kg_next">Avanti</string>
     <string name="kg_previous">Indietro</string>
     <string name="kg_use_body">Impostalo come nome principale e apparirai così in tutto K.</string>

@@ -60,7 +60,7 @@ class ExplorerApi @Inject constructor(
     private val live: ExplorerLive get() = liveProvider.get()
 
     val baseUrl: String
-        get() = if (KaspaNetwork.launch == KaspaNetwork.Type.MAINNET) "https://api.kaspa.stream" else "https://api-tn10.kaspa.stream"
+        get() = serverUrl()
 
     /** Nothing kept between lookups: no cookies, no cache on disk. The biggest page K asks for (40
      *  transactions with their inputs) is well under the cap. */
@@ -366,6 +366,11 @@ class ExplorerApi @Inject constructor(
 
     companion object {
         private const val TAG = "Explorer"
+
+        /** The Explorer's server on the network the app runs on; also asked whether an address is fresh (iOS f4e704f4). */
+        fun serverUrl(): String =
+            if (KaspaNetwork.launch == KaspaNetwork.Type.MAINNET) "https://api.kaspa.stream" else "https://api-tn10.kaspa.stream"
+
         private const val MAX_ANSWER_BYTES = 12L * 1024 * 1024
 
         /** An address page's first page of history: small, since every transaction comes with its

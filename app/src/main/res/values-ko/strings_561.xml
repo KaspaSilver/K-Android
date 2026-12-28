@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">선물이 반환되었어요</string>
+    <string name="s561_is_yours_again">%1$s이(가) 다시 내 것이 되었습니다.</string>
+    <string name="s561_invite_canceled">내 초대가 취소되었습니다</string>
+    <string name="s561_invite_nobody">아무도 내 초대를 열지 않았습니다</string>
+    <string name="s561_invite_back_to_pot">초대의 Kaspa가 공동 풀로 돌아갔습니다.</string>
+    <string name="s561_blocks">블록</string>
+    <string name="s561_blocks_about">블록이 꼭대기에 닿기 전에 줄을 채워 지우세요. 점수는 Kaspa에 기록됩니다.</string>
+    <string name="s561_blocks_how">보드를 탭하면 회전, 드래그하면 이동, 아래로 스와이프하면 떨어집니다.</string>
+    <string name="s561_rows">줄</string>
+    <string name="s561_level">레벨</string>
+    <string name="s561_next_piece">다음 조각</string>
+    <string name="s561_turn_piece">조각 회전</string>
+    <string name="s561_drop_piece">조각 떨어뜨리기</string>
+    <string name="s561_back_up_now">지금 백업</string>
+    <string name="s561_check_now">지금 확인</string>
+    <string name="s561_do_later">나중에</string>
+    <string name="s561_get_kaspa">Kaspa 얻기</string>
+    <string name="s561_no_results">결과 없음</string>
+    <string name="s561_what_is_this">이게 뭔가요?</string>
+    <string name="s561_what_is_chatting_address">채팅 주소란?</string>
+    <string name="s561_chatting_address_1">채팅할 때 쓰는 주소예요. 메시지와 게시물이 이 주소에서 나가기 때문에 사람들이 당신인 걸 알 수 있어요.</string>
+    <string name="s561_chatting_address_2">메시지 하나하나가 Kaspa 트랜잭션이라 소액의 네트워크 수수료가 들어요. 텍스트는 약 %1$s, 사진과 음성 메모는 더 들어요.</string>
+    <string name="s561_chatting_address_3">시작하기에는 %1$s면 충분해요. 메시지를 수백 개 보낼 수 있어요.</string>
+    <string name="s561_chatting_address_4">여기에는 채팅에 필요한 만큼만 두고, 나머지는 지갑의 다른 주소에 보관하세요.</string>
+    <string name="s561_add_bot">봇 추가</string>
+    <string name="s561_add_bot_hint">가격 알림, 지갑 추적, Kaspa에 대한 답변.</string>
+    <string name="s561_add_bot_footer">각 봇은 자체 채팅에서 답합니다. 언제든지 삭제하고 여기에서 다시 추가할 수 있습니다.</string>
+    <string name="s561_no_bots">아직 봇이 없습니다</string>
+    <string name="s561_no_bots_note">봇을 추가해 가격 알림을 받거나, 지갑 또는 채굴 주소를 추적하거나, Kaspa에 대해 물어보세요.</string>
+    <string name="s561_bot_delete_note">이 채팅의 모든 메시지가 이 기기에서 영구 삭제됩니다. 봇은 언제든지 다시 추가할 수 있지만 메시지는 되돌릴 수 없습니다.</string>
+    <string name="s561_bot_removed">%1$s 봇을 삭제했습니다. 봇 추가에서 언제든지 다시 추가할 수 있습니다.</string>
+    <string name="s561_to_vault_current">금고의 현재 주소로</string>
+    <string name="s561_move_it">옮기기</string>
+    <string name="s561_move_where">이 Kaspa를 어디로 보낼까요?</string>
+    <string name="s561_move_note">다른 사람이 여기로 보낸 것입니다. 내 출금이 아니며, 옮길 수 있습니다.</string>
+    <string name="s561_tap_to_view_profile">탭하여 프로필 보기</string>
+    <string name="s561_guide_help_note">언어와 통화를 선택하세요.</string>
+    <string name="s561_usernames_guide">사용자 이름 가이드</string>
+    <string name="s561_usernames_guide_note">사용자 이름을 받아 내 것으로 만들고 유지하세요.</string>
+    <string name="s561_back_up_first">먼저 백업하려면 그 계정에 로그인한 뒤 \'지금 백업\'을 탭하세요.</string>
+    <string name="s561_posting">게시하는 중…</string>
+    <string name="s561_posted">게시했습니다</string>
+    <string name="s561_shared_as_post">게시물로 공유함</string>
+    <string name="s561_share_as_post">게시물로 공유</string>
+    <string name="s561_search_posts">게시물 검색</string>
+    <string name="s561_profile">프로필</string>
+    <string name="s561_shared_profile">프로필을 공유함</string>
+    <string name="s561_shared_post">게시물을 공유함</string>
+    <string name="s561_post_on_k">K 게시물</string>
+    <string name="s561_tap_open_post">탭하여 게시물을 엽니다.</string>
+    <string name="s561_bad_indexer_url">인덱서 URL이 올바르지 않음</string>
+    <string name="s561_bad_indexer_response">인덱서의 예기치 않은 응답</string>
+    <string name="s561_arcade_blurb">체스, 스네이크, 2048, 블록. 점수는 체인에 기록.</string>
+    <string name="s561_posts">게시물</string>
+    <string name="s561_received">%1$s 받음</string>
+    <string name="s561_received_on">%1$s 받음 (%2$s)</string>
+    <string name="s561_received_tip">팁 받음</string>
+    <string name="s561_network_fee">네트워크 수수료</string>
+    <string name="s561_advanced">고급</string>
+    <string name="s561_reply">답장</string>
+    <string name="s561_message">메시지</string>
+    <string name="s561_open">열기</string>
+    <string name="s561_add">추가</string>
+    <string name="s561_swipe_to_dismiss">위로 쓸어 올려 닫기</string>
+    <string name="kp_54c45c033f5e" formatted="false">블록</string>
+    <string name="kp_5f3045b4158f" formatted="false">게시물로 공유</string>
+    <string name="kp_20c00d704e69" formatted="false">게시하는 중…</string>
+    <string name="kp_301777fff418" formatted="false">게시했습니다</string>
+    <string name="kp_ec5b633ada09" formatted="false">게시물로 공유함</string>
+    <string name="kp_97aa58238690" formatted="false">블록이 꼭대기에 닿기 전에 줄을 채워 지우세요. 점수는 Kaspa에 기록됩니다.</string>
+    <string name="kp_8c4d43874df2" formatted="false">보드를 탭하면 회전, 드래그하면 이동, 아래로 스와이프하면 떨어집니다.</string>
+    <string name="kp_52d0b35277ee" formatted="false">줄</string>
+    <string name="kp_95446af8b2e5" formatted="false">다음 조각</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">조각 회전</string>
+    <string name="kp_0f592a2e8634" formatted="false">조각 떨어뜨리기</string>
+    <string name="kp_f4f00acdfc11" formatted="false">레벨</string>
+</resources>

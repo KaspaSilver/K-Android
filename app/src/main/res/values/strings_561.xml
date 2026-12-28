@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Your gift was returned</string>
+    <string name="s561_is_yours_again">%1$s is yours again.</string>
+    <string name="s561_invite_canceled">Your invite was canceled</string>
+    <string name="s561_invite_nobody">Nobody opened your invite</string>
+    <string name="s561_invite_back_to_pot">Its Kaspa went back to the shared pot.</string>
+    <string name="s561_blocks">Blocks</string>
+    <string name="s561_blocks_about">Fill rows to clear them, before the stack reaches the top. Scores go on Kaspa.</string>
+    <string name="s561_blocks_how">Tap the board to turn a piece, drag to move it, swipe down to drop it.</string>
+    <string name="s561_rows">Rows</string>
+    <string name="s561_level">Level</string>
+    <string name="s561_next_piece">Next Piece</string>
+    <string name="s561_turn_piece">Turn the Piece</string>
+    <string name="s561_drop_piece">Drop the Piece</string>
+    <string name="s561_back_up_now">Back Up Now</string>
+    <string name="s561_check_now">Check Now</string>
+    <string name="s561_do_later">Do Later</string>
+    <string name="s561_get_kaspa">Get Kaspa</string>
+    <string name="s561_no_results">No Results</string>
+    <string name="s561_what_is_this">What is this?</string>
+    <string name="s561_what_is_chatting_address">What Is the Chatting Address?</string>
+    <string name="s561_chatting_address_1">It\'s the address you chat from. Your messages and posts come from it, so people know it\'s you.</string>
+    <string name="s561_chatting_address_2">Each message is a Kaspa transaction with a small network fee: about %1$s for a text, more for photos and voice notes.</string>
+    <string name="s561_chatting_address_3">%1$s is plenty to start. It covers hundreds of messages.</string>
+    <string name="s561_chatting_address_4">Keep only what you need for chatting here, and the rest on your other addresses in Wallet.</string>
+    <string name="s561_add_bot">Add Bot</string>
+    <string name="s561_add_bot_hint">Price alerts, wallet tracking and answers about Kaspa.</string>
+    <string name="s561_add_bot_footer">Each bot answers in its own chat. Delete one anytime, and add it back here.</string>
+    <string name="s561_no_bots">No bots yet</string>
+    <string name="s561_no_bots_note">Add one to get price alerts, follow a wallet or mining address, or ask about Kaspa.</string>
+    <string name="s561_bot_delete_note">This permanently deletes every message in this chat from this device. You can add the bot back anytime, but not its messages.</string>
+    <string name="s561_bot_removed">%1$s removed. Add it back anytime from Add Bot.</string>
+    <string name="s561_to_vault_current">To the vault\'s current address</string>
+    <string name="s561_move_it">Move It</string>
+    <string name="s561_move_where">Where should this Kaspa go?</string>
+    <string name="s561_move_note">Someone else sent this here. It isn\'t a withdrawal of yours, and it\'s yours to move.</string>
+    <string name="s561_tap_to_view_profile">Tap to view profile</string>
+    <string name="s561_guide_help_note">Choose your language and currency.</string>
+    <string name="s561_usernames_guide">Usernames Guide</string>
+    <string name="s561_usernames_guide_note">Claim a username, make it yours, and keep it.</string>
+    <string name="s561_back_up_first">To back it up first, sign in to it and tap Back Up Now.</string>
+    <string name="s561_posting">Posting…</string>
+    <string name="s561_posted">Posted</string>
+    <string name="s561_shared_as_post">Shared as a Post</string>
+    <string name="s561_share_as_post">Share as a Post</string>
+    <string name="s561_search_posts">Search Posts</string>
+    <string name="s561_profile">Profile</string>
+    <string name="s561_shared_profile">Shared a profile</string>
+    <string name="s561_shared_post">Shared a post</string>
+    <string name="s561_post_on_k">A post on K</string>
+    <string name="s561_tap_open_post">Tap to open the post.</string>
+    <string name="s561_bad_indexer_url">Invalid indexer URL</string>
+    <string name="s561_bad_indexer_response">Unexpected response from the indexer</string>
+    <string name="s561_arcade_blurb">Chess, Snake, 2048 and Blocks, scores on chain.</string>
+    <string name="s561_posts">Posts</string>
+    <string name="s561_received">Received %1$s</string>
+    <string name="s561_received_on">Received %1$s on %2$s</string>
+    <string name="s561_received_tip">Received tip</string>
+    <string name="s561_network_fee">Network Fee</string>
+    <string name="s561_advanced">Advanced</string>
+    <string name="s561_reply">Reply</string>
+    <string name="s561_message">Message</string>
+    <string name="s561_open">Open</string>
+    <string name="s561_add">Add</string>
+    <string name="s561_swipe_to_dismiss">Swipe up to dismiss</string>
+    <string name="kp_54c45c033f5e" formatted="false">Blocks</string>
+    <string name="kp_5f3045b4158f" formatted="false">Share as a Post</string>
+    <string name="kp_20c00d704e69" formatted="false">Posting…</string>
+    <string name="kp_301777fff418" formatted="false">Posted</string>
+    <string name="kp_ec5b633ada09" formatted="false">Shared as a Post</string>
+    <string name="kp_97aa58238690" formatted="false">Fill rows to clear them, before the stack reaches the top. Scores go on Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Tap the board to turn a piece, drag to move it, swipe down to drop it.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Rows</string>
+    <string name="kp_95446af8b2e5" formatted="false">Next Piece</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Turn the Piece</string>
+    <string name="kp_0f592a2e8634" formatted="false">Drop the Piece</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Level</string>
+</resources>

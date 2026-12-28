@@ -259,7 +259,7 @@
     <string name="coming_soon">곧 제공</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">처음 사용자를 위한 전체 안내: 지갑, 채팅, 결제 등.</string>
+    <string name="kg_welcome_body">언어와 통화를 선택하세요.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">네트워크 수수료</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1018,7 +1018,7 @@
     <string name="unsilence">알림 켜기</string>
     <string name="silence">알림 끄기</string>
     <string name="pin">고정</string>
-    <string name="shared_a_kachat_profile">KaChat 프로필을 공유했습니다</string>
+    <string name="shared_a_kachat_profile">프로필을 공유함</string>
     <string name="chess_game">♟️ 체스 게임 - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ 체스 게임</string>
     <string name="you_reacted_to_your_message">내 메시지에 직접 반응했습니다</string>
@@ -1197,9 +1197,9 @@
     <string name="search_again">다시 검색</string>
     <string name="skip_search_import_address_0">검색 건너뛰기: 주소 #0으로 가져오기</string>
     <string name="archive_not_encrypted">이 파일은 암호화된 KaChat 아카이브가 아니어서 가져올 수 없습니다.</string>
-    <string name="a_post_on_kapost">KaPost 게시물</string>
-    <string name="tap_to_open_it_in_kapost">탭하여 KaPost에서 엽니다.</string>
-    <string name="shared_a_kapost">KaPost 게시물을 공유함</string>
+    <string name="a_post_on_kapost">K 게시물</string>
+    <string name="tap_to_open_it_in_kapost">탭하여 게시물을 엽니다.</string>
+    <string name="shared_a_kapost">게시물을 공유함</string>
     <string name="not_sent_you_switched_accounts">전송되지 않음: 전송 전에 계정을 전환했습니다.</string>
     <string name="play_it_again">다시 두기</string>
     <string name="couldnt_look_up_name_try_again">지금은 %1$s을(를) 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</string>

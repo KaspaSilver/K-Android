@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowCircleUp
@@ -59,6 +58,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.components.rememberMessageHold
+import com.kachat.app.ui.components.replyModeBackdrop
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -311,6 +312,17 @@ fun GroupChatThreadScreen(
     }
     val anyGroupEditingMessage by chatViewModel.groupEditingMessage.collectAsState()
     val groupEditingMessage = anyGroupEditingMessage?.takeIf { it.groupId == groupId }
+    /** The message reply mode shows over the blurred chat (iOS 0cfb9cd4 `replyMode`). */
+    val activeReply = groupReplyingTo?.takeIf { groupEditingMessage == null }
+    val replyField = remember { FocusRequester() }
+    com.kachat.app.ui.components.ReplyModeKeyboard(activeReply?.txId, replyField)
+    val replyBackDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val replyFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // The X, a tap on the blurred chat, or Back: the reply ends and the keyboard goes (iOS 0cfb9cd4 `closeReply`).
+    val closeReply: () -> Unit = {
+        chatViewModel.cancelGroupReply()
+        replyFocusManager.clearFocus()
+    }
     // Merged contact+KNS maps: group members are usually not saved contacts, so their avatar/KNS
     // name come from the address-keyed KNS cache, not just contact rows (see the VM's
     // groupMemberAvatarsByAddress/groupMemberNamesByAddress). This is what makes group chats show
@@ -752,6 +764,28 @@ fun GroupChatThreadScreen(
             autoScrollBaselineCount = messages.size
         }
     }
+    // A message the Chats search found (iOS 0cfb9cd4 `goToFoundMessage`): once the group has laid out, straight to it,
+    // highlighted - also when this group is already open.
+    val foundMessages by rememberUpdatedState(messages)
+    LaunchedEffect(groupId) {
+        com.kachat.app.services.MessageJumpRoute.pending.collect { waiting ->
+            if (waiting == null) return@collect
+            val foundId = com.kachat.app.services.MessageJumpRoute.take {
+                it == com.kachat.app.services.MessagePlace.Group(groupId)
+            } ?: return@collect
+            fun foundIndex(): Int = foundMessages.indexOfFirst { it.txId == foundId }
+            com.kachat.app.services.MessageJumpRoute.wait(5_000) { hasScrolledToInitialPosition && foundIndex() >= 0 }
+            val index = foundIndex()
+            if (index < 0) {
+                IosToasts.error(bellContext.getString(R.string.original_message_not_available))
+                return@collect
+            }
+            listState.scrollToItem(index)
+            highlightedMessageId = foundId
+            delay(1200)
+            if (highlightedMessageId == foundId) highlightedMessageId = null
+        }
+    }
     // A row that keeps growing after it lands (long text, then its link preview, then the image)
     // keeps the chat pinned to its bottom (iOS aa26c35).
     KeepChatPinnedWhileRowsGrow(listState)
@@ -803,8 +837,11 @@ fun GroupChatThreadScreen(
             ) {
             // iOS 26's bar, as in 1:1: Back on a 44pt glass disc, and trailing the connection
             // dot on its own disc - or Cancel/Delete on one piece of glass while selecting.
-            ChatNavBar(onBack = { navController.popBackStack() }) {
-                if (isSelectingMessages) {
+            ChatNavBar(onBack = { navController.popBackStack() }, showsBack = activeReply == null) {
+                if (activeReply != null) {
+                    // in the bell's place while a reply is written (iOS 0cfb9cd4)
+                    com.kachat.app.ui.components.ReplyCloseButton(closeReply)
+                } else if (isSelectingMessages) {
                     ToolbarGlassGroup {
                         ToolbarTextButton(stringResource(R.string.cancel), onClick = {
                             isSelectingMessages = false
@@ -1013,54 +1050,6 @@ fun GroupChatThreadScreen(
                                 }
                             }
                         }
-                        if (groupEditingMessage == null) groupReplyingTo?.let { reply ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                                    .background(LocalAppColors.current.surface, RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    val replyName = if (reply.senderAddress == myAddress) {
-                                        "yourself"
-                                    } else {
-                                        val address = reply.senderAddress
-                                        val member = group?.let(::parseGroupMembers)?.firstOrNull { it.address == address }
-                                        address?.let { contactAliasesByAddress.liveNameFor(it) }
-                                            ?: member?.displayName?.takeIf { it.isNotBlank() }
-                                            ?: address?.let { KaspaAddress.shortDisplay(it) }
-                                            ?: stringResource(R.string.unknown)
-                                    }
-                                    Text(
-                                        stringResource(R.string.replying_to, replyName),
-                                        color = KaspaTeal,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        GroupMentionCodec.decodeForDisplay(
-                                            VoiceMessage.parseOrNull(reply.content)?.let { stringResource(R.string.audio_message) }
-                                                ?: ImageMessage.parseOrNull(reply.content)?.let { stringResource(R.string.photo_2) }
-                                                ?: (MessageReply.parseOrNull(reply.content)?.text ?: reply.content)
-                                                    .let { MessageReply.giftPreview(it) ?: it },
-                                            groupMembers,
-                                            resolveDisplayName
-                                        ),
-                                        color = LocalAppColors.current.textSecondary,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(onClick = { chatViewModel.cancelGroupReply() }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel_reply), tint = LocalAppColors.current.textSecondary)
-                                }
-                            }
-                        }
                         composerPaymentRequest?.let { request ->
                             ComposerPaymentRequestPreview(
                                 request = request,
@@ -1151,6 +1140,9 @@ fun GroupChatThreadScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .focusRequester(replyField)
+                                    // one back ends a reply, not first the keyboard (iOS 0cfb9cd4)
+                                    .backKeyPassesKeyboard(replyBackDispatcher.takeIf { activeReply != null })
                                     .chatComposerFieldModifier()
                                     // the keyboard back: the fee panel it stood in for goes (iOS 7d3fc478)
                                     .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() },
@@ -1164,6 +1156,7 @@ fun GroupChatThreadScreen(
                                 decorationBox = { inner ->
                                     ChatComposerFieldDecoration(
                                         showPlaceholder = draft.text.isEmpty(),
+                                        placeholder = if (activeReply != null) stringResource(R.string.s561_reply) else null,
                                         trailing = {
                                             ComposerEmojiButton { emoji ->
                                                 val field = draft
@@ -1252,59 +1245,9 @@ fun GroupChatThreadScreen(
             }
         }
     ) { padding ->
-        // Drawn to the bottom of the screen, NOT padded by the composer: the messages run on
-        // underneath it and the dock (iOS), and the list takes the composer's height (with the
-        // dock's, see the bottomBar) as content padding, so the newest message rests just above it.
-        // Drawn from the top of the screen too: the messages run on up behind the header, the
-        // list taking its height as content padding.
-        Box(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            senderSheetTarget?.let { target ->
-                val address = target.address
-                val sheetClipboard = LocalClipboardManager.current
-                val sheetContext = LocalContext.current
-                SenderActionsSheet(
-                    address = address,
-                    displayName = resolveDisplayName(address),
-                    isOwnMessage = target.isOwnMessage,
-                    onDismiss = { senderSheetTarget = null },
-                    // Group members are always saved contacts, so these navigate straight to the
-                    // existing chat/chat_info routes - no "create a contact first" step as in
-                    // broadcast rooms.
-                    onViewProfile = { navController.navigate("chat_info/$address") },
-                    onOpenChat = { navController.navigate("chat/$address") },
-                    onPayInKaspa = { navController.navigate("chat/$address?paymentMode=true") },
-                    onCopyAddress = {
-                        sheetClipboard.setText(AnnotatedString(address))
-                        com.kachat.app.util.showAddressCopiedToast(sheetContext, address, haptic = false)
-                    },
-                    muteState = chatViewModel.isGroupMemberMuted(groupId, address),
-                    onToggleMute = {
-                        if (chatViewModel.isGroupMemberMuted(groupId, address)) chatViewModel.unmuteGroupMember(groupId, address)
-                        else chatViewModel.muteGroupMember(groupId, address)
-                    },
-                    onHide = { chatViewModel.hideGroupMember(groupId, address) },
-                    hideSubtitle = stringResource(R.string.stop_seeing_their_messages_in_this_group),
-                )
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .closesQuickReactionBar()
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
-            ) {
-                // Rows of one shape share a reuse pool (audit 2026-11-27 Smoothness S4).
-                itemsIndexed(
-                    messages,
-                    key = { _, msg -> msg.txId },
-                    contentType = { _, msg ->
-                        ThreadRowKind.of(msg.content, isSystem = msg.senderAddress == com.kachat.app.repository.GROUP_SYSTEM_SENDER)
-                    },
-                ) { index, message ->
+        // A message's own row, without its day: the list's, and the one reply mode shows over the blurred list (iOS
+        // 0cfb9cd4 `groupMessageRow`).
+        val messageRow: @Composable (GroupMessage) -> Unit = { message ->
                     // An edited message reads with its newest text; the stored row is untouched.
                     // The editor-sent-it check happens at ingest; whether the original was text at
                     // all can only be judged here, where the content is decrypted.
@@ -1315,37 +1258,20 @@ fun GroupChatThreadScreen(
                         if (editForRow == null) message
                         else message.copy(content = com.kachat.app.util.MessageEdit.apply(editForRow.text, message.content))
                     }
-                    if (index == 0 || !ChatTimeFormat.isSameDay(messages[index - 1].blockTimestamp, message.blockTimestamp)) {
-                        // iOS daySeparator: 10 above and 2 below, in a list spaced 8 as this one
-                        // is - so 2 + 8 below it here, where it shares the message's row.
-                        ChatDaySeparator(
-                            message.blockTimestamp,
-                            modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
-                        )
-                    }
-                    if (message.isSystemMessage()) {
-                        // iMessage-style membership line — centered, no bubble/avatar, in the
-                        // reader's language with each address as that person's current name
-                        // (iOS GroupSystemLine, 2026-11-24).
-                        val systemLineContext = LocalContext.current
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                com.kachat.app.util.GroupSystemLine.display(systemLineContext, message.content) { address ->
-                                    com.kachat.app.models.addressDisplayName(address, contactAliasesByAddress[address])
-                                },
-                                color = LocalAppColors.current.textSecondary,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 24.dp)
-                            )
-                        }
-                    } else
+                    // Not in select mode, over an edit, or one still Sending or Failed: its id is only this phone's (iOS 0cfb9cd4).
+                    val onReplyForRow: (() -> Unit)? = if (!isSelectingMessages && groupEditingMessage == null &&
+                        !com.kachat.app.models.MessageEntity.isProvisionalId(message.txId)) {
+                        { chatViewModel.startGroupReplyTo(message) }
+                    } else null
                     // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
                     com.kachat.app.ui.components.SentFlightRow(
                         id = message.txId, time = message.blockTimestamp, isOutgoing = message.isOutgoing, body = message.content,
                         arrivals = arrivals,
                     ) {
-                    Box {
+                    // slid to the right it's replied to, and away while reply mode shows it (iOS 0cfb9cd4 `.replySlide`)
+                    com.kachat.app.ui.components.ReplySlideRow(
+                        id = message.txId, isAway = activeReply?.txId == message.txId, onReply = onReplyForRow,
+                    ) {
                         // The row standing for a whole long voice note or multi-part photo: every
                         // part present, and the note's combined status (iOS 7c5c22e3).
                         val partGroupForRow = mediaPartGroups.groupsByAnchorTxId[message.txId]
@@ -1369,7 +1295,7 @@ fun GroupChatThreadScreen(
                                     chatViewModel.retryGroupMessage(groupId, message.content, failedTxId = message.txId)
                                 }
                             },
-                            onReply = { chatViewModel.startGroupReplyTo(message) },
+                            onReply = onReplyForRow,
                             isEdited = editForRow != null,
                             // Your own delivered text messages only - the same gate 1:1 uses.
                             onEdit = if (message.isOutgoing && message.deliveryStatus == "sent" &&
@@ -1429,13 +1355,95 @@ fun GroupChatThreadScreen(
                         }
                     }
                     }
+        }
+
+        // Drawn to the bottom of the screen, NOT padded by the composer: the messages run on
+        // underneath it and the dock (iOS), and the list takes the composer's height (with the
+        // dock's, see the bottomBar) as content padding, so the newest message rests just above it.
+        // Drawn from the top of the screen too: the messages run on up behind the header, the
+        // list taking its height as content padding.
+        Box(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            senderSheetTarget?.let { target ->
+                val address = target.address
+                val sheetClipboard = LocalClipboardManager.current
+                val sheetContext = LocalContext.current
+                SenderActionsSheet(
+                    address = address,
+                    displayName = resolveDisplayName(address),
+                    isOwnMessage = target.isOwnMessage,
+                    onDismiss = { senderSheetTarget = null },
+                    // Group members are always saved contacts, so these navigate straight to the
+                    // existing chat/chat_info routes - no "create a contact first" step as in
+                    // broadcast rooms.
+                    onViewProfile = { navController.navigate("chat_info/$address") },
+                    onOpenChat = { navController.navigate("chat/$address") },
+                    onPayInKaspa = { navController.navigate("chat/$address?paymentMode=true") },
+                    onCopyAddress = {
+                        sheetClipboard.setText(AnnotatedString(address))
+                        com.kachat.app.util.showAddressCopiedToast(sheetContext, address, haptic = false)
+                    },
+                    muteState = chatViewModel.isGroupMemberMuted(groupId, address),
+                    onToggleMute = {
+                        if (chatViewModel.isGroupMemberMuted(groupId, address)) chatViewModel.unmuteGroupMember(groupId, address)
+                        else chatViewModel.muteGroupMember(groupId, address)
+                    },
+                    onHide = { chatViewModel.hideGroupMember(groupId, address) },
+                    hideSubtitle = stringResource(R.string.stop_seeing_their_messages_in_this_group),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .replyModeBackdrop(activeReply != null)
+                    .closesQuickReactionBar()
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            ) {
+                // Rows of one shape share a reuse pool (audit 2026-11-27 Smoothness S4).
+                itemsIndexed(
+                    messages,
+                    key = { _, msg -> msg.txId },
+                    contentType = { _, msg ->
+                        ThreadRowKind.of(msg.content, isSystem = msg.senderAddress == com.kachat.app.repository.GROUP_SYSTEM_SENDER)
+                    },
+                ) { index, message ->
+                    if (index == 0 || !ChatTimeFormat.isSameDay(messages[index - 1].blockTimestamp, message.blockTimestamp)) {
+                        // iOS daySeparator: 10 above and 2 below, in a list spaced 8 as this one
+                        // is - so 2 + 8 below it here, where it shares the message's row.
+                        ChatDaySeparator(
+                            message.blockTimestamp,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
+                        )
+                    }
+                    if (message.isSystemMessage()) {
+                        // iMessage-style membership line — centered, no bubble/avatar, in the
+                        // reader's language with each address as that person's current name
+                        // (iOS GroupSystemLine, 2026-11-24).
+                        val systemLineContext = LocalContext.current
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                com.kachat.app.util.GroupSystemLine.display(systemLineContext, message.content) { address ->
+                                    com.kachat.app.models.addressDisplayName(address, contactAliasesByAddress[address])
+                                },
+                                color = LocalAppColors.current.textSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                        }
+                    } else
+                    messageRow(message)
                 }
             }
 
             // Way back down after a deliberate scroll-up - same button as the 1:1 thread,
             // needed here for the same reason: arrivals no longer force-scroll the viewport.
             // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
-            if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
+            if (activeReply == null && showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
                 IconButton(
                     onClick = {
                         coroutineScope.launch { listState.animateScrollToItem(messages.size - 1) }
@@ -1458,6 +1466,14 @@ fun GroupChatThreadScreen(
 
             // The zero-balance funding card is in the bottom bar, right above the dimmed
             // composer, as on iOS.
+
+            // the message a reply is being written to, over the blurred list (iOS 0cfb9cd4 `.replyMode`)
+            com.kachat.app.ui.components.ReplyMode(
+                message = activeReply?.let { reply -> groupMessagesByTxId[reply.txId] ?: reply },
+                id = { it.txId }, date = { it.blockTimestamp },
+                spoken = { GroupMentionCodec.decodeForDisplay(MessageReply.previewText(it.content), groupMembers, resolveDisplayName) },
+                padding = padding, inset = 12.dp, onClose = closeReply,
+            ) { messageRow(it) }
         }
     }
     // the composer's + panel, over everything (iOS 1de489f0)
@@ -1581,7 +1597,8 @@ private fun GroupMessageBubble(
     myAvatarUrl: String?,
     navController: NavController,
     onRetry: () -> Unit,
-    onReply: () -> Unit = {},
+    /** Null: no reply to it, a message still Sending or Failed (iOS 0cfb9cd4). */
+    onReply: (() -> Unit)? = null,
     /** The text shown is an edit of what was sent (the caller already swapped `content`); a small
      *  "edited" sits under the bubble. [onEdit] opens the composer on this message's text - passed
      *  only for the local user's own editable text messages. Mirrors [MessageBubble]'s pair. */
@@ -1701,9 +1718,9 @@ private fun GroupMessageBubble(
             if (isMedia) {
                 // the same order as the bubble itself in a private chat; its text is the encoded file
                 add(explorer())
-                add(MessageActions.reply(context, onReply))
+                if (onReply != null) add(MessageActions.reply(context, onReply))
             } else {
-                add(MessageActions.reply(context, onReply))
+                if (onReply != null) add(MessageActions.reply(context, onReply))
                 if (onEdit != null) add(MessageActions.edit(context, onEdit))
                 add(MessageActions.copyMessage(context) { copy(displayContent) })
                 add(explorer())
@@ -1901,7 +1918,7 @@ private fun GroupMessageBubble(
                                                             else uriHandler.openUri(url)
                                                         },
                                                         copy = { copy(url) },
-                                                        reply = { latestOnReply() },
+                                                        reply = if (onReply != null) { { latestOnReply?.invoke() } } else null,
                                                     )
                                                 )
                                             },
@@ -1930,7 +1947,7 @@ private fun GroupMessageBubble(
                                                                         else uriHandler.openUri(url)
                                                                     },
                                                                     copy = { copy(url) },
-                                                                    reply = { latestOnReply() },
+                                                                    reply = if (onReply != null) { { latestOnReply?.invoke() } } else null,
                                                                 )
                                                             )
                                                         }

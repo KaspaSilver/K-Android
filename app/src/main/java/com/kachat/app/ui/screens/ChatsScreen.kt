@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CircleShape
@@ -67,6 +68,7 @@ import com.kachat.app.viewmodels.ConnectionViewModel
 import com.kachat.app.viewmodels.ChatViewModel
 import com.kachat.app.models.avatarFallbackText
 import com.kachat.app.models.displayName
+import com.kachat.app.models.liveNameFor
 import com.kachat.app.models.Conversation
 import com.kachat.app.models.MessageEntity
 import com.kachat.app.util.MessageReply
@@ -79,7 +81,6 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.filled.Delete
@@ -113,7 +114,7 @@ private sealed interface ChatListEntry {
         override val id get() = "r:${channel.channelName}"
     }
 
-    /** A bot, always there, with its chat when there is one (iOS 709ab132, db9dc228). */
+    /** A bot added to Chats, with its chat when there is one (iOS 709ab132, db9dc228, 1e5ef6ca). */
     data class Bot(val entry: ChatViewModel.BotEntry) : ChatListEntry {
         override val id get() = botPinId(entry.bot)
     }
@@ -131,12 +132,13 @@ internal object ChatsFilterRoute {
 /**
  * Chats tab: everything in one list (iOS db9dc228, owner 2026-12-02, ending a few days of separate
  * pages): chats, groups, public chats and bots by latest activity, with the title as its filter
- * ([ChatsListFilter], [com.kachat.app.ui.components.TitlePicker]). Search is an icon beside the title that
- * opens the field; the icon at the top left opens Contacts (iOS a512e744). Pins are circles above the list in a grid ([PinnedGrid]), 4 across and 2 down, at
+ * ([ChatsListFilter], [com.kachat.app.ui.components.TitlePicker]). The search field always shows under the
+ * title (iOS 0cfb9cd4): what matches by name, then every message on this phone with the words typed, each opening its
+ * chat at that message. The icon at the top left opens Contacts (iOS a512e744). Pins are circles above the list in a grid ([PinnedGrid]), 4 across and 2 down, at
  * most [MAX_CHAT_PINS] of any kind.
  *
- * Select works on any mix: read, unread, silence, pin and delete, leaving out of Delete the bots and
- * your own chat, which always stay. The + raises New Chat, New Group Chat and Add Public Chat.
+ * Select works on any mix: read, unread, silence, pin and delete, leaving out of Delete your own
+ * chat, which always stays. Chat Actions raises New Chat, New Group Chat, Add Public Chat and Add Bot.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -147,6 +149,7 @@ fun ChatsScreen(
     chatViewModel: ChatViewModel = hiltViewModel(),
     /** Public Chats: the rooms listed with the chats (iOS 148a5331 `PublicChatService`). */
     broadcastViewModel: com.kachat.app.viewmodels.BroadcastViewModel = hiltViewModel(),
+    messageSearch: com.kachat.app.viewmodels.MessageSearchViewModel = hiltViewModel(),
 ) {
     val balance by walletViewModel.fullBalance.collectAsState()
     // The chat list leaves out Message Requests and blocked chats - requests sit behind their own
@@ -171,7 +174,8 @@ fun ChatsScreen(
     val isRefreshingChats by chatViewModel.isRefreshing.collectAsState()
     val isRefreshingGroups by chatViewModel.isRefreshingGroups.collectAsState()
     val isRefreshing = isRefreshingChats || isRefreshingGroups
-    var searchQuery by remember { mutableStateOf("") }
+    // kept for coming back from a chat a found message opened (iOS 0cfb9cd4)
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSelectionMode by remember { mutableStateOf(false) }
     /** Select mode's chats and groups, as [ChatListEntry.id]s. */
     var selectedEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -203,8 +207,6 @@ fun ChatsScreen(
     var roomToLeave by remember { mutableStateOf<String?>(null) }
     /** What the list shows, picked from the title (iOS db9dc228 `listFilter`). */
     var listFilter by rememberSaveable { mutableStateOf(ChatsListFilter.ALL) }
-    /** The search field is open (the icon at the top left). */
-    var showsSearch by rememberSaveable { mutableStateOf(false) }
     // Opened from outside with the filter hiding it: back to everything, from the first frame.
     fun takeOpened() {
         val opened = ChatsFilterRoute.opened ?: return
@@ -283,21 +285,24 @@ fun ChatsScreen(
             IosToasts.show(context.getString(if (pinned) R.string.pinned_to_top_row else R.string.chats_unpinned))
         }
     }
-    /** Deleted chats leave the row too (iOS 7abc06e). */
+    /** Deleted chats leave the row too (iOS 7abc06e), a bot's under its own id (iOS 1e5ef6ca). */
     fun unpinDeletedChats(contactIds: Collection<String>) {
         val address = myAddress ?: return
-        scope.launch { chatViewModel.unpinChatCircles(address, contactIds.map { chatPinId(it) }) }
+        scope.launch { chatViewModel.unpinChatCircles(address, contactIds.flatMap { listOf(chatPinId(it), "b:${it.lowercase()}") }) }
     }
     /** The one delete path for chats - bulk, a row's swipe, a pinned chat's half sheet - ending in
-     *  one toast (iOS `deleteConversations`). Your own chat is never deleted, even in a Select All,
-     *  nor a bot's (iOS 709ab132). */
+     *  one toast (iOS `deleteConversations`). Your own chat is never deleted, even in a Select All. A
+     *  bot's can be, and is added back from Add Bot (iOS 1e5ef6ca). */
     fun deleteChats(contactIds: Collection<String>) {
-        val ids = contactIds.filterNot {
-            it.equals(myAddress, ignoreCase = true) || com.kachat.app.models.KaChatBot.isBot(it)
-        }
+        val ids = contactIds.filterNot { it.equals(myAddress, ignoreCase = true) }
         if (ids.isEmpty()) return
         chatViewModel.deleteChats(ids)
         unpinDeletedChats(ids)
+        val bot = ids.singleOrNull()?.let { com.kachat.app.models.KaChatBot.bot(it) }
+        if (bot != null) {
+            IosToasts.show(context.getString(R.string.s561_bot_removed, context.getString(bot.nameRes)))
+            return
+        }
         IosToasts.show(if (ids.size == 1) context.getString(R.string.chat_deleted) else context.getString(R.string.n_chats_deleted, ids.size))
     }
     /** Pins a group up into the row (newest pin first), or unpins it (iOS d1844582 `toggleGroupPin`). */
@@ -342,23 +347,13 @@ fun ChatsScreen(
 
     // iOS ChatListView's search: the chat's display name (the name you gave it, else its Address
     // Book name, else who it is on chain, else the short address - for your own chat, only who
-    // you are on chain), the raw address (so pasting part of an address you recognize still
-    // finds it), or any of its messages. The messages are read from the database off the main
-    // thread; until that answers the previous answer stays.
-    // Debounced: typing, or a sync landing mid-search, restarts this before it reads anything.
-    val messageMatchIds by produceState<Set<String>>(initialValue = emptySet(), searchQuery, conversations) {
-        if (searchQuery.isBlank()) {
-            value = emptySet()
-            return@produceState
-        }
-        kotlinx.coroutines.delay(250)
-        value = chatViewModel.contactIdsWithMessageMatching(searchQuery)
-    }
+    // you are on chain), or the raw address (so pasting part of an address you recognize still
+    // finds it). Its messages are found on their own, under the chats (iOS 0cfb9cd4).
     // The pins up above the list: none while searching, when the results list them with the rest
     // (iOS db9dc228 `visiblePins`).
     val visiblePins = if (searchQuery.isBlank()) resolvedPins else ChatPins.NONE
     val pinnedThreadIds = remember(visiblePins) { visiblePins.threadIds.toSet() }
-    val filteredConversations = remember(conversations, searchQuery, messageMatchIds, pinnedThreadIds) {
+    val filteredConversations = remember(conversations, searchQuery, pinnedThreadIds) {
         val query = searchQuery.trim()
         if (query.isBlank()) {
             // Pinned chats are circles above the list, not in it.
@@ -366,13 +361,12 @@ fun ChatsScreen(
         } else {
             conversations.filter { convo ->
                 convo.contact.displayName.contains(query, ignoreCase = true) ||
-                    convo.contact.id.contains(query, ignoreCase = true) ||
-                    convo.contact.id in messageMatchIds
+                    convo.contact.id.contains(query, ignoreCase = true)
             }
         }
     }
 
-    // Filtered by search on the group name, each member's name or address, and message content;
+    // Filtered by search on the group name and each member's name or address;
     // until the search answers, the previous answer stays.
     val searchedGroupIds by produceState<Set<String>?>(initialValue = null, groupConversations, searchQuery) {
         value = if (searchQuery.isBlank()) null
@@ -403,7 +397,7 @@ fun ChatsScreen(
             .filter { botPinId(it.bot) !in pinnedThreadIds }
     }
     // Everything the filter and the search let through, latest activity first (iOS db9dc228
-    // `entries(pins:)`); ties (rooms nobody has written in, bots never written to) keep their order.
+    // `entries(pins:)`), a bot never written to by when it was added (iOS 1e5ef6ca); ties (rooms nobody has written in) keep their order.
     // Your own chat is always first, but in search results (iOS 5d533a44, [withOwnChatFirst]).
     val allEntries = remember(listFilter, filteredConversations, displayedGroups, displayedRooms, roomSummaries, listedBots, searchQuery, myAddress) {
         buildList<Pair<Long, ChatListEntry>> {
@@ -417,7 +411,7 @@ fun ChatsScreen(
                 displayedRooms.forEach { add(publicRoomActivity(roomSummaries[it.channelName]) to ChatListEntry.Room(it)) }
             }
             if (listFilter.showsBots) {
-                listedBots.forEach { add((it.conversation?.lastMessage?.blockTimestamp ?: 0L) to ChatListEntry.Bot(it)) }
+                listedBots.forEach { add((it.conversation?.lastMessage?.blockTimestamp ?: it.addedAtMs) to ChatListEntry.Bot(it)) }
             }
         }.sortedByDescending { it.first }.map { it.second }.let { sorted ->
             val own = myAddress
@@ -465,6 +459,9 @@ fun ChatsScreen(
     /** The group ids among the selection. */
     fun selectedGroupIds(): Set<String> =
         selectedEntryIds.filter { it.startsWith("g:") }.map { it.removePrefix("g:") }.toSet()
+    /** The addresses of the bots among the selection. */
+    fun selectedBotAddresses(): List<String> =
+        botEntries.filter { botPinId(it.bot) in selectedEntryIds }.map { it.bot.address }
     fun endSelection() {
         isSelectionMode = false
         selectedEntryIds = emptySet()
@@ -473,9 +470,37 @@ fun ChatsScreen(
         selectedEntryIds = if (id in selectedEntryIds) selectedEntryIds - id else selectedEntryIds + id
     }
 
+    // Something is typed, and rows aren't being picked (iOS 0cfb9cd4 `isSearchingAll`).
+    val isSearchingAll = !isSelectionMode && searchQuery.isNotBlank()
+    val messageHits by messageSearch.hits.collectAsState()
+    val isReadingMessages by messageSearch.isReading.collectAsState()
+    // Where the filter lets messages be found. The chats listed only: Message Requests, blocked and deleted ones aren't.
+    val searchedPlaces = remember(isSearchingAll, listFilter, conversations, groupConversations, listedRooms, botEntries) {
+        if (!isSearchingAll) emptySet<com.kachat.app.services.MessagePlace>() else buildSet<com.kachat.app.services.MessagePlace> {
+            if (listFilter.showsChats) conversations.forEach { add(com.kachat.app.services.MessagePlace.Chat(it.contact.id)) }
+            if (listFilter.showsGroups) groupConversations.forEach { add(com.kachat.app.services.MessagePlace.Group(it.group.groupId)) }
+            if (listFilter.showsRooms) listedRooms.forEach { add(com.kachat.app.services.MessagePlace.Room(it.channelName)) }
+            if (listFilter.showsBots) botEntries.forEach { entry ->
+                entry.conversation?.let { add(com.kachat.app.services.MessagePlace.Bot(it.contact.id)) }
+            }
+        }
+    }
+    LaunchedEffect(searchQuery, searchedPlaces) {
+        if (searchQuery.isBlank()) messageSearch.close()
+        else if (isSearchingAll) messageSearch.search(searchQuery, searchedPlaces)
+    }
+
     // An account switch keeps this screen alive: every account starts on its own list.
+    var searchOwner by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(myAddress) {
         endSelection()
+        // what was read is the last account's; coming back from a chat keeps the search
+        val address = myAddress ?: return@LaunchedEffect
+        if (searchOwner != null && searchOwner != address) {
+            searchQuery = ""
+            messageSearch.close()
+        }
+        searchOwner = address
     }
     // Any change of filter (a room handoff included) ends Select (iOS db9dc228).
     LaunchedEffect(listFilter) {
@@ -541,11 +566,6 @@ fun ChatsScreen(
     }
 
     val dockInset = LocalDockInset.current
-    /** Closes the search field, and the search with it. */
-    fun closeSearch() {
-        searchQuery = ""
-        showsSearch = false
-    }
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
@@ -562,14 +582,12 @@ fun ChatsScreen(
 
                     // Header order matches iPhone (ChatListView.swift): balance toolbar row on
                     // top, bold large "Chats" title below it, search bar DIRECTLY underneath the
-                    // title. No connection dot and no backup strip here (iOS 518fdc8c: the dot is
-                    // on Settings and its dock icon, the backup strip on Profile only).
+                    // title. No connection dot here (iOS 518fdc8c: it's on Settings only).
                     TopStatusBar(
                         balance = balance,
                         onStatusClick = {},
                         showAddButton = false,
-                        // Contacts (iOS a512e744, owner 2026-12-02: its way in, out of Kaspa Hub; Search is
-                        // by the title)
+                        // Contacts (iOS a512e744, owner 2026-12-02: its way in, out of Kaspa Hub)
                         leadingContent = if (isSelectionMode) null else ({
                             ToolbarGlassGroup {
                                 ToolbarIconButton(
@@ -597,8 +615,7 @@ fun ChatsScreen(
                     )
                 }
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    // The title, which picks what the list shows, and Search beside it (iOS a512e744
-                    // `filterTitle`); Invite at the end, under Select, for username owners (iOS 7e0a520b).
+                    // The title, which picks what the list shows (iOS a512e744 `filterTitle`); Invite at the end, under Select, for username owners (iOS 7e0a520b).
                     com.kachat.app.ui.screens.covenants.InviteBesideTitle(
                         showsInvite = !isSelectionMode,
                         walletViewModel = walletViewModel,
@@ -615,35 +632,16 @@ fun ChatsScreen(
                             menu = titleMenu,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (!isSelectionMode) {
-                            val searchLabel = stringResource(R.string.kpui_search)
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable(onClickLabel = searchLabel) {
-                                        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                                        if (showsSearch) closeSearch() else showsSearch = true
-                                    }
-                                    .semantics { contentDescription = searchLabel }
-                                    .size(width = 34.dp, height = 32.dp)
-                                    .background(KaspaTeal.copy(alpha = 0.15f), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(19.dp))
-                            }
-                        }
                     }
 
-                    // The search field (iOS's, 44 high), once its icon is tapped: it takes the
-                    // keyboard as it appears, and Cancel, always there, closes it.
-                    androidx.compose.animation.AnimatedVisibility(visible = showsSearch) {
-                        IosSearchField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = stringResource(listFilter.searchPromptRes),
-                            onCancel = { closeSearch() },
-                        )
-                    }
+                    // The search field (iOS's, 44 high), always there (iOS 0cfb9cd4, owner 2026-12-25; behind an
+                    // icon before): its "x" empties it, with no Cancel.
+                    IosSearchField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = stringResource(listFilter.searchPromptRes),
+                        showsCancel = false,
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Untargeted system-share landed here (user tapped the plain "KaChat" target
@@ -684,7 +682,7 @@ fun ChatsScreen(
         bottomBar = {
             // Select mode, whatever mix is picked (iOS db9dc228 `selectionButtons`): mark read, mark
             // unread, silence, pin (all of them done already: undone) and delete. Delete leaves out
-            // the bots and your own chat, which always stay. Above the dock, which stays up, as iOS's
+            // your own chat, which always stays. Above the dock, which stays up, as iOS's
             // sits above its tab bar (its `.safeAreaInset(edge: .bottom)`); the dock's inset includes
             // the system bar.
             if (isSelectionMode) {
@@ -849,7 +847,13 @@ fun ChatsScreen(
                     if (isOwn) null else deleteItem { contactToDelete = contactId },
                 )
             }
-            // Never Delete. A bot nobody has written to has only its pin, and Silence once its chat was opened.
+            // Delete is asked first when the bot has messages, which go for good; one that never said anything just
+            // leaves (iOS 1e5ef6ca `deleteBot`).
+            fun deleteBot(entry: ChatViewModel.BotEntry) {
+                if (entry.conversation?.lastMessage == null) deleteChats(listOf(entry.bot.address))
+                else contactToDelete = entry.bot.address
+            }
+            // A bot nobody has written to has no read state, and Silence once its chat was opened.
             fun botMenu(entry: ChatViewModel.BotEntry): List<FloatingActionItem> {
                 val convo = entry.conversation
                 val pinId = botPinId(entry.bot)
@@ -873,8 +877,16 @@ fun ChatsScreen(
                             IosToasts.show(context.getString(R.string.copied_to_clipboard))
                         }
                     },
+                    deleteItem { deleteBot(entry) },
                 )
             }
+
+            // What the found messages' rows are named and drawn from.
+            val searchFocus = androidx.compose.ui.platform.LocalFocusManager.current
+            val searchMemberNames by chatViewModel.groupMemberNamesByAddress.collectAsState()
+            val searchChatsById = remember(chatListConversations) { chatListConversations.associateBy { it.contact.id } }
+            val searchGroupsById = remember(groupConversations) { groupConversations.associate { it.group.groupId to it.group } }
+            val searchRoomNames = remember(listedRooms) { listedRooms.mapTo(HashSet<String>()) { it.channelName } }
 
             // Each filter is its own list, faded in, from its top (iOS 01f71184, db9dc228 `.id(listFilter)` +
             // `.transition(.opacity)`, audit 2026-11-27 C5): the switch is a fade, not one list's
@@ -897,10 +909,10 @@ fun ChatsScreen(
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageFade.value }.dismissKeyboardOnScroll(),
                 // The last row scrolls clear of the dock it runs under (none while selecting:
                 // the selection bar sits above the dock and the Scaffold pads the list above it),
-                // and out from under Chat Actions (iOS 47463893: 80 pt, none with the bots showing).
+                // and out from under Chat Actions (iOS 47463893: 80 pt).
                 contentPadding = PaddingValues(
                     bottom = if (isSelectionMode) 0.dp
-                        else dockInset + if (listFilter != ChatsListFilter.BOTS) 80.dp else 0.dp
+                        else dockInset + 80.dp
                 ),
             ) {
                 // What you pinned, as circles above the list, 4 across and 2 down at most (iOS
@@ -963,6 +975,10 @@ fun ChatsScreen(
                     }
                 }
                 if (allEntries.isNotEmpty()) {
+                    // while searching, the chats that match by name go over the messages (iOS 0cfb9cd4)
+                    if (isSearchingAll) item(key = "search_header_chats") {
+                        ChatsSearchHeader(stringResource(if (listFilter == ChatsListFilter.ALL) R.string.tab_chats else listFilter.titleRes))
+                    }
                     // A chat, group and room row each keep their own reuse pool (audit 2026-11-27 S4).
                     items(allEntries, key = { it.id }, contentType = { it::class }) { entry ->
                         when (entry) {
@@ -991,8 +1007,8 @@ fun ChatsScreen(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                // Always there: never Delete, only Silence and Pin (swipe left) and
-                                // the read state (swipe right) - iOS 948c57ec `botRow`.
+                                // Delete, Silence and Pin (swipe left) and the read state (swipe
+                                // right) - iOS 948c57ec, 1e5ef6ca `botRow`.
                                 SwipeActionsRow(
                                     key = entry.id,
                                     openKey = openSwipeRow,
@@ -1010,6 +1026,9 @@ fun ChatsScreen(
                                         }
                                     ),
                                     trailingActions = listOfNotNull(
+                                        SwipeAction(Icons.Outlined.Delete, stringResource(R.string.delete), LocalAppColors.current.danger) {
+                                            deleteBot(entry.entry)
+                                        },
                                         contact?.let {
                                             SwipeAction(
                                                 icon = if (isSilent) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
@@ -1247,9 +1266,9 @@ fun ChatsScreen(
                         }
                         }
                     }
-                    // The chats and groups listed - while searching, the ones that match (iOS
-                    // totalCount). With chats or groups showing only (iOS 961fc05a).
-                    if (listFilter.showsMessageRequests) item {
+                    // The chats and groups listed (iOS totalCount), not while searching (iOS 0cfb9cd4). With chats or
+                    // groups showing only (iOS 961fc05a).
+                    if (listFilter.showsMessageRequests && searchQuery.isEmpty()) item {
                         val chatCount = allEntries.size
                         Text(
                             text = if (chatCount == 1) stringResource(R.string.one_chat) else stringResource(R.string.n_chats, chatCount),
@@ -1260,21 +1279,61 @@ fun ChatsScreen(
                         )
                     }
                 }
+                // The messages themselves; a tap opens the chat at that one (iOS 0cfb9cd4).
+                if (isSearchingAll) {
+                    if (isReadingMessages) {
+                        item(key = "search_reading") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = LocalAppColors.current.textSecondary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    } else if (messageHits.isNotEmpty()) {
+                        item(key = "search_header_messages") { ChatsSearchHeader(stringResource(R.string.messages)) }
+                        items(messageHits, key = { "hit:${it.id}" }, contentType = { "message_hit" }) { hit ->
+                            MessageHitRow(
+                                hit = hit,
+                                chats = searchChatsById,
+                                bots = botEntries,
+                                groups = searchGroupsById,
+                                rooms = searchRoomNames,
+                                myAddress = myAddress,
+                                memberNames = searchMemberNames,
+                                roomNames = roomSenderAliases,
+                            ) { route ->
+                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                searchFocus.clearFocus()
+                                com.kachat.app.services.MessageJumpRoute.set(hit)
+                                navController.navigate(route)
+                            }
+                        }
+                    }
+                }
             }
             }
-
-            // Below the Message Requests row rather than over it, and only when there are no chats at all:
-            // a search that matches nothing leaves the list empty, as iOS does (ChatListView
-            // emptyStateView, centred in the list and 120 lower).
-            // By filter (iOS db9dc228): no chats, no groups or rooms (tappable for New Group Chat and Add
-            // Public Chat, iOS 824a30bb, e36493c5), or no bots.
-            val nothingToShow = allEntries.isEmpty() && searchQuery.isEmpty() && circles.isEmpty()
-            if (nothingToShow && listFilter == ChatsListFilter.BOTS) {
-                // Testnet: no bot can be messaged there (iOS 709ab132).
+            if (isSearchingAll && allEntries.isEmpty() && messageHits.isEmpty() && !isReadingMessages) {
                 Text(
-                    stringResource(R.string.bots_mainnet_only),
+                    stringResource(R.string.s561_no_results),
                     color = LocalAppColors.current.textSecondary,
                     fontSize = 15.sp,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+
+            // Below the Message Requests row rather than over it, and only when there are no chats at all
+            // (ChatListView emptyStateView, centred in the list and 120 lower).
+            // By filter (iOS db9dc228): no chats, no groups or rooms (tappable for New Group Chat and Add
+            // Public Chat, iOS 824a30bb, e36493c5), or no bots (Add Bot, iOS 1e5ef6ca).
+            val nothingToShow = allEntries.isEmpty() && searchQuery.isEmpty() && circles.isEmpty()
+            if (nothingToShow && listFilter == ChatsListFilter.BOTS) {
+                ChatsEmptyPage(
+                    icon = Icons.Outlined.Memory,
+                    title = stringResource(R.string.s561_no_bots),
+                    // Testnet: no bot can be messaged there (iOS 709ab132).
+                    body = stringResource(
+                        if (com.kachat.app.models.KaChatBot.available.isEmpty()) R.string.bots_mainnet_only else R.string.s561_no_bots_note
+                    ),
+                    button = stringResource(R.string.s561_add_bot),
+                    onButton = { newSheet = ChatsNewPage.NEW_BOT },
                     modifier = Modifier.align(Alignment.Center),
                 )
             } else if (nothingToShow && listFilter == ChatsListFilter.GROUPS) {
@@ -1343,7 +1402,11 @@ fun ChatsScreen(
             com.kachat.app.ui.components.PanelQuestion(
                 question = if (rowDeleteId != null) com.kachat.app.ui.components.PanelMenu.Question(
                     stringResource(R.string.delete_chat_q),
-                    stringResource(R.string.delete_chat_alert_message),
+                    // a bot can be added back, without its messages (iOS 1e5ef6ca)
+                    stringResource(
+                        if (com.kachat.app.models.KaChatBot.isBot(rowDeleteId)) R.string.s561_bot_delete_note
+                        else R.string.delete_chat_alert_message
+                    ),
                 ) else null,
                 choices = listOf(
                     com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
@@ -1382,7 +1445,7 @@ fun ChatsScreen(
             choices = listOf(
                 com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
                     // read before any of them goes: each delete changes what's selected
-                    val contacts = selectedChatIds()
+                    val contacts = selectedChatIds() + selectedBotAddresses()
                     val groups = selectedGroupIds()
                     val rooms = selectedRoomNames(selectedEntryIds)
                     deleteChats(contacts)
@@ -1397,13 +1460,15 @@ fun ChatsScreen(
     }
 
     // Chat Actions, a named pill at the bottom center (iOS 47463893 `newButton`, owner 2026-12-17; a + in the corner
-    // before): New Chat, New Group Chat and Add Public Chat rise out of it. With only the groups or the public chats
-    // showing it's New Group Chat or Add Public Chat, and says so. Not while selecting, and there's nothing to add to the bots.
-    if (!isSelectionMode && listFilter != ChatsListFilter.BOTS) {
+    // before): New Chat, New Group Chat, Add Public Chat and Add Bot rise out of it. With only the groups, the public chats
+    // or the bots showing it's New Group Chat, Add Public Chat or Add Bot, and says so. Not while selecting, nor while there's
+    // something in the search (iOS 0cfb9cd4).
+    if (!isSelectionMode && searchQuery.isEmpty()) {
         val newButtonTitle = when (listFilter) {
             ChatsListFilter.GROUPS -> stringResource(R.string.chats_new_group_chat)
             ChatsListFilter.PUBLIC_CHATS -> stringResource(R.string.roomsoptin_add_room)
-            ChatsListFilter.ALL, ChatsListFilter.CHATS, ChatsListFilter.BOTS -> stringResource(R.string.a56chats_chat_actions)
+            ChatsListFilter.BOTS -> stringResource(R.string.s561_add_bot)
+            ChatsListFilter.ALL, ChatsListFilter.CHATS -> stringResource(R.string.a56chats_chat_actions)
         }
         com.kachat.app.ui.components.FloatingActionMenu(
             label = newButtonTitle,
@@ -1426,6 +1491,11 @@ fun ChatsScreen(
                     icon = Icons.Default.Tag,
                     hint = stringResource(R.string.db9_add_room_hint),
                 ) { newSheet = ChatsNewPage.NEW_PUBLIC_CHAT },
+                com.kachat.app.ui.components.FloatingActionItem(
+                    title = stringResource(R.string.s561_add_bot),
+                    icon = Icons.Outlined.Memory,
+                    hint = stringResource(R.string.s561_add_bot_hint),
+                ) { newSheet = ChatsNewPage.NEW_BOT },
             ),
             interceptTap = {
                 when (listFilter) {
@@ -1437,7 +1507,11 @@ fun ChatsScreen(
                         newSheet = ChatsNewPage.NEW_PUBLIC_CHAT
                         true
                     }
-                    ChatsListFilter.ALL, ChatsListFilter.CHATS, ChatsListFilter.BOTS -> false
+                    ChatsListFilter.BOTS -> {
+                        newSheet = ChatsNewPage.NEW_BOT
+                        true
+                    }
+                    ChatsListFilter.ALL, ChatsListFilter.CHATS -> false
                 }
             },
         )
@@ -1545,10 +1619,10 @@ internal fun resolveChatPins(
     return ChatPins(pinnedGroups, pinnedRooms, pinnedThreads)
 }
 
-/** The chats and groups picked that Delete would take: not your own chat, nor the bots (iOS db9dc228). */
+/** The chats, groups and bots picked that Delete would take: not your own chat (iOS db9dc228, 1e5ef6ca). */
 internal fun deletableThreadCount(selectedEntryIds: Set<String>, myAddress: String?): Int =
     selectedEntryIds.count { id ->
-        id.startsWith("g:") || (id.startsWith("c:") && !id.removePrefix("c:").equals(myAddress, ignoreCase = true))
+        id.startsWith("g:") || id.startsWith("b:") || (id.startsWith("c:") && !id.removePrefix("c:").equals(myAddress, ignoreCase = true))
     }
 
 /** One pin above the list: a chat, group, public chat or bot (iOS db9dc228 `PinnedCircle`). */
@@ -2089,8 +2163,8 @@ internal fun ConversationRow(
     }
 }
 
-/** The bots matching [query] on their names, latest activity first; ones never written to keep their
- *  order (iOS 709ab132 `displayedBots`; the sort is stable). */
+/** The bots matching [query] on their names, latest activity first; ones never written to by when they were
+ *  added (iOS 709ab132, 1e5ef6ca `displayedBots`; the sort is stable). */
 internal fun displayedBots(
     entries: List<ChatViewModel.BotEntry>,
     query: String,
@@ -2099,12 +2173,160 @@ internal fun displayedBots(
     val wanted = query.trim()
     return entries
         .filter { wanted.isEmpty() || nameOf(it.bot).contains(wanted, ignoreCase = true) }
-        .sortedByDescending { it.conversation?.lastMessage?.blockTimestamp ?: Long.MIN_VALUE }
+        .sortedByDescending { it.conversation?.lastMessage?.blockTimestamp ?: it.addedAtMs }
+}
+
+/** "Chats" or "Messages" over what the search found (iOS 0cfb9cd4 `searchHeader`). */
+@Composable
+private fun ChatsSearchHeader(title: String) {
+    Text(
+        title,
+        color = LocalAppColors.current.textPrimary,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 11.dp)
+            .semantics { heading() },
+    )
+}
+
+/** [snippet] with its matches picked out, after who wrote it where the title doesn't say (iOS `MessageHitRow.line`). */
+internal fun messageHitLine(sender: String?, snippet: com.kachat.app.services.MessageSnippet, accent: Color): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        if (sender != null) append("$sender: ")
+        val start = length
+        append(snippet.text)
+        for (mark in snippet.marks) {
+            addStyle(
+                androidx.compose.ui.text.SpanStyle(color = accent, fontWeight = FontWeight.Bold),
+                start + mark.first, start + mark.last + 1,
+            )
+        }
+    }
+
+/**
+ * One message the search found (iOS 0cfb9cd4 `MessageHitRow`): its chat, when, and the words around the match. [onOpen]
+ * gets the chat's route. Nothing once its chat has gone (left or deleted since the search).
+ */
+@Composable
+private fun MessageHitRow(
+    hit: com.kachat.app.services.MessageHit,
+    chats: Map<String, Conversation>,
+    bots: List<ChatViewModel.BotEntry>,
+    groups: Map<String, com.kachat.app.models.GroupEntity>,
+    rooms: Set<String>,
+    myAddress: String?,
+    memberNames: Map<String, String>,
+    roomNames: Map<String, String>,
+    onOpen: (String) -> Unit,
+) {
+    val you = stringResource(R.string.reactions_you)
+    fun member(names: Map<String, String>): String? =
+        if (hit.isOutgoing) you
+        else hit.senderAddress?.let { names.liveNameFor(it) ?: com.kachat.app.util.KaspaAddress.shortDisplay(it) }
+    val title: String
+    val sender: String?
+    val route: String
+    val avatar: @Composable () -> Unit
+    when (val place = hit.place) {
+        is com.kachat.app.services.MessagePlace.Chat -> {
+            val contact = chats[place.address]?.contact ?: return
+            val isOwn = contact.id.equals(myAddress, ignoreCase = true)
+            title = if (isOwn) stringResource(R.string.your_address) else contact.displayName
+            sender = if (hit.isOutgoing && !isOwn) you else null
+            route = "chat/${contact.id}"
+            avatar = {
+                ContactAvatar(
+                    imageUrl = contact.knsAvatarUrl,
+                    backupPhotoBase64 = contact.backupPhotoBase64,
+                    fallbackText = contact.avatarFallbackText,
+                    size = 44.dp,
+                    address = contact.id,
+                )
+            }
+        }
+        is com.kachat.app.services.MessagePlace.Bot -> {
+            val entry = bots.firstOrNull { it.bot.address.equals(place.address, ignoreCase = true) } ?: return
+            title = stringResource(entry.bot.nameRes)
+            sender = if (hit.isOutgoing) you else null
+            route = "chat/${place.address}"
+            avatar = { BotAvatar(entry.bot, size = 44.dp) }
+        }
+        is com.kachat.app.services.MessagePlace.Group -> {
+            val group = groups[place.id] ?: return
+            title = group.name
+            sender = member(memberNames)
+            route = "group_chat/${group.groupId}"
+            avatar = { GroupListAvatar(photoHex = group.photoHex, size = 44.dp) }
+        }
+        is com.kachat.app.services.MessagePlace.Room -> {
+            if (place.name !in rooms) return
+            title = "#${place.name}"
+            sender = member(roomNames)
+            route = PublicChatRoutes.room(place.name)
+            avatar = {
+                Box(
+                    modifier = Modifier.size(44.dp).background(KaspaTeal.copy(alpha = 0.2f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("#", color = KaspaTeal, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+    val colors = LocalAppColors.current
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpen(route) }
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            avatar()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        title,
+                        color = colors.textPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    val dayStamp = com.kachat.app.util.LocalChatDayStamp.current
+                    val yesterdayLabel = stringResource(R.string.chat_day_yesterday)
+                    Text(
+                        remember(hit.dateMs, dayStamp, yesterdayLabel) { chatListDate(hit.dateMs, yesterdayLabel) },
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    remember(sender, hit.snippet, KaspaTeal) { messageHitLine(sender, hit.snippet, KaspaTeal) },
+                    color = colors.textSecondary,
+                    fontSize = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 72.dp, end = 16.dp),
+            color = colors.textTertiary.copy(alpha = 0.5f),
+        )
+    }
 }
 
 /** A bot's avatar: its symbol on the tinted circle (iOS 709ab132 `BotAvatar`). */
 @Composable
-private fun BotAvatar(bot: com.kachat.app.models.KaChatBot, size: androidx.compose.ui.unit.Dp = 50.dp) {
+internal fun BotAvatar(bot: com.kachat.app.models.KaChatBot, size: androidx.compose.ui.unit.Dp = 50.dp) {
     Box(
         modifier = Modifier.size(size).background(KaspaTeal.copy(alpha = 0.2f), CircleShape),
         contentAlignment = Alignment.Center,
@@ -2531,11 +2753,11 @@ fun MessageRequestsScreen(
 }
 
 /** The screens the + opens (iOS db9dc228 `CreateOpen`). */
-private enum class ChatsNewPage { NEW_CHAT, NEW_GROUP, NEW_PUBLIC_CHAT }
+private enum class ChatsNewPage { NEW_CHAT, NEW_GROUP, NEW_PUBLIC_CHAT, NEW_BOT }
 
 /**
  * The screen picked from the bottom-right +, full height (iOS db9dc228 `createSheet`): New Chat or New
- * Group Chat ([CreateChatScreen], whose Cancel closes it), or Add Public Chat.
+ * Group Chat ([CreateChatScreen], whose Cancel closes it), Add Public Chat, or Add Bot.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2595,6 +2817,13 @@ private fun ChatsNewSheet(
                         PublicRoomBrowserPage(
                             broadcastViewModel = broadcastViewModel,
                             onOpenRoom = { room -> close { onPublicRoomJoined(room) } },
+                            onClose = { close() },
+                        )
+                    }
+                    ChatsNewPage.NEW_BOT -> Box(Modifier.fillMaxHeight().padding(top = 10.dp)) {
+                        AddBotPage(
+                            chatViewModel = chatViewModel,
+                            onOpenBot = { address -> close { onChatCreated(address) } },
                             onClose = { close() },
                         )
                     }

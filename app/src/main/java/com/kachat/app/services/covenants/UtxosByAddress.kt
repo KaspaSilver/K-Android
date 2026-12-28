@@ -27,4 +27,11 @@ internal object UtxosByAddress {
         }
         return out
     }
+
+    /** The same coins, each with its address filled in; one that's on none of those asked is left out (iOS 03fbc59c
+     *  `filled`). When every coin names its address they are returned as they came. */
+    fun filled(coins: List<UtxoEntry>, asked: Collection<String>): List<UtxoEntry> {
+        if (coins.none { it.address.isEmpty() }) return coins
+        return group(coins, asked).flatMap { (address, held) -> held.map { if (it.address.isEmpty()) it.copy(address = address) else it } }
+    }
 }

@@ -1119,6 +1119,24 @@ class KaspaWalletEngine @Inject constructor(
         // the caller asks the REST gateway instead.
         nodePoolManager.getUtxosByAddress(address)?.let { UtxoMath.checkedTotal(it.map { u -> u.utxoEntry.amount }) }
 
+    /** Whether [address] holds anything now, as a node says it; null when none answered. Never the REST API's word (iOS
+     *  f4e704f4 `freshAddressUsedState`). */
+    suspend fun nodeHoldsCoins(address: String): Boolean? =
+        nodePoolManager.getUtxosByAddressesFromNodes(listOf(address))?.isNotEmpty()
+
+    /** Each address's balance as a node says it (an address holding nothing is absent), or null when none answered or a
+     *  total isn't a real value. A coin sent without its address is placed by its script (iOS 03fbc59c). */
+    suspend fun nodeBalancesByAddress(addresses: List<String>): Map<String, Long>? {
+        val coins = nodePoolManager.getUtxosByAddressesFromNodes(addresses) ?: return null
+        val grouped = com.kachat.app.services.covenants.UtxosByAddress.group(coins, addresses)
+        val out = mutableMapOf<String, Long>()
+        for (address in addresses) {
+            val held = grouped[address.lowercase()] ?: continue
+            out[address] = UtxoMath.checkedTotal(held.map { it.utxoEntry.amount }) ?: return null
+        }
+        return out
+    }
+
     /** [nodeBalance] of a whole set of addresses, in one call (iOS WalletView.loadSpendingTotal),
      *  or null when no node can answer. */
     suspend fun nodeBalance(addresses: List<String>): Long? =

@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">Переключает период таблицы лидеров</string>
     <string name="arcade_board_unreachable">Не удалось загрузить рейтинг. Потяните вниз, чтобы повторить.</string>
     <string name="arcade_board_empty">Пока нет результатов. Будьте первым.</string>
-    <string name="arcade_posted">Опубликовано в KaPost</string>
+    <string name="arcade_posted">Опубликовано</string>
     <string name="arcade_game_over">Игра окончена</string>
     <string name="arcade_play_again">Играть снова</string>
-    <string name="arcade_posting">Публикация в KaPost…</string>
-    <string name="arcade_shared">Опубликовано в KaPost</string>
+    <string name="arcade_posting">Публикация…</string>
+    <string name="arcade_shared">Опубликовано в посте</string>
     <string name="arcade_retry_stamp">Повторить запись</string>
     <string name="arcade_stamping">Записываем счёт в Kaspa…</string>
     <string name="arcade_stamped">Счёт записан в Kaspa</string>

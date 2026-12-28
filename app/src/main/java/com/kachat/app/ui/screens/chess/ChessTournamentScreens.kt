@@ -160,7 +160,6 @@ import com.kachat.app.ui.screens.ActionSheetContainer
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.components.PanelMenu
 import com.kachat.app.ui.components.PanelQuestion
-import com.kachat.app.ui.screens.AccountBackupBanner
 
 // KaPlay > Chess (back from KaPlay, iOS 148a5331 phase 4): the lobby, one tournament, one game,
 // and the leaderboard. Mirrors iOS's Views/Chess. Every screen holds ChessTournamentService.acquire() while it is up, so the
@@ -1243,8 +1242,6 @@ internal fun ChessHomeBar(
     showConnectionDot: Boolean = false,
     title: String? = null,
     centerTitle: String? = null,
-    /** A tab's first screen: [AccountBackupBanner] above its title, as in KaChat (iOS 8d5f925). */
-    showsBackupBanner: Boolean = false,
     /** The balance in the bar's centre. Chess's own screen has none: its bar is the inline title
      *  alone, as the arcade games' homes (iOS 518fdc8c ChessHomeView). */
     showsBalance: Boolean = true,
@@ -1285,13 +1282,9 @@ internal fun ChessHomeBar(
         }
         Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
-    if (showsBackupBanner) LocalBackupBanner.current()
     if (title != null) ChessFixedTitle(title)
     }
 }
-
-/** The backup strip a tab's first screen shows above its title (GamesScreen provides it). */
-val LocalBackupBanner = androidx.compose.runtime.staticCompositionLocalOf<@Composable () -> Unit> { {} }
 
 /** iOS `.largeTitle.weight(.bold)`, one line, shrinking to 0.6 of it (minimumScaleFactor), then a
  *  divider. */
@@ -1673,7 +1666,7 @@ private fun ChessWaitingRoom(
         }
 
         // In the app's panel (iOS 4b37172c; a half sheet before), in a window of its own over this
-        // dialog's (a ModalBottomSheet opened from in here went behind it); a tap outside keeps waiting.
+        // dialog's (a ModalBottomSheet opened from in here went behind it).
         PanelQuestion(
             question = if (showLeaveWarning) PanelMenu.Question(
                 ChessText.string("Leave the queue?"),
@@ -2566,7 +2559,7 @@ fun ChessTournamentGameScreen(tournamentId: String, gameId: String, navControlle
     }
 
     // Resign, and the back button while the game is on, ask in the app's panel (iOS 4b37172c; half
-    // sheets before); a tap outside stays.
+    // sheets before).
     for (leaving in listOf(false, true)) {
         val shown = (if (leaving) showLeaveWarning else showResignConfirm) && tournament != null && game != null
         val question = if (shown && tournament != null && game != null) {

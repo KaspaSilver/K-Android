@@ -113,6 +113,11 @@ interface GroupDao {
     @Query("SELECT * FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress ORDER BY blockTimestamp ASC")
     suspend fun getMessagesOnce(groupId: String, walletAddress: String): List<GroupMessageEntity>
 
+    /** The group's messages for the Chats search, newest first: nothing over [maxHex] hex characters, so photos and voice
+     *  notes are never loaded, let alone decrypted (iOS 0cfb9cd4 `messageRows(forGroup:maxBytes:)`, audit 2026-12-26 M5). */
+    @Query("SELECT * FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND length(contentEncryptedHex) <= :maxHex ORDER BY blockTimestamp DESC")
+    suspend fun getMessagesUpTo(groupId: String, walletAddress: String, maxHex: Int): List<GroupMessageEntity>
+
     /** Returns the Room-generated row id, or -1 if the insert was ignored as a duplicate (same txId+walletAddress already present) — lets callers detect "was this genuinely new" without a separate existence query. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessage(message: GroupMessageEntity): Long

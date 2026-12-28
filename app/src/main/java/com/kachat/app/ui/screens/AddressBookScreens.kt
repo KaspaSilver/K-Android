@@ -128,7 +128,6 @@ fun AddressBookScreen(
     onOpenChat: (String) -> Unit,
     walletViewModel: WalletViewModel,
     /** Under the balance: the backup warning every main screen shows (iOS d1844582). */
-    headerBanner: @Composable () -> Unit = {},
 ) {
     val entries = rememberAddressBookEntries()
     var openAddress by rememberSaveable { mutableStateOf<String?>(null) }
@@ -157,7 +156,7 @@ fun AddressBookScreen(
         topBar = {
             // iOS's bar, with or without entries: the connection dot and the balance centred, and
             // "Contacts" large under it, as the other tabs show their titles (iOS wallet 1314382).
-            MainPageHeader(title = stringResource(R.string.contacts), onBack = onBack, banner = headerBanner)
+            MainPageHeader(title = stringResource(R.string.contacts), onBack = onBack)
         },
     ) { padding ->
         if (entries.isEmpty()) {

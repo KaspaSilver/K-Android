@@ -359,6 +359,9 @@ class KaPostsNotificationPoller @Inject constructor(
                     "mention" -> n.contentId?.takeIf { it.isNotEmpty() } ?: n.id
                     else -> n.contentId
                 },
+                received = if (n.contentType == "tip") notificationHelper.receivedTip(
+                    n.tipAmountSompi?.takeIf { it > 0 }?.let { com.kachat.app.util.KaspaUnit.plain(it) }
+                ) else null,
             )
         }
     }

@@ -259,7 +259,7 @@
     <string name="coming_soon">Yakında</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">Tam başlangıç turu: cüzdan, sohbetler, ödemeler ve daha fazlası.</string>
+    <string name="kg_welcome_body">Dilini ve para birimini seç.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Ağ ücreti</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1020,7 +1020,7 @@
     <string name="unsilence">Sesi aç</string>
     <string name="silence">Sessize al</string>
     <string name="pin">Sabitle</string>
-    <string name="shared_a_kachat_profile">Bir KaChat profili paylaştı</string>
+    <string name="shared_a_kachat_profile">Bir profil paylaştı</string>
     <string name="chess_game">♟️ Satranç oyunu - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Satranç oyunu</string>
     <string name="you_reacted_to_your_message">Kendi mesajına tepki verdin</string>
@@ -1198,9 +1198,9 @@
     <string name="search_again">Tekrar Ara</string>
     <string name="skip_search_import_address_0">Aramayı Atla: 0 Numaralı Adrese İçe Aktar</string>
     <string name="archive_not_encrypted">Bu dosya şifreli bir KaChat arşivi değil, bu yüzden içe aktarılamaz.</string>
-    <string name="a_post_on_kapost">KaPost\'ta bir gönderi</string>
-    <string name="tap_to_open_it_in_kapost">KaPost\'ta açmak için dokunun.</string>
-    <string name="shared_a_kapost">Bir KaPost gönderisi paylaştı</string>
+    <string name="a_post_on_kapost">K\'de bir gönderi</string>
+    <string name="tap_to_open_it_in_kapost">Gönderiyi açmak için dokunun.</string>
+    <string name="shared_a_kapost">Bir gönderi paylaştı</string>
     <string name="not_sent_you_switched_accounts">Gönderilmedi: bu gitmeden önce hesap değiştirdiniz.</string>
     <string name="play_it_again">Tekrar Oyna</string>
     <string name="couldnt_look_up_name_try_again">%1$s şu anda aranamadı. Birazdan tekrar deneyin.</string>

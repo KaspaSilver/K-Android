@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Quà của bạn đã được trả lại</string>
+    <string name="s561_is_yours_again">%1$s lại là của bạn.</string>
+    <string name="s561_invite_canceled">Lời mời của bạn đã bị hủy</string>
+    <string name="s561_invite_nobody">Không ai mở lời mời của bạn</string>
+    <string name="s561_invite_back_to_pot">Kaspa của lời mời đã trở về quỹ chung.</string>
+    <string name="s561_blocks">Xếp khối</string>
+    <string name="s561_blocks_about">Lấp đầy các hàng để xóa chúng trước khi chồng khối chạm đỉnh. Điểm được ghi lên Kaspa.</string>
+    <string name="s561_blocks_how">Chạm vào bàn chơi để xoay khối, kéo để di chuyển, vuốt xuống để thả.</string>
+    <string name="s561_rows">Hàng</string>
+    <string name="s561_level">Cấp</string>
+    <string name="s561_next_piece">Khối tiếp theo</string>
+    <string name="s561_turn_piece">Xoay khối</string>
+    <string name="s561_drop_piece">Thả khối</string>
+    <string name="s561_back_up_now">Sao lưu ngay</string>
+    <string name="s561_check_now">Kiểm tra ngay</string>
+    <string name="s561_do_later">Để sau</string>
+    <string name="s561_get_kaspa">Nhận Kaspa</string>
+    <string name="s561_no_results">Không có kết quả</string>
+    <string name="s561_what_is_this">Đây là gì?</string>
+    <string name="s561_what_is_chatting_address">Địa chỉ trò chuyện là gì?</string>
+    <string name="s561_chatting_address_1">Đây là địa chỉ bạn dùng để trò chuyện. Tin nhắn và bài đăng của bạn đi từ đây, nên mọi người biết đó là bạn.</string>
+    <string name="s561_chatting_address_2">Mỗi tin nhắn là một giao dịch Kaspa với phí mạng nhỏ: khoảng %1$s cho một tin văn bản, nhiều hơn cho ảnh và tin nhắn thoại.</string>
+    <string name="s561_chatting_address_3">%1$s là quá đủ để bắt đầu. Số đó đủ cho hàng trăm tin nhắn.</string>
+    <string name="s561_chatting_address_4">Chỉ giữ ở đây phần bạn cần để trò chuyện, phần còn lại để ở các địa chỉ khác của bạn trong Ví.</string>
+    <string name="s561_add_bot">Thêm bot</string>
+    <string name="s561_add_bot_hint">Cảnh báo giá, theo dõi ví và giải đáp về Kaspa.</string>
+    <string name="s561_add_bot_footer">Mỗi bot trả lời trong cuộc trò chuyện riêng. Xóa bất cứ lúc nào và thêm lại tại đây.</string>
+    <string name="s561_no_bots">Chưa có bot nào</string>
+    <string name="s561_no_bots_note">Thêm một bot để nhận cảnh báo giá, theo dõi ví hoặc địa chỉ đào, hoặc hỏi về Kaspa.</string>
+    <string name="s561_bot_delete_note">Thao tác này xóa vĩnh viễn mọi tin nhắn trong cuộc trò chuyện này khỏi thiết bị này. Bạn có thể thêm lại bot bất cứ lúc nào, nhưng không lấy lại được tin nhắn.</string>
+    <string name="s561_bot_removed">Đã xóa %1$s. Thêm lại bất cứ lúc nào từ Thêm bot.</string>
+    <string name="s561_to_vault_current">Đến địa chỉ hiện tại của két</string>
+    <string name="s561_move_it">Chuyển đi</string>
+    <string name="s561_move_where">Kaspa này nên đi đâu?</string>
+    <string name="s561_move_note">Người khác đã gửi khoản này đến đây. Đây không phải lần rút của bạn và bạn có thể chuyển nó đi.</string>
+    <string name="s561_tap_to_view_profile">Nhấn để xem hồ sơ</string>
+    <string name="s561_guide_help_note">Chọn ngôn ngữ và loại tiền của bạn.</string>
+    <string name="s561_usernames_guide">Hướng dẫn tên người dùng</string>
+    <string name="s561_usernames_guide_note">Nhận một tên người dùng, biến nó thành của bạn và giữ lấy.</string>
+    <string name="s561_back_up_first">Để sao lưu trước, hãy đăng nhập vào tài khoản đó và chạm vào Sao lưu ngay.</string>
+    <string name="s561_posting">Đang đăng…</string>
+    <string name="s561_posted">Đã đăng</string>
+    <string name="s561_shared_as_post">Đã chia sẻ thành bài đăng</string>
+    <string name="s561_share_as_post">Chia sẻ thành bài đăng</string>
+    <string name="s561_search_posts">Tìm bài đăng</string>
+    <string name="s561_profile">Hồ sơ</string>
+    <string name="s561_shared_profile">Đã chia sẻ một hồ sơ</string>
+    <string name="s561_shared_post">Đã chia sẻ một bài đăng</string>
+    <string name="s561_post_on_k">Một bài đăng trên K</string>
+    <string name="s561_tap_open_post">Chạm để mở bài đăng.</string>
+    <string name="s561_bad_indexer_url">URL bộ lập chỉ mục không hợp lệ</string>
+    <string name="s561_bad_indexer_response">Phản hồi bất ngờ từ bộ lập chỉ mục</string>
+    <string name="s561_arcade_blurb">Cờ vua, Snake, 2048 và Xếp khối, điểm số trên chuỗi.</string>
+    <string name="s561_posts">Bài đăng</string>
+    <string name="s561_received">Đã nhận %1$s</string>
+    <string name="s561_received_on">Đã nhận %1$s vào %2$s</string>
+    <string name="s561_received_tip">Đã nhận tiền tip</string>
+    <string name="s561_network_fee">Phí mạng</string>
+    <string name="s561_advanced">Nâng cao</string>
+    <string name="s561_reply">Trả lời</string>
+    <string name="s561_message">Tin nhắn</string>
+    <string name="s561_open">Mở</string>
+    <string name="s561_add">Thêm</string>
+    <string name="s561_swipe_to_dismiss">Vuốt lên để đóng</string>
+    <string name="kp_54c45c033f5e" formatted="false">Xếp khối</string>
+    <string name="kp_5f3045b4158f" formatted="false">Chia sẻ thành bài đăng</string>
+    <string name="kp_20c00d704e69" formatted="false">Đang đăng…</string>
+    <string name="kp_301777fff418" formatted="false">Đã đăng</string>
+    <string name="kp_ec5b633ada09" formatted="false">Đã chia sẻ thành bài đăng</string>
+    <string name="kp_97aa58238690" formatted="false">Lấp đầy các hàng để xóa chúng trước khi chồng khối chạm đỉnh. Điểm được ghi lên Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Chạm vào bàn chơi để xoay khối, kéo để di chuyển, vuốt xuống để thả.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Hàng</string>
+    <string name="kp_95446af8b2e5" formatted="false">Khối tiếp theo</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Xoay khối</string>
+    <string name="kp_0f592a2e8634" formatted="false">Thả khối</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Cấp</string>
+</resources>

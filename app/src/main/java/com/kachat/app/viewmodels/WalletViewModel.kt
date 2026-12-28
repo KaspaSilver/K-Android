@@ -36,9 +36,6 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
 
-/** How many identity-chain indices one "Change Chatting Address" scan pass covers (matches iOS). */
-const val CHATTING_ADDRESS_SCAN_BATCH = 50
-
 /** A balance read this recently is not fetched again when another screen's view model opens. */
 private const val OPEN_BALANCE_FRESH_MS = 10_000L
 
@@ -565,8 +562,9 @@ class WalletViewModel @Inject constructor(
             suspend fun confirmedUsed(address: String): Boolean {
                 if (walletService.cachedSpendingAddressUsedState(address) == true) return true
                 val entry = entries.firstOrNull { it.address == address }
-                    ?: return walletService.spendingAddressUsedState(address, skipSessionCache = revealing) == true
-                return entry.liveChecked && (entry.everUsed || entry.balanceSompi > 0L)
+                if (entry != null && entry.liveChecked && (entry.everUsed || entry.balanceSompi > 0L)) return true
+                // asked in more than one place (iOS f4e704f4 `freshAddressUsedState`)
+                return walletService.freshAddressUsedState(address, skipSessionCache = revealing) == true
             }
             // kUSDT lands at the covenant's address, never this one's history: an address that may hold it is used
             // (iOS 7d3fc478, audit 2026-12-08 M3). Derives, so off the main thread.
@@ -602,18 +600,27 @@ class WalletViewModel @Inject constructor(
                 // (iOS 7d3fc478, audit 2026-12-08-4 L27, 2026-12-08 M3); one Generate un-hid meanwhile is passed over
                 // (2026-12-08-3 L15).
                 // Address #1 of an account made here, never seen, goes out first (iOS 5.6 `isUnseenFirst`)
-                val recycled = receiveRecyclePick(
-                    entries, takenRegularIndices(entries, walletAddress) + mayHoldKusdt,
-                    unseenFirst = walletManager.isUnseenFirst(0, walletAddress), mayRecycle = tokens.holdingsKnown,
-                )
-                    ?.takeUnless { walletManager.isFreshRegularIndexTaken(it, walletAddress) || it !in walletManager.getHiddenSpendingIndices(walletAddress) }
+                // Confirmed unused in more than one place first, the next one tried when it isn't (iOS f4e704f4)
+                var recycled: Int? = null
+                val notFresh = mutableSetOf<Int>()
+                while (recycled == null) {
+                    val pick = receiveRecyclePick(
+                        entries, takenRegularIndices(entries, walletAddress) + mayHoldKusdt + notFresh,
+                        unseenFirst = walletManager.isUnseenFirst(0, walletAddress), mayRecycle = tokens.holdingsKnown,
+                    ) ?: break
+                    notFresh += pick
+                    val pickAddress = entries.firstOrNull { it.index == pick && !it.isQuantum }?.address ?: continue
+                    if (walletService.freshAddressUsedState(pickAddress) != false) continue
+                    if (walletManager.isFreshRegularIndexTaken(pick, walletAddress) || pick !in walletManager.getHiddenSpendingIndices(walletAddress)) continue
+                    recycled = pick
+                }
                 // Past the chain's end: held while it's checked on chain, so no swap payout, kUSDT Receive, card buy
                 // or Generate takes it meanwhile, and a slot another device used is passed over (iOS 7d3fc478, audit
                 // 2026-12-08 M2).
                 val index = recycled ?: walletManager.checkedFreshRegularIndex(
                     WalletManager.FreshSlotPurpose.RECEIVE,
                     excluding = mayHoldKusdt,
-                ) { walletService.spendingAddressUsedState(it) }
+                ) { walletService.freshAddressUsedState(it) }
                 if (index == null || switched()) {
                     onResult(null)
                     return@launch
@@ -643,7 +650,7 @@ class WalletViewModel @Inject constructor(
     suspend fun freshQuantumReceiveSlot(): com.kachat.app.services.QuantumReceiveSlot? = withContext(Dispatchers.IO) {
         try {
             walletManager.freshQuantumReceiveSlot(
-                isUsed = { walletService.spendingAddressUsedState(it) },
+                isUsed = { walletService.freshAddressUsedState(it) },
                 cachedUsed = { walletService.cachedSpendingAddressUsedState(it) },
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -661,8 +668,8 @@ class WalletViewModel @Inject constructor(
                 walletManager.handOutQuantumReceive(
                     slot,
                     cachedUsed = { walletService.cachedSpendingAddressUsedState(it) },
-                    isUsedFresh = { walletService.spendingAddressUsedState(it, skipSessionCache = true) },
-                    isUsed = { walletService.spendingAddressUsedState(it) },
+                    isUsedFresh = { walletService.freshAddressUsedState(it, skipSessionCache = true) },
+                    isUsed = { walletService.freshAddressUsedState(it) },
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -757,7 +764,7 @@ class WalletViewModel @Inject constructor(
                 // is always safe to hand out — and this branch only runs off a LOADED live list.
                 // Past every slot handed out elsewhere too (iOS e0ecf6ec `generateFreshRegularAddress`), held while it's
                 // checked on chain and recorded as given out (iOS 7d3fc478, audit 2026-12-08-2 L16, 2026-12-08-3 M14).
-                val newIndex = walletManager.generateFreshRegularAddress { walletService.spendingAddressUsedState(it) } ?: run {
+                val newIndex = walletManager.generateFreshRegularAddress { walletService.freshAddressUsedState(it) } ?: run {
                     onResult(null)
                     return@launch
                 }
@@ -864,9 +871,9 @@ class WalletViewModel @Inject constructor(
      * that already has history is skipped (iOS da2c8e2 `verifiedFreshQuantumIndex`, IOS-101 /
      * AND-049). Probe, address and the raised bound all belong to the account active when this
      * starts; nothing is reserved if it was removed meanwhile (iOS fb2323e, IOS-109 / AND-056
-     * follow-up).
+     * follow-up). [nodeIsEnough]: see [WalletService.freshAddressUsedState].
      */
-    suspend fun reserveFreshSpendingAddress(): String? = withContext(Dispatchers.IO) {
+    suspend fun reserveFreshSpendingAddress(nodeIsEnough: Boolean = false): String? = withContext(Dispatchers.IO) {
         try {
             val account = walletManager.spendingSweepAccount() ?: return@withContext null
             // A send's change may take the probed slot while the probe awaits (iOS 5d9bb760,
@@ -875,11 +882,11 @@ class WalletViewModel @Inject constructor(
             var reserved: String? = null
             for (attempt in 0 until WalletManager.MAX_USED_FRESH_QUANTUM_SKIPS) {
                 // a slot that couldn't be checked is never handed out (iOS 1c54aa68, audit 2026-12-10-4 L5)
-                val probed = walletManager.verifyFreshQuantumIndexForRequest(account) { walletService.spendingAddressUsedState(it) }
+                val probed = walletManager.verifyFreshQuantumIndexForRequest(account) { walletService.freshAddressUsedState(it, nodeIsEnough = nodeIsEnough) }
                     ?: break
                 val slot = walletManager.allocateFreshQuantumIndices(1, account).firstOrNull() ?: break
                 if (slot.first == probed) { reserved = slot.second; break }
-                val used = walletService.spendingAddressUsedState(slot.second) ?: break
+                val used = walletService.freshAddressUsedState(slot.second, nodeIsEnough = nodeIsEnough) ?: break
                 if (!used) { reserved = slot.second; break }
             }
             reserved
@@ -901,7 +908,7 @@ class WalletViewModel @Inject constructor(
         // a slot whose check couldn't be read is never shown for a request (iOS 1c54aa68 `unknownIsTaken`, audit
         // 2026-12-10-4 L5)
         try {
-            walletManager.verifyFreshQuantumIndexForRequest(account) { walletService.spendingAddressUsedState(it) }
+            walletManager.verifyFreshQuantumIndexForRequest(account) { walletService.freshAddressUsedState(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1045,7 +1052,7 @@ class WalletViewModel @Inject constructor(
             val fresh = if (owner != null && isQuantumSource) {
                 // a slot that can't be derived is no slot: handled just below, never a crash
                 try {
-                    walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.spendingAddressUsedState(it) }
+                    walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.freshAddressUsedState(it) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1118,7 +1125,7 @@ class WalletViewModel @Inject constructor(
                         if (walletManager.getActiveAccount()?.address != owner) {
                             throw IllegalStateException(appContext.getString(R.string.not_sent_you_switched_accounts))
                         }
-                        walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.spendingAddressUsedState(it) }
+                        walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.freshAddressUsedState(it) }
                             ?.also { emptiedPick = it }?.address
                     },
                     onSourceEmptied = { emptied, _ -> sourceEmptied = emptied },
@@ -1208,8 +1215,13 @@ class WalletViewModel @Inject constructor(
         val owner = walletManager.getActiveAccount()?.address ?: return null
         val prefs = appContext.getSharedPreferences(SELF_SEND_PREFS, android.content.Context.MODE_PRIVATE)
         val key = owner.lowercase()
-        prefs.getString(key, null)?.let { saved -> if (walletService.cachedSpendingAddressUsedState(saved) != true) return saved }
-        val fresh = reserveFreshSpendingAddress() ?: return null
+        prefs.getString(key, null)?.let { saved ->
+            // another phone with the same words may have used it since (iOS 03fbc59c, audit 2026-12-26)
+            val used = walletService.freshAddressUsedState(saved, skipSessionCache = true, nodeIsEnough = true)
+            if (used == null || walletManager.getActiveAccount()?.address != owner) return null
+            if (!used) return saved
+        }
+        val fresh = reserveFreshSpendingAddress(nodeIsEnough = true) ?: return null
         if (walletManager.getActiveAccount()?.address != owner) return null
         prefs.edit().putString(key, fresh).apply()
         return fresh
@@ -1350,7 +1362,7 @@ class WalletViewModel @Inject constructor(
                         }
                     },
                     claimFreshChange = {
-                        walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.spendingAddressUsedState(it) }
+                        walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.freshAddressUsedState(it) }
                             .also { fresh = it }
                     },
                     stillOwner = { walletManager.getActiveAccount()?.address == owner },
@@ -2588,10 +2600,8 @@ class WalletViewModel @Inject constructor(
         if (pendingMnemonicWords.isEmpty()) emptyList()
         else walletManager.importAddressesAtZero(pendingMnemonicWords, passphrase)
 
-    /** True while the CURRENT onboarding run is an import (not a create) — gates the wizard's
-     *  "Change Chatting Address" option, which must never appear on Help replays or after a
-     *  freshly created wallet (whose index 0 is the only address that can exist). Mirrors iOS's
-     *  `WalletManager.justImportedWallet`. */
+    /** True while the CURRENT onboarding run is an import (not a create): an imported account isn't
+     *  new (its gift request step in the Welcome Guide). Mirrors iOS's `WalletManager.justImportedWallet`. */
     private val _justImportedWallet = MutableStateFlow(false)
     val justImportedWallet: StateFlow<Boolean> = _justImportedWallet.asStateFlow()
 
@@ -2748,94 +2758,6 @@ class WalletViewModel @Inject constructor(
         // Not the import choice: this also dismisses a failed import's error, and the pick on
         // screen must still be what Import uses. [prepareImport] starts each run on Standard #0.
         _importWalletState.value = ImportWalletUiState()
-    }
-
-    // --- Chatting-address picker (import onboarding runs only) --------------------------------
-
-    /** Progressive scan state for the wizard's "Change Chatting Address" picker: candidates found
-     *  so far, how many indices have been covered, and whether a pass is running/failed. */
-    data class ChattingAddressScanState(
-        val candidates: List<WalletService.ChattingAddressCandidate> = emptyList(),
-        val scannedCount: Int = 0,
-        val isScanning: Boolean = false,
-        val failed: Boolean = false,
-        /** No node answered the balance read: the batch isn't counted, and Try Again reads it again (iOS 1c54aa68,
-         *  audit 2026-12-10-3 M18). */
-        val readFailed: Boolean = false,
-    )
-
-    private val _chattingAddressScan = MutableStateFlow(ChattingAddressScanState())
-    val chattingAddressScan: StateFlow<ChattingAddressScanState> = _chattingAddressScan.asStateFlow()
-
-    /** The identity-chain index the active account currently chats from (0 = the default identity). */
-    fun currentChattingAddressIndex(): Int = walletManager.activeChattingAddressIndex()
-
-    /** Scans the next [batchSize] identity-chain indices; "Scan Further" simply calls this again. */
-    fun scanNextChattingAddressBatch(batchSize: Int = CHATTING_ADDRESS_SCAN_BATCH) {
-        if (_chattingAddressScan.value.isScanning) return
-        val from = _chattingAddressScan.value.scannedCount
-        _chattingAddressScan.value = _chattingAddressScan.value.copy(isScanning = true, failed = false, readFailed = false)
-        viewModelScope.launch {
-            val batch = try {
-                walletService.scanChattingAddressCandidates(from until (from + batchSize))
-            } catch (e: com.kachat.app.services.ChattingAddressBalanceReadFailed) {
-                // nothing counted as scanned: Try Again reads the same batch (iOS 1c54aa68, audit 2026-12-10-3 M18)
-                _chattingAddressScan.value = _chattingAddressScan.value.copy(isScanning = false, readFailed = true)
-                return@launch
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("WalletViewModel", "Chatting-address scan failed", e)
-                null
-            }
-            _chattingAddressScan.value = if (batch == null) {
-                _chattingAddressScan.value.copy(isScanning = false, failed = true)
-            } else {
-                _chattingAddressScan.value.copy(
-                    candidates = _chattingAddressScan.value.candidates + batch,
-                    scannedCount = from + batchSize,
-                    isScanning = false,
-                    failed = false
-                )
-            }
-        }
-    }
-
-    /** False for a wallet type with a single address: the picker has nothing further to scan. */
-    fun activeSourceSupportsIndexScan(): Boolean = walletManager.activeSourceFamily().supportsIndexScan
-
-    fun resetChattingAddressScan() {
-        _chattingAddressScan.value = ChattingAddressScanState()
-    }
-
-    /**
-     * Makes the scanned address at [index] this account's chatting identity. Routes through the
-     * normal account-switch machinery (see [WalletManager.switchChattingAddress]) and then
-     * refreshes every piece of derived state a real account switch would: address, name, saved
-     * accounts, balance, spending address, and push registration for the new identity.
-     */
-    fun switchChattingAddress(index: Int, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val previousAddress = walletManager.getAddress()
-                val newAddress = walletService.switchChattingAddress(index)
-                // the same account, at a new address: what it owes moves with it
-                if (newAddress != previousAddress) accountBackupStatus.moveStatus(previousAddress, newAddress)
-                _address.value = newAddress
-                _accountName.value = walletManager.getAccountName()
-                _accounts.value = walletManager.getAllAccounts()
-                refreshBalance()
-                refreshSpendingAddress()
-                pushRegistrationManager.registerAsync()
-                resetChattingAddressScan()
-                // the carried spending chain is swept again in the background (iOS 1c54aa68, audit 2026-12-10-2 M3)
-                if (newAddress != previousAddress) discoverSpendingAddresses(newAddress) {}
-                onResult(true)
-            } catch (e: Exception) {
-                android.util.Log.e("WalletViewModel", "Chatting-address switch failed", e)
-                onResult(false)
-            }
-        }
     }
 
     /** BIP39 English wordlist (2048 words) for the in-app import keyboard's autocomplete. */

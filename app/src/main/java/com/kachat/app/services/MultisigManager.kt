@@ -525,13 +525,14 @@ class MultisigManager @Inject constructor(
             val reading = wallet.withUsed(seen)
             val places = reading.places
             val byAddress = addresses(places, wallet.group)
-            val utxos = utxosOf(byAddress.keys.toList()) ?: return false
+            // a node may leave the address off a coin (iOS 03fbc59c, audit 2026-12-26)
+            val utxos = com.kachat.app.services.covenants.UtxosByAddress.filled(
+                utxosOf(byAddress.keys.toList()) ?: return false, asked = byAddress.keys,
+            )
             currentCoroutineContext().ensureActive()
             if (syncAccount() != owner) return false
             val found = utxos.mapNotNull { utxo ->
-                val address = utxo.address.lowercase()
-                    .ifEmpty { MultisigTransaction.addressPaidBy(utxo.utxoEntry.scriptPublicKey.scriptPublicKey).orEmpty() }
-                byAddress[address]?.let { MultisigTransaction.Coin(utxo, it) }
+                byAddress[utxo.address.lowercase()]?.let { MultisigTransaction.Coin(utxo, it) }
             }
             // nothing found and its history never read: not known to be empty
             if (found.isEmpty() && !wallet.historyWasRead) return false

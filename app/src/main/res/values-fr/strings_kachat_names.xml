@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Renouvelez-le avant qu’il expire. Chaque nom indique quand.</string>
     <string name="kg_keep_title">Gardez-le</string>
     <string name="kg_keep_transfer">Vous pouvez le transférer, le mettre en vente ou accepter une offre.</string>
-    <string name="kg_names_help_body">Réservez un nom .kachat, faites-en votre nom et gardez-le.</string>
-    <string name="kg_names_help_title">Guide des noms .kachat</string>
+    <string name="kg_names_help_body">Réservez un nom d\'utilisateur, faites-en le vôtre et gardez-le.</string>
+    <string name="kg_names_help_title">Guide des noms d\'utilisateur</string>
     <string name="kg_next">Suivant</string>
     <string name="kg_previous">Précédent</string>
     <string name="kg_use_body">Définissez-le comme nom principal : c’est ainsi que vous apparaissez partout dans K.</string>

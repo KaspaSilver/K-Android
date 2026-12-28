@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">يبدّل فترة لوحة المتصدرين</string>
     <string name="arcade_board_unreachable">تعذر تحميل لوحة المتصدرين. اسحب لأسفل للمحاولة مرة أخرى.</string>
     <string name="arcade_board_empty">لا توجد نتائج بعد. كن الأول.</string>
-    <string name="arcade_posted">تم النشر على KaPost</string>
+    <string name="arcade_posted">تم النشر</string>
     <string name="arcade_game_over">انتهت اللعبة</string>
     <string name="arcade_play_again">العب مجددًا</string>
-    <string name="arcade_posting">جارٍ النشر على KaPost…</string>
-    <string name="arcade_shared">تمت المشاركة على KaPost</string>
+    <string name="arcade_posting">جارٍ النشر…</string>
+    <string name="arcade_shared">تمت المشاركة كمنشور</string>
     <string name="arcade_retry_stamp">أعد محاولة التسجيل</string>
     <string name="arcade_stamping">جارٍ تسجيل النتيجة على Kaspa…</string>
     <string name="arcade_stamped">تم تسجيل النتيجة على Kaspa</string>

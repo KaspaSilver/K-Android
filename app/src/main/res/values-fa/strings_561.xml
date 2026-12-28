@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">هدیه‌ات برگردانده شد</string>
+    <string name="s561_is_yours_again">%1$s دوباره مال شماست.</string>
+    <string name="s561_invite_canceled">دعوت شما لغو شد</string>
+    <string name="s561_invite_nobody">کسی دعوت شما را باز نکرد</string>
+    <string name="s561_invite_back_to_pot">Kaspa آن به صندوق مشترک برگشت.</string>
+    <string name="s561_blocks">بلوک‌ها</string>
+    <string name="s561_blocks_about">پیش از رسیدن بلوک‌ها به بالا، ردیف‌ها را پر کنید تا پاک شوند. امتیازها روی Kaspa ثبت می‌شوند.</string>
+    <string name="s561_blocks_how">برای چرخاندن قطعه روی صفحه ضربه بزنید، برای جابه‌جایی بکشید و برای انداختن به پایین بکشید.</string>
+    <string name="s561_rows">ردیف‌ها</string>
+    <string name="s561_level">مرحله</string>
+    <string name="s561_next_piece">قطعهٔ بعدی</string>
+    <string name="s561_turn_piece">چرخاندن قطعه</string>
+    <string name="s561_drop_piece">انداختن قطعه</string>
+    <string name="s561_back_up_now">الان پشتیبان بگیر</string>
+    <string name="s561_check_now">الان بررسی کن</string>
+    <string name="s561_do_later">بعداً</string>
+    <string name="s561_get_kaspa">گرفتن Kaspa</string>
+    <string name="s561_no_results">نتیجه‌ای پیدا نشد</string>
+    <string name="s561_what_is_this">این چیست؟</string>
+    <string name="s561_what_is_chatting_address">آدرس گفتگو چیست؟</string>
+    <string name="s561_chatting_address_1">این آدرسی است که از آن گفتگو می‌کنید. پیام‌ها و پست‌های شما از آن می‌آیند، پس دیگران می‌دانند شمایید.</string>
+    <string name="s561_chatting_address_2">هر پیام یک تراکنش Kaspa با کارمزد شبکهٔ کم است: حدود %1$s برای یک متن، و بیشتر برای عکس و پیام صوتی.</string>
+    <string name="s561_chatting_address_3">%1$s برای شروع کاملاً کافی است و صدها پیام را پوشش می‌دهد.</string>
+    <string name="s561_chatting_address_4">اینجا فقط به اندازهٔ نیاز گفتگو نگه دارید و بقیه را در آدرس‌های دیگرتان در کیف پول بگذارید.</string>
+    <string name="s561_add_bot">افزودن ربات</string>
+    <string name="s561_add_bot_hint">هشدار قیمت، پیگیری کیف پول و پاسخ درباره Kaspa.</string>
+    <string name="s561_add_bot_footer">هر ربات در گفتگوی خودش پاسخ می‌دهد. هر زمان خواستید حذفش کنید و دوباره از اینجا اضافه کنید.</string>
+    <string name="s561_no_bots">هنوز رباتی ندارید</string>
+    <string name="s561_no_bots_note">یکی اضافه کنید تا هشدار قیمت بگیرید، یک کیف پول یا نشانی استخراج را دنبال کنید یا درباره Kaspa بپرسید.</string>
+    <string name="s561_bot_delete_note">این کار همه پیام‌های این گفتگو را برای همیشه از این دستگاه حذف می‌کند. ربات را هر زمان می‌توانید دوباره اضافه کنید، اما پیام‌هایش برنمی‌گردند.</string>
+    <string name="s561_bot_removed">%1$s حذف شد. هر زمان خواستید از افزودن ربات دوباره اضافه‌اش کنید.</string>
+    <string name="s561_to_vault_current">به آدرس فعلی گاوصندوق</string>
+    <string name="s561_move_it">جابه‌جا کنید</string>
+    <string name="s561_move_where">این کسپا کجا برود؟</string>
+    <string name="s561_move_note">شخص دیگری این را به اینجا فرستاده است. برداشت شما نیست و می‌توانید آن را جابه‌جا کنید.</string>
+    <string name="s561_tap_to_view_profile">برای دیدن نمایه ضربه بزنید</string>
+    <string name="s561_guide_help_note">زبان و ارز خود را انتخاب کنید.</string>
+    <string name="s561_usernames_guide">راهنمای نام‌های کاربری</string>
+    <string name="s561_usernames_guide_note">یک نام کاربری ثبت کنید، آن را مال خود کنید و نگهش دارید.</string>
+    <string name="s561_back_up_first">برای پشتیبان‌گیری اول، وارد آن حساب شوید و روی «الان پشتیبان بگیر» بزنید.</string>
+    <string name="s561_posting">در حال انتشار…</string>
+    <string name="s561_posted">منتشر شد</string>
+    <string name="s561_shared_as_post">به‌صورت پست هم‌رسانی شد</string>
+    <string name="s561_share_as_post">اشتراک به‌صورت پست</string>
+    <string name="s561_search_posts">جستجو در پست‌ها</string>
+    <string name="s561_profile">نمایه</string>
+    <string name="s561_shared_profile">یک نمایه را به اشتراک گذاشت</string>
+    <string name="s561_shared_post">یک پست را به اشتراک گذاشت</string>
+    <string name="s561_post_on_k">یک پست در K</string>
+    <string name="s561_tap_open_post">برای باز کردن پست ضربه بزنید.</string>
+    <string name="s561_bad_indexer_url">نشانی ایندکسر نامعتبر است</string>
+    <string name="s561_bad_indexer_response">پاسخ غیرمنتظره از ایندکسر</string>
+    <string name="s561_arcade_blurb">شطرنج، اسنیک، ۲۰۴۸ و بلوک‌ها، امتیازها روی زنجیره.</string>
+    <string name="s561_posts">پست‌ها</string>
+    <string name="s561_received">%1$s دریافت شد</string>
+    <string name="s561_received_on">%1$s دریافت شد، %2$s</string>
+    <string name="s561_received_tip">انعام دریافت شد</string>
+    <string name="s561_network_fee">کارمزد شبکه</string>
+    <string name="s561_advanced">پیشرفته</string>
+    <string name="s561_reply">پاسخ</string>
+    <string name="s561_message">پیام</string>
+    <string name="s561_open">باز کردن</string>
+    <string name="s561_add">افزودن</string>
+    <string name="s561_swipe_to_dismiss">برای بستن به بالا بکشید</string>
+    <string name="kp_54c45c033f5e" formatted="false">بلوک‌ها</string>
+    <string name="kp_5f3045b4158f" formatted="false">اشتراک به‌صورت پست</string>
+    <string name="kp_20c00d704e69" formatted="false">در حال انتشار…</string>
+    <string name="kp_301777fff418" formatted="false">منتشر شد</string>
+    <string name="kp_ec5b633ada09" formatted="false">به‌صورت پست هم‌رسانی شد</string>
+    <string name="kp_97aa58238690" formatted="false">پیش از رسیدن بلوک‌ها به بالا، ردیف‌ها را پر کنید تا پاک شوند. امتیازها روی Kaspa ثبت می‌شوند.</string>
+    <string name="kp_8c4d43874df2" formatted="false">برای چرخاندن قطعه روی صفحه ضربه بزنید، برای جابه‌جایی بکشید و برای انداختن به پایین بکشید.</string>
+    <string name="kp_52d0b35277ee" formatted="false">ردیف‌ها</string>
+    <string name="kp_95446af8b2e5" formatted="false">قطعهٔ بعدی</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">چرخاندن قطعه</string>
+    <string name="kp_0f592a2e8634" formatted="false">انداختن قطعه</string>
+    <string name="kp_f4f00acdfc11" formatted="false">مرحله</string>
+</resources>

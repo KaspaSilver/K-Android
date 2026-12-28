@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">Change la période du classement</string>
     <string name="arcade_board_unreachable">Impossible de charger le classement. Tirez vers le bas pour réessayer.</string>
     <string name="arcade_board_empty">Aucun score pour l\'instant. Soyez le premier.</string>
-    <string name="arcade_posted">Publié sur KaPost</string>
+    <string name="arcade_posted">Publié</string>
     <string name="arcade_game_over">Partie terminée</string>
     <string name="arcade_play_again">Rejouer</string>
-    <string name="arcade_posting">Publication sur KaPost…</string>
-    <string name="arcade_shared">Partagé sur KaPost</string>
+    <string name="arcade_posting">Publication…</string>
+    <string name="arcade_shared">Partagé en publication</string>
     <string name="arcade_retry_stamp">Réessayer l\'inscription</string>
     <string name="arcade_stamping">Inscription du score sur Kaspa…</string>
     <string name="arcade_stamped">Score inscrit sur Kaspa</string>

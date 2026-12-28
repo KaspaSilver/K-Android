@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">내 게시물이 여기에 표시됩니다.</string>
     <string name="kpui_search">검색</string>
     <string name="kpui_people">사람</string>
-    <string name="kpui_search_kapost">KaPost 검색</string>
+    <string name="kpui_search_kapost">게시물 검색</string>
     <string name="kpui_search_intro">게시물은 내용으로, 사람은 이름이나 도메인으로 찾을 수 있습니다. 글을 올린 적이 있는 사람만 나타납니다.</string>
     <string name="kpui_nothing_found_yet">아직 찾은 것이 없습니다</string>
     <string name="kpui_searched_every">확인 가능한 모든 게시물을 검색했습니다.</string>

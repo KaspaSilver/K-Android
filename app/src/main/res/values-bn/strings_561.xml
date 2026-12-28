@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">আপনার উপহার ফেরত এসেছে</string>
+    <string name="s561_is_yours_again">%1$s আবার আপনার।</string>
+    <string name="s561_invite_canceled">আপনার আমন্ত্রণ বাতিল করা হয়েছে</string>
+    <string name="s561_invite_nobody">কেউ আপনার আমন্ত্রণ খোলেনি</string>
+    <string name="s561_invite_back_to_pot">এর Kaspa যৌথ তহবিলে ফিরে গেছে।</string>
+    <string name="s561_blocks">ব্লক</string>
+    <string name="s561_blocks_about">স্তূপ উপরে পৌঁছানোর আগে সারি পূরণ করে সরিয়ে দিন। স্কোর Kaspa-তে রেকর্ড হয়।</string>
+    <string name="s561_blocks_how">টুকরো ঘোরাতে বোর্ডে ট্যাপ করুন, সরাতে টানুন, নামাতে নিচে সোয়াইপ করুন।</string>
+    <string name="s561_rows">সারি</string>
+    <string name="s561_level">লেভেল</string>
+    <string name="s561_next_piece">পরের টুকরো</string>
+    <string name="s561_turn_piece">টুকরো ঘোরান</string>
+    <string name="s561_drop_piece">টুকরো নামান</string>
+    <string name="s561_back_up_now">এখনই ব্যাকআপ নিন</string>
+    <string name="s561_check_now">এখনই যাচাই করুন</string>
+    <string name="s561_do_later">পরে করব</string>
+    <string name="s561_get_kaspa">Kaspa নিন</string>
+    <string name="s561_no_results">কোনো ফলাফল নেই</string>
+    <string name="s561_what_is_this">এটি কী?</string>
+    <string name="s561_what_is_chatting_address">চ্যাট ঠিকানা কী?</string>
+    <string name="s561_chatting_address_1">এই ঠিকানা থেকেই আপনি চ্যাট করেন। আপনার মেসেজ ও পোস্ট এখান থেকেই যায়, তাই সবাই বোঝে এটা আপনি।</string>
+    <string name="s561_chatting_address_2">প্রতিটি মেসেজ একটি Kaspa লেনদেন, সঙ্গে অল্প নেটওয়ার্ক ফি: একটি টেক্সটের জন্য প্রায় %1$s, ছবি ও ভয়েস নোটের জন্য আরও বেশি।</string>
+    <string name="s561_chatting_address_3">শুরু করতে %1$s যথেষ্ট। এতে শত শত মেসেজ পাঠানো যায়।</string>
+    <string name="s561_chatting_address_4">এখানে শুধু চ্যাটের জন্য যতটুকু দরকার ততটুকুই রাখুন, বাকিটা ওয়ালেটে আপনার অন্য ঠিকানায় রাখুন।</string>
+    <string name="s561_add_bot">বট যোগ করুন</string>
+    <string name="s561_add_bot_hint">দামের সতর্কতা, ওয়ালেট ট্র্যাকিং এবং Kaspa সম্পর্কে উত্তর।</string>
+    <string name="s561_add_bot_footer">প্রতিটি বট নিজের চ্যাটে উত্তর দেয়। যেকোনো সময় মুছুন, আর এখান থেকে আবার যোগ করুন।</string>
+    <string name="s561_no_bots">এখনো কোনো বট নেই</string>
+    <string name="s561_no_bots_note">দামের সতর্কতা পেতে, কোনো ওয়ালেট বা মাইনিং ঠিকানা অনুসরণ করতে, বা Kaspa সম্পর্কে জানতে একটি যোগ করুন।</string>
+    <string name="s561_bot_delete_note">এটি এই ডিভাইস থেকে এই চ্যাটের সব বার্তা চিরতরে মুছে দেয়। বটটি যেকোনো সময় আবার যোগ করা যাবে, তবে তার বার্তাগুলো ফিরবে না।</string>
+    <string name="s561_bot_removed">%1$s সরানো হয়েছে। বট যোগ করুন থেকে যেকোনো সময় আবার যোগ করুন।</string>
+    <string name="s561_to_vault_current">ভল্টের বর্তমান ঠিকানায়</string>
+    <string name="s561_move_it">সরান</string>
+    <string name="s561_move_where">এই Kaspa কোথায় যাবে?</string>
+    <string name="s561_move_note">অন্য কেউ এটি এখানে পাঠিয়েছে। এটি আপনার কোনো উত্তোলন নয়, আর আপনি এটি সরাতে পারেন।</string>
+    <string name="s561_tap_to_view_profile">প্রোফাইল দেখতে ট্যাপ করুন</string>
+    <string name="s561_guide_help_note">আপনার ভাষা ও মুদ্রা বেছে নিন।</string>
+    <string name="s561_usernames_guide">ব্যবহারকারীর নাম নির্দেশিকা</string>
+    <string name="s561_usernames_guide_note">একটি ব্যবহারকারীর নাম দাবি করুন, নিজের করুন এবং ধরে রাখুন।</string>
+    <string name="s561_back_up_first">আগে ব্যাকআপ নিতে, সেটিতে সাইন ইন করুন এবং \"এখনই ব্যাকআপ নিন\"-এ ট্যাপ করুন।</string>
+    <string name="s561_posting">পোস্ট হচ্ছে…</string>
+    <string name="s561_posted">পোস্ট হয়েছে</string>
+    <string name="s561_shared_as_post">পোস্ট হিসেবে শেয়ার হয়েছে</string>
+    <string name="s561_share_as_post">পোস্ট হিসেবে শেয়ার করুন</string>
+    <string name="s561_search_posts">পোস্টে খুঁজুন</string>
+    <string name="s561_profile">প্রোফাইল</string>
+    <string name="s561_shared_profile">একটি প্রোফাইল শেয়ার করেছেন</string>
+    <string name="s561_shared_post">একটি পোস্ট শেয়ার করেছেন</string>
+    <string name="s561_post_on_k">K-এ একটি পোস্ট</string>
+    <string name="s561_tap_open_post">পোস্টটি খুলতে ট্যাপ করুন।</string>
+    <string name="s561_bad_indexer_url">ইনডেক্সারের URL অবৈধ</string>
+    <string name="s561_bad_indexer_response">ইনডেক্সার থেকে অপ্রত্যাশিত উত্তর</string>
+    <string name="s561_arcade_blurb">দাবা, স্নেক, 2048 ও ব্লক, স্কোর চেইনে।</string>
+    <string name="s561_posts">পোস্ট</string>
+    <string name="s561_received">%1$s পাওয়া গেছে</string>
+    <string name="s561_received_on">%1$s পাওয়া গেছে (%2$s)</string>
+    <string name="s561_received_tip">টিপ পেয়েছেন</string>
+    <string name="s561_network_fee">নেটওয়ার্ক ফি</string>
+    <string name="s561_advanced">উন্নত</string>
+    <string name="s561_reply">উত্তর দিন</string>
+    <string name="s561_message">বার্তা</string>
+    <string name="s561_open">খুলুন</string>
+    <string name="s561_add">যোগ করুন</string>
+    <string name="s561_swipe_to_dismiss">বন্ধ করতে উপরে সোয়াইপ করুন</string>
+    <string name="kp_54c45c033f5e" formatted="false">ব্লক</string>
+    <string name="kp_5f3045b4158f" formatted="false">পোস্ট হিসেবে শেয়ার করুন</string>
+    <string name="kp_20c00d704e69" formatted="false">পোস্ট হচ্ছে…</string>
+    <string name="kp_301777fff418" formatted="false">পোস্ট হয়েছে</string>
+    <string name="kp_ec5b633ada09" formatted="false">পোস্ট হিসেবে শেয়ার হয়েছে</string>
+    <string name="kp_97aa58238690" formatted="false">স্তূপ উপরে পৌঁছানোর আগে সারি পূরণ করে সরিয়ে দিন। স্কোর Kaspa-তে রেকর্ড হয়।</string>
+    <string name="kp_8c4d43874df2" formatted="false">টুকরো ঘোরাতে বোর্ডে ট্যাপ করুন, সরাতে টানুন, নামাতে নিচে সোয়াইপ করুন।</string>
+    <string name="kp_52d0b35277ee" formatted="false">সারি</string>
+    <string name="kp_95446af8b2e5" formatted="false">পরের টুকরো</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">টুকরো ঘোরান</string>
+    <string name="kp_0f592a2e8634" formatted="false">টুকরো নামান</string>
+    <string name="kp_f4f00acdfc11" formatted="false">লেভেল</string>
+</resources>

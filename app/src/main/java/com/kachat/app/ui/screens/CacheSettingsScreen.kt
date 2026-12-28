@@ -189,8 +189,8 @@ fun CacheSettingsScreen(
         }
     }
 
-    // Each asks in the app's panel (iOS 4b37172c; a half sheet before): what goes, then the choice; a
-    // tap outside is Cancel.
+    // Each asks in the app's panel (iOS 4b37172c; a half sheet before): what goes, then the choice,
+    // Cancel last.
     val clearing = pendingClear
     PanelQuestion(
         question = clearing?.let { category ->

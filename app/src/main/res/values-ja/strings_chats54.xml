@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">このルームはアプリのインデクサーを使うようになりました。</string>
     <string name="c54_room_indexer_updated">#%1$s のインデクサーを更新しました。</string>
     <string name="c54_room_could_not_reach">接続できませんでした: %1$s</string>
-    <string name="c54_tap_open_your_chat">タップしてチャットを開きます。</string>
-    <string name="c54_tap_start_chat_on_k">タップして K でチャットを始めます。</string>
+    <string name="c54_tap_open_your_chat">タップしてプロフィールを表示</string>
+    <string name="c54_tap_start_chat_on_k">タップしてプロフィールを表示</string>
     <string name="c54_stop_recording">録音を停止</string>
     <string name="c54_send_voice_message">ボイスメッセージを送信</string>
 </resources>

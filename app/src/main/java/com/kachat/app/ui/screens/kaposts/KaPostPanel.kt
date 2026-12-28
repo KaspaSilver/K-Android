@@ -160,7 +160,7 @@ internal fun kaPostRepostItems(
 )
 
 /** Closing the composer with something written: keep it in Drafts, or throw it away (iOS 4b37172c
- *  `closeChoices`). A tap outside keeps writing. */
+ *  `closeChoices`). Cancel, last, keeps writing (iOS f4e704f4, owner 2026-12-25). */
 internal fun kaPostComposerCloseItems(
     context: android.content.Context,
     onSaveDraft: () -> Unit,
@@ -174,6 +174,7 @@ internal fun kaPostComposerCloseItems(
         context.getString(R.string.kpui_discard), Icons.Default.Delete,
         hint = context.getString(R.string.kpui_discard_subtitle), isDestructive = true, showsHint = true, action = onDiscard,
     ),
+    FloatingActionItem(context.getString(R.string.cancel), Icons.Default.Close),
 )
 
 /** Log Out, asked in the app's panel in the middle of the screen (iOS 4b37172c, owner 2026-12-05; a half
@@ -198,7 +199,7 @@ internal fun KaPostLogOutQuestion(onLogOut: () -> Unit, onDone: () -> Unit) {
 /**
  * A link tapped in a post: where it goes, then Open or Copy, in the app's panel in the middle of the
  * screen (iOS 4b37172c `askAboutLink`, owner 2026-12-05; a half sheet before). Deciding whether to open
- * a link is reading it. A tap outside is Cancel.
+ * a link is reading it.
  */
 @Composable
 internal fun KaPostLinkQuestion(url: String, onOpen: () -> Unit, onCopy: () -> Unit, onDone: () -> Unit) {
@@ -211,7 +212,6 @@ internal fun KaPostLinkQuestion(url: String, onOpen: () -> Unit, onCopy: () -> U
         if (com.kachat.app.services.LinkPreviewService.nextcloudShareEndpoints(url) == null) {
             add(FloatingActionItem(stringResource(R.string.copy_link), Icons.Default.ContentCopy, hint = stringResource(R.string.copy_link_subtitle), action = onCopy))
         }
-        // a tap outside is this one
         add(FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close))
     }
     PanelQuestion(

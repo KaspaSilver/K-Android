@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Votre cadeau vous a été rendu</string>
+    <string name="s561_is_yours_again">%1$s sont de nouveau à vous.</string>
+    <string name="s561_invite_canceled">Votre invitation a été annulée</string>
+    <string name="s561_invite_nobody">Personne n\'a ouvert votre invitation</string>
+    <string name="s561_invite_back_to_pot">Ses Kaspa sont retournés dans la cagnotte commune.</string>
+    <string name="s561_blocks">Blocs</string>
+    <string name="s561_blocks_about">Remplissez des lignes pour les effacer avant que la pile n’atteigne le haut. Les scores sont inscrits sur Kaspa.</string>
+    <string name="s561_blocks_how">Touchez le plateau pour tourner une pièce, faites glisser pour la déplacer, balayez vers le bas pour la lâcher.</string>
+    <string name="s561_rows">Lignes</string>
+    <string name="s561_level">Niveau</string>
+    <string name="s561_next_piece">Pièce suivante</string>
+    <string name="s561_turn_piece">Tourner la pièce</string>
+    <string name="s561_drop_piece">Lâcher la pièce</string>
+    <string name="s561_back_up_now">Sauvegarder maintenant</string>
+    <string name="s561_check_now">Vérifier maintenant</string>
+    <string name="s561_do_later">Plus tard</string>
+    <string name="s561_get_kaspa">Obtenir des Kaspa</string>
+    <string name="s561_no_results">Aucun résultat</string>
+    <string name="s561_what_is_this">Qu\'est-ce que c\'est ?</string>
+    <string name="s561_what_is_chatting_address">Qu\'est-ce que l\'adresse de discussion ?</string>
+    <string name="s561_chatting_address_1">C\'est l\'adresse depuis laquelle vous discutez. Vos messages et publications en partent, donc les gens savent que c\'est vous.</string>
+    <string name="s561_chatting_address_2">Chaque message est une transaction Kaspa avec de faibles frais de réseau : environ %1$s pour un texte, plus pour les photos et les messages vocaux.</string>
+    <string name="s561_chatting_address_3">%1$s suffit largement pour commencer. Cela couvre des centaines de messages.</string>
+    <string name="s561_chatting_address_4">Gardez ici seulement ce qu\'il faut pour discuter, et le reste sur vos autres adresses dans Portefeuille.</string>
+    <string name="s561_add_bot">Ajouter un bot</string>
+    <string name="s561_add_bot_hint">Alertes de prix, suivi de portefeuille et réponses sur Kaspa.</string>
+    <string name="s561_add_bot_footer">Chaque bot répond dans sa propre discussion. Supprimez-en un quand vous voulez et ajoutez-le de nouveau ici.</string>
+    <string name="s561_no_bots">Pas encore de bots</string>
+    <string name="s561_no_bots_note">Ajoutez-en un pour recevoir des alertes de prix, suivre un portefeuille ou une adresse de minage, ou poser des questions sur Kaspa.</string>
+    <string name="s561_bot_delete_note">Cela supprime définitivement tous les messages de cette discussion sur cet appareil. Vous pourrez ajouter le bot de nouveau, mais pas ses messages.</string>
+    <string name="s561_bot_removed">%1$s supprimé. Ajoutez-le de nouveau quand vous voulez depuis Ajouter un bot.</string>
+    <string name="s561_to_vault_current">Vers l\'adresse actuelle du coffre</string>
+    <string name="s561_move_it">Déplacer</string>
+    <string name="s561_move_where">Où doit aller ce Kaspa ?</string>
+    <string name="s561_move_note">Quelqu\'un d\'autre a envoyé ceci ici. Ce n\'est pas un de vos retraits, et vous pouvez le déplacer.</string>
+    <string name="s561_tap_to_view_profile">Touchez pour voir le profil</string>
+    <string name="s561_guide_help_note">Choisissez votre langue et votre devise.</string>
+    <string name="s561_usernames_guide">Guide des noms d\'utilisateur</string>
+    <string name="s561_usernames_guide_note">Réservez un nom d\'utilisateur, faites-en le vôtre et gardez-le.</string>
+    <string name="s561_back_up_first">Pour la sauvegarder d\'abord, connecte-toi et touche Sauvegarder maintenant.</string>
+    <string name="s561_posting">Publication…</string>
+    <string name="s561_posted">Publié</string>
+    <string name="s561_shared_as_post">Partagé en publication</string>
+    <string name="s561_share_as_post">Partager en publication</string>
+    <string name="s561_search_posts">Rechercher dans les publications</string>
+    <string name="s561_profile">Profil</string>
+    <string name="s561_shared_profile">A partagé un profil</string>
+    <string name="s561_shared_post">A partagé une publication</string>
+    <string name="s561_post_on_k">Une publication sur K</string>
+    <string name="s561_tap_open_post">Touchez pour ouvrir la publication.</string>
+    <string name="s561_bad_indexer_url">URL de l’indexeur non valide</string>
+    <string name="s561_bad_indexer_response">Réponse inattendue de l’indexeur</string>
+    <string name="s561_arcade_blurb">Échecs, Snake, 2048 et Blocs, scores sur la chaîne.</string>
+    <string name="s561_posts">Publications</string>
+    <string name="s561_received">%1$s reçus</string>
+    <string name="s561_received_on">%1$s reçus le %2$s</string>
+    <string name="s561_received_tip">Pourboire reçu</string>
+    <string name="s561_network_fee">Frais de reseau</string>
+    <string name="s561_advanced">Avancé</string>
+    <string name="s561_reply">Repondre</string>
+    <string name="s561_message">Message</string>
+    <string name="s561_open">Ouvrir</string>
+    <string name="s561_add">Ajouter</string>
+    <string name="s561_swipe_to_dismiss">Balayez vers le haut pour fermer</string>
+    <string name="kp_54c45c033f5e" formatted="false">Blocs</string>
+    <string name="kp_5f3045b4158f" formatted="false">Partager en publication</string>
+    <string name="kp_20c00d704e69" formatted="false">Publication…</string>
+    <string name="kp_301777fff418" formatted="false">Publié</string>
+    <string name="kp_ec5b633ada09" formatted="false">Partagé en publication</string>
+    <string name="kp_97aa58238690" formatted="false">Remplissez des lignes pour les effacer avant que la pile n’atteigne le haut. Les scores sont inscrits sur Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Touchez le plateau pour tourner une pièce, faites glisser pour la déplacer, balayez vers le bas pour la lâcher.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Lignes</string>
+    <string name="kp_95446af8b2e5" formatted="false">Pièce suivante</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Tourner la pièce</string>
+    <string name="kp_0f592a2e8634" formatted="false">Lâcher la pièce</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Niveau</string>
+</resources>

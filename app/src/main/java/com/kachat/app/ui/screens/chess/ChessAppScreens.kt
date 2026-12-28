@@ -30,7 +30,6 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.kachat.app.R
 import com.kachat.app.services.chess.ChessBotLinkRouter
-import com.kachat.app.ui.screens.AccountBackupBanner
 import com.kachat.app.ui.screens.LocalDockInset
 import com.kachat.app.ui.screens.SettingsActionItem
 import com.kachat.app.ui.screens.SettingsDivider

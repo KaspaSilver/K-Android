@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">Esta sala volta a usar o indexador do app.</string>
     <string name="c54_room_indexer_updated">Indexador atualizado para #%1$s.</string>
     <string name="c54_room_could_not_reach">Não foi possível acessá-lo: %1$s</string>
-    <string name="c54_tap_open_your_chat">Toque para abrir seu chat.</string>
-    <string name="c54_tap_start_chat_on_k">Toque para iniciar um chat no K.</string>
+    <string name="c54_tap_open_your_chat">Toque para ver o perfil</string>
+    <string name="c54_tap_start_chat_on_k">Toque para ver o perfil</string>
     <string name="c54_stop_recording">Parar gravação</string>
     <string name="c54_send_voice_message">Enviar mensagem de voz</string>
 </resources>

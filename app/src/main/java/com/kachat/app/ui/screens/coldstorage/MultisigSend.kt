@@ -75,7 +75,6 @@ import com.kachat.app.ui.screens.SendStepScreen
 import com.kachat.app.ui.screens.SendStepTransition
 import com.kachat.app.ui.screens.SentTransaction
 import com.kachat.app.ui.screens.SwipeUpToSendScreen
-import com.kachat.app.ui.screens.feeTierLabel
 import com.kachat.app.ui.screens.rememberDismissSystemKeyboard
 import com.kachat.app.ui.screens.sendKaspaGlass
 import com.kachat.app.ui.theme.IosRoundedFontFamily
@@ -433,17 +432,15 @@ internal fun MultisigSendView(
                             Box(Modifier.padding(vertical = 60.dp)) { com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary) }
                         }
                         problem?.let { Text(it, color = colors.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
-                        ColdSegmentedPicker(
-                            titles = FeeTier.entries.map { feeTierLabel(it) },
-                            selected = tier.ordinal,
-                            onSelect = { index ->
-                                val next = FeeTier.entries[index]
+                        // behind Advanced on a quiet network (iOS f4e704f4)
+                        com.kachat.app.ui.screens.SendFeeSpeeds(
+                            tier = tier,
+                            onTierChange = { next ->
                                 if (next != tier && !isKeeping) {
                                     tier = next
                                     build()
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }

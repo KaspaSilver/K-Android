@@ -725,24 +725,27 @@ class ChatRepository @Inject constructor(
     }
 
     /**
-     * The chats with a message containing [query] (iOS ChatListView's search: case-insensitive,
-     * never a hidden placeholder - cross-device or undecryptable - nothing over 4096 bytes - a
-     * media envelope's text is not something you typed).
+     * The words of every message in the private chats and the bots', for the Chats search (iOS 0cfb9cd4
+     * `searchableMessages`): an edited message with its newest words, a payment as it's shown. Which of the chats are
+     * looked through (no requests, blocked or deleted ones) is the list's to say
+     * ([com.kachat.app.services.MessageSearch.find]).
      */
-    suspend fun contactIdsWithMessageContaining(query: String): Set<String> {
-        val address = walletManager.getAddress()
-        if (address.isEmpty() || query.isEmpty()) return emptySet()
-        val rows = database.messageDao().getShortMessageBodiesForWallet(address, 4096)
-        return kotlinx.coroutines.withContext(Dispatchers.Default) {
-            rows.asSequence()
-                .filter { row ->
-                    val body = row.plaintextBody ?: return@filter false
-                    body.contains(query, ignoreCase = true) &&
-                        !MessageEntity.isHiddenPlaceholder(body) &&
-                        body.toByteArray(Charsets.UTF_8).size <= 4096
-                }
-                .map { it.contactId }
-                .toSet()
+    suspend fun searchableMessages(): List<com.kachat.app.services.SearchableMessage> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val address = runCatching { walletManager.getAddress() }.getOrNull()
+        if (address.isNullOrEmpty()) return@withContext emptyList()
+        val edits = database.messageEditDao().getAllEditsOnce(address).filter { it.contactId != null }.associate { it.targetTxId to it.text }
+        database.messageDao().getSearchableMessages(address, com.kachat.app.services.MessageSearch.MAX_STORED_BYTES).mapNotNull { row ->
+            var content = row.plaintextBody ?: return@mapNotNull null
+            edits[row.id]?.let { content = com.kachat.app.util.MessageEdit.apply(it, content) }
+            content = com.kachat.app.util.PaymentDisplayText.readableBody(row.type, content)
+            val words = com.kachat.app.services.SearchableMessage.words(content) ?: return@mapNotNull null
+            val isOutgoing = row.direction == "sent"
+            com.kachat.app.services.SearchableMessage(
+                place = if (com.kachat.app.models.KaChatBot.isBot(row.contactId)) com.kachat.app.services.MessagePlace.Bot(row.contactId)
+                else com.kachat.app.services.MessagePlace.Chat(row.contactId),
+                txId = row.id, senderAddress = if (isOutgoing) address else row.contactId, isOutgoing = isOutgoing,
+                dateMs = row.blockTimestamp, text = words,
+            )
         }
     }
 
@@ -882,6 +885,14 @@ class ChatRepository @Inject constructor(
             val unfetchedTimes = mutableListOf<Long>()
             for (sender in senders) {
                 if (!isActiveWalletAddress(myAddress)) return
+                val deleted = database.contactDao().getDeletedContact(sender, myAddress)
+                if (deleted != null && !deleted.lifted) {
+                    // deleted: only something sent since brings them back, and a bot only through Add Bot (iOS 03fbc59c,
+                    // audit 2026-12-26 M2)
+                    if (com.kachat.app.models.KaChatBot.isBot(sender)) continue
+                    if (resolved.none { it.sender == sender && !isTombstoned(deleted, it.txId, it.blockTime) }) continue
+                    liftDeletion(sender, myAddress)
+                }
                 if (database.contactDao().getContact(sender, myAddress) != null) continue
                 val senderPubKeyHex = runCatching {
                     KaspaAddress.decode(sender).second.joinToString("") { "%02x".format(it) }
@@ -1103,12 +1114,54 @@ class ChatRepository @Inject constructor(
     suspend fun acceptChat(address: String) {
         chatRequestStore.accept(address)
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull() ?: return
+        // Writing to someone whose chat was deleted (reopened from Contacts, a post, a group) makes it a chat again, or
+        // syncs and the next launch go on skipping it. What was deleted stays deleted (iOS 03fbc59c, audit 2026-12-26 M2).
+        liftDeletion(address, myAddress, startingNow = com.kachat.app.models.KaChatBot.isBot(address))
         val existing = database.contactDao().getContact(address, myAddress) ?: return
         if (existing.conversationStatus != "active") {
             val activated = existing.copy(conversationStatus = "active")
             database.contactDao().insert(activated)
             noteConversationActivated(existing, activated)
         }
+    }
+
+    /** [address]'s chat is no longer deleted ([DeletionMark.lifted]); the row stays as its history floor. Nothing for one
+     *  that isn't deleted. */
+    suspend fun liftDeletion(address: String, wallet: String? = null, startingNow: Boolean = false) {
+        val owner = wallet ?: runCatching { walletManager.getAddress() }.getOrNull() ?: return
+        val dao = database.contactDao()
+        val row = dao.getDeletedContact(KaspaAddress.normalizedCase(address.trim()), owner) ?: return
+        val lifted = DeletionMark.lifted(row, startingNow, System.currentTimeMillis()) ?: return
+        dao.markContactDeleted(lifted)
+    }
+
+    /**
+     * Whether a row about to be filed may be, its chat's deletion mark taken off when it's something new (iOS 03fbc59c
+     * `addMessageToConversation`, audit 2026-12-26 M2). False for what was there before the deletion, and for anything of a
+     * deleted bot (iOS 1e5ef6ca).
+     */
+    private suspend fun admitsRow(contactId: String, walletAddress: String, rowId: String, blockTime: Long): Boolean {
+        val deleted = database.contactDao().getDeletedContact(contactId, walletAddress)
+        return when (
+            DeletionMark.forNewRow(
+                deleted, rowId, isBot = com.kachat.app.models.KaChatBot.isBot(contactId),
+                isOldNews = isTombstoned(deleted, rowId, blockTime),
+            )
+        ) {
+            DeletionMark.Answer.FILE -> true
+            DeletionMark.Answer.DROP -> false
+            DeletionMark.Answer.LIFT_AND_FILE -> {
+                Log.i("ChatRepository", "Something new in a deleted chat - reopening ${contactId.takeLast(10)}")
+                liftDeletion(contactId, walletAddress)
+                true
+            }
+        }
+    }
+
+    /** The account's bots in Chats, seeded the first time from the ones pinned (iOS 1e5ef6ca [com.kachat.app.services.AddedBots]). */
+    suspend fun seedAddedBots(wallet: String) {
+        if (com.kachat.app.services.AddedBots.saved(appContext, wallet) != null) return
+        com.kachat.app.services.AddedBots.seed(appContext, wallet, settingsRepository.chatCirclePins(wallet).first())
     }
 
     /**
@@ -1211,14 +1264,15 @@ class ChatRepository @Inject constructor(
      * Opens (or starts) the 1:1 chat with a KaChat bot, the way Kaspa Hub > KaChat Bots does it
      * (iOS `KaChatBotCard.open`, 82ab31d / 5fcf755). Starting it accepts it, so the bot's replies
      * land in the chat, not in Message Requests; [name] (the bot's) is the contact's name, always
-     * (iOS 7e0a520b). A chat deleted before starts again: the deletion's block is lifted, but
-     * what came before it stays deleted - the tombstone stays as the history floor (iOS
-     * `clearDeletionTombstone`), unlike a deliberate [addContact], which drops it.
+     * (iOS 7e0a520b). It's in Chats from then on ([com.kachat.app.services.AddedBots]). One deleted
+     * before starts again empty: what it said before, and what it sent while it was deleted, stay
+     * out (iOS 1e5ef6ca `clearDeletionTombstone(startingNow:)`), unlike a deliberate [addContact],
+     * which drops the tombstone.
      * @return false when there is no wallet, or the contact was refused.
      */
     suspend fun openBotChat(address: String, name: String): Boolean {
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull() ?: return false
-        database.contactDao().liftDeletedContact(address, myAddress)
+        liftDeletion(address, myAddress, startingNow = true)
         val existing = database.contactDao().getContact(address, myAddress)
         if (existing == null) {
             val created = ContactEntity(id = address, walletAddress = myAddress, alias = name, knsName = null, publicKeyHex = null)
@@ -1227,6 +1281,8 @@ class ChatRepository @Inject constructor(
             addContact(existing.copy(alias = name))
         }
         acceptChat(address)
+        seedAddedBots(myAddress)
+        com.kachat.app.services.AddedBots.add(appContext, myAddress, address)
         return true
     }
 
@@ -1258,9 +1314,11 @@ class ChatRepository @Inject constructor(
      * lifts it ([DeletedContactEntity.lifted]) and the row stays as its history floor, so what
      * came BEFORE the deletion stays deleted - your own old messages included, which would
      * otherwise make the new request read as a chat you had already accepted (iOS 4b00a5f
-     * isDeletedAsOf). An automatic add (a KaPosts tip, chess, names) does not lift it: the chat
-     * still counts as deleted for backups. Only a deliberate add ([addContact] with
-     * `deliberate`) drops the row and restores everything.
+     * isDeletedAsOf). So does writing to them, or anything new from them ([DeletionMark], iOS
+     * 03fbc59c). An automatic add (chess, names) does not lift it: the chat still counts as
+     * deleted for backups. Only a deliberate add ([addContact] with `deliberate`) drops the row
+     * and restores everything. A bot leaves the ones in Chats too, and comes back only through
+     * Add Bot, its link, or by being written to (iOS 1e5ef6ca).
      */
     suspend fun deleteChat(contactId: String) {
         val myAddress = walletManager.getAddress()
@@ -1295,6 +1353,10 @@ class ChatRepository @Inject constructor(
         database.contactDao().deleteContact(contactId, myAddress)
         // The date went with the contact on iOS: a chat started again counts from its own messages.
         photoUnlockStore.remove(myAddress, contactId)
+        if (com.kachat.app.models.KaChatBot.isBot(contactId)) {
+            seedAddedBots(myAddress)
+            com.kachat.app.services.AddedBots.remove(appContext, myAddress, contactId)
+        }
     }
 
     /**
@@ -1514,6 +1576,8 @@ class ChatRepository @Inject constructor(
      * would halt hundreds of messages short of the gap. Mirrors iOS recoverMissingReplyOriginal.
      */
     fun recoverMissingReplyOriginal(contactId: String, replyToId: String, replyBlockTime: Long, force: Boolean) {
+        // An older K named it before it was sent: no chain has it (iOS 0cfb9cd4, audit 2026-12-26).
+        if (MessageEntity.isProvisionalId(replyToId)) return
         if (!force && replyRecoveryAttempted.contains(replyToId)) return
         // bounded, as iOS 65001a63
         synchronized(replyRecoveryAttempted) {
@@ -1632,7 +1696,9 @@ class ChatRepository @Inject constructor(
         // Deleted on this device: the chain still serves it, so syncs, the open chat's poll and
         // an archive import keep offering it (iOS d7c56280 DeletedMessageLog).
         if (isDeletedOnThisDevice(message)) return
+        if (!admitsRow(message.contactId, message.walletAddress, message.id, message.blockTimestamp)) return
         database.messageDao().insert(message)
+        if (settlesFailedTwins(message)) dropFailedTwins(message.contactId, message.walletAddress)
     }
 
     /**
@@ -1673,7 +1739,7 @@ class ChatRepository @Inject constructor(
 
     /** [insertMessage] that never replaces a stored row ([MessageDao.insertIfAbsent]): false when
      *  nothing was filed - the id is stored already, or the row is from the other network. */
-    private suspend fun insertMessageIfAbsent(row: MessageEntity): Boolean {
+    private suspend fun insertMessageIfAbsent(row: MessageEntity, local: Boolean = false): Boolean {
         if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(row.contactId)) {
             Log.i("ChatRepository", "Dropped a message from the other network")
             return false
@@ -1682,7 +1748,12 @@ class ChatRepository @Inject constructor(
         if (com.kachat.app.services.WalletOnly.isOn) return false
         val message = filedAsTip(row)
         if (isDeletedOnThisDevice(message)) return false
+        // stored already: nothing new, so no deletion mark comes off for it
+        if (database.messageDao().exists(message.id, message.walletAddress)) return false
+        // K's own rows (a gift request's) lift no mark: whoever files them has checked it ([fileGiftRequestRow])
+        if (!local && !admitsRow(message.contactId, message.walletAddress, message.id, message.blockTimestamp)) return false
         if (database.messageDao().insertIfAbsent(message) == -1L) return false
+        if (!local && settlesFailedTwins(message)) dropFailedTwins(message.contactId, message.walletAddress)
         return true
     }
 
@@ -1787,7 +1858,7 @@ class ChatRepository @Inject constructor(
             isRead = isOutgoing || quiet || backfill || notificationHelper.isViewingContact(contactId),
             deliveryStatus = "sent",
         )
-        val filed = insertMessageIfAbsent(row)
+        val filed = insertMessageIfAbsent(row, local = true)
         // no history read from the start for a request's row (iOS bf7867f7, audit 2026-12-07 M1: free requests would each
         // set one off)
         val contact = if (filed && !row.isRead) getContact(contactId, myAddress) else null
@@ -1919,7 +1990,7 @@ class ChatRepository @Inject constructor(
             // `updateOutgoingPendingMessageIfMatch`), never taken by another message's.
             .filter { it.deliveryStatus != "warning" }
             .filter { nearTimestamp <= 0L || kotlin.math.abs(it.blockTimestamp - nearTimestamp) <= PROVISIONAL_MATCH_WINDOW_MS }
-        return matchProvisionalCandidates(candidates, plaintextBody, nearTimestamp, definiteSendFailures.ids())
+        return matchProvisionalCandidates(candidates, plaintextBody, nearTimestamp, definiteSendFailures.ids(), triedAt = outgoingTriedAt)
     }
 
     /** A Failed send goes back to pending for its Retry, or false when there is nothing left to
@@ -1928,7 +1999,49 @@ class ChatRepository @Inject constructor(
     suspend fun claimFailedSendForRetry(id: String, walletAddress: String? = null): Boolean =
         (database.messageDao().claimFailedForRetry(id, walletAddress ?: walletManager.getAddress()) > 0)
             // Being sent again: a copy of it may now land (audit C3).
-            .also { claimed -> if (claimed) definiteSendFailures.remove(id) }
+            .also { claimed ->
+                if (claimed) {
+                    definiteSendFailures.remove(id)
+                    outgoingTriedAt[id] = System.currentTimeMillis()
+                }
+            }
+
+    /** When a Failed send was last tried again this run, by its `pending_` id (iOS f4e704f4 `outgoingTriedAt`): a copy that
+     *  goes out after a late Retry is still that message's. */
+    private val outgoingTriedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private val _droppedFailedTwins = kotlinx.coroutines.flow.MutableSharedFlow<Set<String>>(extraBufferCapacity = 64)
+
+    /** Failed rows dropped because the message went out after all, for a chat holding older pages of its own. */
+    val droppedFailedTwins: kotlinx.coroutines.flow.SharedFlow<Set<String>> = _droppedFailedTwins
+
+    /** A delivered text of ours: a Failed copy of it may be beside it. */
+    private fun settlesFailedTwins(row: MessageEntity): Boolean =
+        row.direction == "sent" && row.type == MessageProtocol.TYPE_COMM && row.deliveryStatus == "sent" &&
+            !MessageEntity.isProvisionalId(row.id)
+
+    /** The Failed messages of [contactId]'s chat that went out after all are dropped ([FailedTwins], iOS f4e704f4
+     *  `dropFailedTwins`): as a message goes out, a delivered copy comes in, or one fails whose copy is already here. */
+    private suspend fun dropFailedTwins(contactId: String, walletAddress: String) {
+        dropFailedTwinsAmong(database.messageDao().getProvisionalOutgoingForContact(contactId, walletAddress), walletAddress)
+    }
+
+    private suspend fun dropFailedTwinsAmong(placeholders: List<MessageEntity>, walletAddress: String) {
+        val dropped = HashSet<String>()
+        for (row in placeholders) {
+            if (!FailedTwins.isCandidate(row)) continue
+            val sent = database.messageDao().getSentCopy(
+                row.contactId, walletAddress, row.plaintextBody.orEmpty(), row.blockTimestamp, FailedTwins.until(row, outgoingTriedAt)
+            ) ?: continue
+            if (FailedTwins.settled(listOf(row), listOf(sent), outgoingTriedAt).isEmpty()) continue
+            if (database.messageDao().deleteIfFailed(row.id, walletAddress) == 0) continue
+            definiteSendFailures.remove(row.id)
+            outgoingTriedAt.remove(row.id)
+            dropped += row.id
+            Log.i("ChatRepository", "Dropped a failed copy of a message that went out: ${row.id.take(24)}")
+        }
+        if (dropped.isNotEmpty()) _droppedFailedTwins.tryEmit(dropped)
+    }
 
     /**
      * Import-side collapse: the archive carries the confirmed copy ([imported], id = real txId)
@@ -1940,6 +2053,11 @@ class ChatRepository @Inject constructor(
      * the reverse order could lose the message entirely.
      */
     suspend fun upgradeProvisionalMessage(provisional: MessageEntity, imported: MessageEntity) {
+        // deleted here: its copy never comes back, and neither does the row it had while going out (iOS f4e704f4)
+        if (isDeletedOnThisDevice(imported)) {
+            database.messageDao().deleteById(provisional.id, provisional.walletAddress)
+            return
+        }
         database.messageDao().insert(
             provisional.copy(
                 id = imported.id,
@@ -1951,6 +2069,8 @@ class ChatRepository @Inject constructor(
         )
         database.messageDao().deleteById(provisional.id, provisional.walletAddress)
         Log.i("ChatRepository", "Upgraded provisional ${provisional.id.take(24)} to txId=${imported.id.take(16)} (exact content match)")
+        outgoingTriedAt.remove(provisional.id)
+        if (provisional.type == MessageProtocol.TYPE_COMM) dropFailedTwins(provisional.contactId, provisional.walletAddress)
     }
 
     /**
@@ -1977,6 +2097,12 @@ class ChatRepository @Inject constructor(
         // a tip goes to Your Address, never the chat with the poster (iOS c0c4ee64, owner 2026-12-14)
         val final = filedAsTip(sentRow)
         val existing = database.messageDao().getById(final.id, final.walletAddress)
+        // read back and deleted here before its send finished: it stays deleted (iOS f4e704f4)
+        if (existing == null && isDeletedOnThisDevice(final)) {
+            database.messageDao().deleteById(provisionalId, final.walletAddress)
+            outgoingTriedAt.remove(provisionalId)
+            return
+        }
         val merged = if (existing == null) final else existing.copy(
             // a tip read back into the poster's chat first moves with it
             contactId = final.contactId,
@@ -1987,6 +2113,8 @@ class ChatRepository @Inject constructor(
         )
         database.messageDao().insert(merged)
         database.messageDao().deleteById(provisionalId, final.walletAddress)
+        outgoingTriedAt.remove(provisionalId)
+        if (settlesFailedTwins(merged)) dropFailedTwins(merged.contactId, merged.walletAddress)
         if (final.contactId != sentRow.contactId) dropChatEmptiedByTip(sentRow.contactId, sentRow.walletAddress)
         // Delivered in a chat with no handshake: leave a note a fresh import can find it by. A Not
         // confirmed row ("warning") leaves it once it settles ([settleUnconfirmedSend]).
@@ -2011,6 +2139,7 @@ class ChatRepository @Inject constructor(
         dao.updateStatus(txId, wallet, "sent")
         Log.i("ChatRepository", "Settled not-confirmed send ${txId.take(12)}: its copy was read back")
         contactNotesLazy.get().onMessageDelivered(row.contactId)
+        if (row.type == MessageProtocol.TYPE_COMM) dropFailedTwins(row.contactId, wallet)
         // A payment From a spending address whose send got no answer owes its payment_notice
         // until now (ChatPaymentSender, iOS `sendOwedSpendingNoticeIfAny`, audit 2026-11-27 C5).
         _settledSends.tryEmit(SettledSend(txId = txId.lowercase(), contactId = row.contactId, walletAddress = wallet))
@@ -2046,6 +2175,8 @@ class ChatRepository @Inject constructor(
         try {
             val now = System.currentTimeMillis()
             val placeholders = database.messageDao().getProvisionalOutgoingForWallet(myAddress)
+            // the Failed ones that went out after all, definite failures included (iOS f4e704f4 `dedupeMessages`)
+            dropFailedTwinsAmong(placeholders, myAddress)
             val definite = definiteSendFailures.ids()
             for (row in placeholders) {
                 if (row.id in deferredPaymentIds) continue
@@ -2121,6 +2252,9 @@ class ChatRepository @Inject constructor(
         // is old enough for it to touch (audit 2026-11-25 S5, [runSync]).
         if (status == "failed") {
             provisionalRepairDueAt = minOf(provisionalRepairDueAt, System.currentTimeMillis() + PROVISIONAL_REPAIR_MIN_AGE_MS + 1_000L)
+            // its copy may already be here (iOS f4e704f4)
+            val wallet = walletAddress ?: walletManager.getAddress()
+            database.messageDao().getById(id, wallet)?.takeIf { FailedTwins.isCandidate(it) }?.let { dropFailedTwins(it.contactId, wallet) }
         }
     }
 
@@ -2147,10 +2281,36 @@ class ChatRepository @Inject constructor(
             com.kachat.app.services.DeletedMessageLog.add(appContext, ids, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, wallet)
         }
         try {
+            deleteLeftoversOf(ids, wallet)
             ids.forEach { database.messageDao().deleteById(it, wallet) }
         } catch (e: android.database.SQLException) {
             // logged, never a crash (iOS 47463893 `guardedBatchDelete`, audit 2026-12-17-2)
             Log.w("ChatRepository", "Couldn't delete messages: ${e.message}")
+        }
+    }
+
+    /**
+     * The `pending_` row each of these sent messages had while it was going out goes with it (iOS f4e704f4
+     * `deleteMessage(txId:leftoverOf:)`): left behind by a run that ended between the two writes, it came back in its
+     * message's place. Android's rows don't share an id, so a leftover is known as the repair sweep knows one
+     * ([mayLookForOwnCopy], [isOwnCopyTime]): never one that failed for sure, nor one of two that could be it.
+     */
+    private suspend fun deleteLeftoversOf(ids: Collection<String>, wallet: String) {
+        val dao = database.messageDao()
+        val sent = ids.filterNot { MessageEntity.isProvisionalId(it) }.mapNotNull { dao.getById(it, wallet) }
+            .filter { it.direction == "sent" && !it.plaintextBody.isNullOrBlank() }
+        val now = System.currentTimeMillis()
+        val definite = definiteSendFailures.ids()
+        for ((contactId, rows) in sent.groupBy { it.contactId }) {
+            val placeholders = dao.getProvisionalOutgoingForContact(contactId, wallet)
+            for (row in placeholders) {
+                if (row.id in deferredPaymentIds || now - row.syncedAt < PROVISIONAL_REPAIR_MIN_AGE_MS) continue
+                if (!mayLookForOwnCopy(row, placeholders, definite)) continue
+                val body = row.plaintextBody?.trim()
+                if (rows.any { it.type == row.type && it.plaintextBody?.trim() == body && isOwnCopyTime(row.blockTimestamp, it.blockTimestamp) }) {
+                    dao.deleteById(row.id, wallet)
+                }
+            }
         }
     }
 
@@ -2900,6 +3060,11 @@ class ChatRepository @Inject constructor(
                     done += open.map { it.txId }
                     continue
                 }
+                // A deleted bot's messages are dropped until it's added back (iOS 1e5ef6ca).
+                if (com.kachat.app.models.KaChatBot.isBot(sender) && hasDeletionTombstone(sender)) {
+                    done += open.map { it.txId }
+                    continue
+                }
                 if (database.contactDao().getContact(sender, myAddress) == null) {
                     // First contact: the inbox brings in a tagged first message with its history.
                     syncInbox(myAddress, api)
@@ -2928,6 +3093,11 @@ class ChatRepository @Inject constructor(
                     }
                 }
                 open.forEach { pushedAttempts.merge(it.txId, 1 to now) { old, _ -> (old.first + 1) to now } }
+                // Something new from someone whose chat was deleted makes it a chat again, or the sync below skips it
+                // (iOS 03fbc59c, audit 2026-12-26 M2).
+                if (hasDeletionTombstone(sender) && open.any { bringsBackDeletedChat(it.txId, sender, myAddress) }) {
+                    liftDeletion(sender, myAddress)
+                }
                 syncContextualMessages(myAddress, api, onlyContactIds = setOf(sender))
                 done += open.filter { database.messageDao().exists(it.txId, myAddress) }.map { it.txId }
             }
@@ -2936,6 +3106,18 @@ class ChatRepository @Inject constructor(
         } finally {
             pushedIngestMutex.unlock()
         }
+    }
+
+    /** Whether the pushed [txId] is a message for us, sent since [sender]'s chat was deleted: an edit or a reaction makes no
+     *  chat, and one with no time yet waits for the next try. */
+    private suspend fun bringsBackDeletedChat(txId: String, sender: String, myAddress: String): Boolean {
+        val deleted = database.contactDao().getDeletedContact(sender, myAddress) ?: return false
+        val blockTime = runCatching { networkService.kaspaRestApi.value?.getTransactionPayload(txId)?.blockTime }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull() ?: return false
+        if (isTombstoned(deleted, txId, blockTime)) return false
+        val text = decryptChainMessage(txId, sender) ?: return false
+        return com.kachat.app.util.MessageEdit.parseOrNull(text) == null && MessageReaction.parseOrNull(text) == null
     }
 
     /**
@@ -2995,6 +3177,11 @@ class ChatRepository @Inject constructor(
                 if (peer.isBlank() || peer == myAddress || !KaspaAddress.isValid(peer)) continue
                 val deleted = database.contactDao().getDeletedContact(peer, myAddress)
                 if (isTombstoned(deleted, handshake.txId, handshake.blockTime)) continue
+                if (deleted != null && !deleted.lifted) {
+                    // a deleted bot comes back only from Add Bot; anyone else, by being written to since (iOS 03fbc59c)
+                    if (com.kachat.app.models.KaChatBot.isBot(peer)) continue
+                    liftDeletion(peer, myAddress)
+                }
 
                 val existing = database.contactDao().getContact(peer, myAddress)
                 if (existing == null) {
@@ -3137,6 +3324,8 @@ class ChatRepository @Inject constructor(
         // through, so the chat is live again - the tombstone is lifted, kept only as the history
         // floor (iOS 4b00a5f clearDeletionTombstone, which runs before the block check too).
         if (deleted != null && !deleted.lifted) {
+            // a deleted bot comes back only from Add Bot (iOS 1e5ef6ca)
+            if (com.kachat.app.models.KaChatBot.isBot(sender)) return true
             Log.i("ChatRepository", "New handshake from a deleted contact - reopening ${sender.takeLast(10)}")
             database.contactDao().liftDeletedContact(sender, myAddress)
         }
@@ -4483,6 +4672,7 @@ class ChatRepository @Inject constructor(
         if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
         // its fee was raised while its chain was asked: the newer try's notice came meanwhile
         if (com.kachat.app.services.LostPaymentTries.isLost(appContext, myAddress, txId, if (isOutgoing) null else contact.id)) return
+        if (!admitsRow(contact.id, myAddress, txId, blockTime)) return
         // A received claim the chain hasn't confirmed shows WITHOUT its amount, as an unverified
         // token notice does (audit M2): anyone can name a made-up txid and any amount.
         val unverified = !isOutgoing && status == "warning"
@@ -4543,10 +4733,18 @@ class ChatRepository @Inject constructor(
                 title = contact.displayName,
                 text = com.kachat.app.util.dmNotificationText(plaintext, notificationHelper.dmNotificationLabels()),
                 notificationOverride = ContactNotificationMode.fromName(contact.notificationOverride),
-                dedupeTxId = noticeTxId
+                dedupeTxId = noticeTxId,
+                received = receivedNotice(notice.amountSompi, contact.displayName, contact.id),
             )
         }
     }
+
+    /** A chat payment in K's own banner (iOS f4e704f4 `InAppBanner.post(received:)`): checked by K, so its sender is named. */
+    private fun receivedNotice(sompi: Long, name: String, person: String): com.kachat.app.services.ReceivedNotice =
+        com.kachat.app.services.ReceivedWording.chatPayment(
+            formatKas(sompi), KaspaUnit.symbol, name, person, isNamed = true,
+            received = { com.kachat.app.util.tr(com.kachat.app.R.string.s561_received, it) },
+        )
 
     private fun noticeBubbleText(amountSompi: Long, memo: String?, isOutgoing: Boolean): String {
         val formatted = formatKas(amountSompi)
@@ -4630,7 +4828,7 @@ class ChatRepository @Inject constructor(
         if (dao.getById(txId, myAddress) != null) return false
         // deleted stays deleted, when our own notice is read back
         if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return true
-        if (isTombstoned(database.contactDao().getDeletedContact(contactId, myAddress), txId, blockTime)) return true
+        if (!admitsRow(contactId, myAddress, txId, blockTime)) return true
         val inserted = dao.insertIfAbsent(
             MessageEntity(
                 id = txId,
@@ -4788,6 +4986,7 @@ class ChatRepository @Inject constructor(
         if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
         if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(contact.id)) return
         val backfill = isBackfill(blockTime, myAddress, contact.id)
+        if (!admitsRow(contact.id, myAddress, txId, blockTime)) return
         // the generic payment code leaves it to this notice to confirm
         noticeBubbleStore.mark(myAddress, txId)
         val inserted = dao.insertIfAbsent(
@@ -5328,6 +5527,8 @@ class ChatRepository @Inject constructor(
         val blockTime = tx.blockTime ?: System.currentTimeMillis()
         val deleted = database.contactDao().getDeletedContact(sender, myAddress)
         if (isTombstoned(deleted, tx.transactionId, blockTime)) return true
+        // Nothing of a deleted bot's brings it back, only Add Bot does (iOS 1e5ef6ca).
+        if (deleted != null && !deleted.lifted && com.kachat.app.models.KaChatBot.isBot(sender)) return true
 
         val existingContact = database.contactDao().getContact(sender, myAddress)
         var conversationId = sender
@@ -5419,16 +5620,18 @@ class ChatRepository @Inject constructor(
         // background - see PushState. Only a device with no push at all banners from here. A tip
         // is quiet here: the bell and the Posts notice announce it (iOS c0c4ee64).
         if (!backfill && tipPostId == null && notificationHelper.mayBannerLocally(pushState.isActive, blockTime)) {
+            // Under the sender's name, as the push titles it (iOS 5d9bb760 postInAppBanner
+            // `displayName`, audit 2026-12-01 L11); an unknown sender's lands in your own
+            // chat, named as that chat is.
+            val title = database.contactDao().getContact(conversationId, myAddress)?.displayName
+                ?: com.kachat.app.models.addressDisplayName(conversationId)
             notificationHelper.show(
                 contactId = conversationId,
-                // Under the sender's name, as the push titles it (iOS 5d9bb760 postInAppBanner
-                // `displayName`, audit 2026-12-01 L11); an unknown sender's lands in your own
-                // chat, named as that chat is.
-                title = database.contactDao().getContact(conversationId, myAddress)?.displayName
-                    ?: com.kachat.app.models.addressDisplayName(conversationId),
+                title = title,
                 text = com.kachat.app.util.PaymentDisplayText.paymentDisplayText(displayText),
                 notificationOverride = ContactNotificationMode.fromName(existingContact?.notificationOverride),
                 dedupeTxId = tx.transactionId,
+                received = receivedNotice(receivedSompi, title, conversationId),
             )
         }
         return true
@@ -5459,7 +5662,9 @@ class ChatRepository @Inject constructor(
         if (isOwnAccountAddress(recipient) || isOwnSpendingAddress(recipient)) return true
         if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(recipient)) return true
         val blockTime = tx.blockTime ?: System.currentTimeMillis()
-        if (isTombstoned(database.contactDao().getDeletedContact(recipient, myAddress), tx.transactionId, blockTime)) return true
+        val deleted = database.contactDao().getDeletedContact(recipient, myAddress)
+        if (isTombstoned(deleted, tx.transactionId, blockTime)) return true
+        if (deleted != null && !deleted.lifted && com.kachat.app.models.KaChatBot.isBot(recipient)) return true
         // A payment_notice's bubble is that notice's alone (IOS-083 run 11), whatever its direction.
         if (noticeBubbleStore.isNoticeBubble(myAddress, tx.transactionId) &&
             database.messageDao().exists(tx.transactionId, myAddress)
@@ -5737,7 +5942,10 @@ class ChatRepository @Inject constructor(
                 KaspaAddress.addressFromScriptPublicKey(output.scriptPublicKey.scriptPublicKey)
             } ?: return
             if (sender.equals(wallet, ignoreCase = true) || chatRequestStore.isBlocked(sender)) return
-            if (isTombstoned(database.contactDao().getDeletedContact(sender, wallet), txId, blockTime)) return
+            val deleted = database.contactDao().getDeletedContact(sender, wallet)
+            if (isTombstoned(deleted, txId, blockTime)) return
+            // a deleted bot's messages are dropped until it's added back (iOS 1e5ef6ca)
+            if (deleted != null && !deleted.lifted && com.kachat.app.models.KaChatBot.isBot(sender)) return
             // UNKNOWN is the REST server not listing the new transaction yet, not a bad signature:
             // asked again a few times, or a first message from someone new would be lost for good.
             val chainHistory = networkService.chainHistory
@@ -5821,6 +6029,9 @@ class ChatRepository @Inject constructor(
             /** Placeholders whose send failed with a definite error ([DefiniteSendFailures]). */
             definitelyFailed: Set<String> = emptySet(),
             nowMs: Long = System.currentTimeMillis(),
+            /** When a row was last tried again, by its id: a copy read back after a late Retry is still that message's
+             *  (iOS f4e704f4 `outgoingTriedAt`). */
+            triedAt: Map<String, Long> = emptyMap(),
         ): ProvisionalMatch {
             if (candidates.isEmpty()) return ProvisionalMatch.None
             val body = plaintextBody?.trim()
@@ -5834,7 +6045,7 @@ class ChatRepository @Inject constructor(
                 (sameText.firstOrNull { it.deliveryStatus == "pending" }
                     ?: sameText.firstOrNull {
                         it.deliveryStatus == "failed" && it.id !in definitelyFailed &&
-                            isOwnCopyTime(it.blockTimestamp, copyMs)
+                            (isOwnCopyTime(it.blockTimestamp, copyMs) || triedAt[it.id]?.let { at -> isOwnCopyTime(at, copyMs) } == true)
                     })
                     ?.let { return ProvisionalMatch.Exact(it) }
             }

@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">期限が切れる前に更新しましょう。各名前に期限が表示されます。</string>
     <string name="kg_keep_title">維持する</string>
     <string name="kg_keep_transfer">移転、販売への出品、オファーの受け入れができます。</string>
-    <string name="kg_names_help_body">.kachat 名を取得して自分の名前にし、維持しましょう。</string>
-    <string name="kg_names_help_title">.kachat 名ガイド</string>
+    <string name="kg_names_help_body">ユーザー名を取得して自分のものにし、維持しましょう。</string>
+    <string name="kg_names_help_title">ユーザー名ガイド</string>
     <string name="kg_next">次へ</string>
     <string name="kg_previous">戻る</string>
     <string name="kg_use_body">メインの名前に設定すると、K のどこでもその名前で表示されます。</string>

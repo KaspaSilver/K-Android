@@ -17,11 +17,11 @@
     <string name="arcade_hint_period">Switches the leaderboard period</string>
     <string name="arcade_board_unreachable">The leaderboard couldn\'t be loaded. Pull down to try again.</string>
     <string name="arcade_board_empty">No scores yet. Be the first.</string>
-    <string name="arcade_posted">Posted to KaPost</string>
+    <string name="arcade_posted">Posted</string>
     <string name="arcade_game_over">Game Over</string>
     <string name="arcade_play_again">Play Again</string>
-    <string name="arcade_posting">Posting to KaPost…</string>
-    <string name="arcade_shared">Shared to KaPost</string>
+    <string name="arcade_posting">Posting…</string>
+    <string name="arcade_shared">Shared as a Post</string>
     <string name="arcade_retry_stamp">Retry the Stamp</string>
     <string name="arcade_stamping">Stamping the score on Kaspa…</string>
     <string name="arcade_stamped">Score stamped on Kaspa</string>

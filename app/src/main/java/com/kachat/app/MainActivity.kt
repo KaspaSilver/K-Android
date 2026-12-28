@@ -179,6 +179,14 @@ class MainActivity : AppCompatActivity() {
         guarded("battery rationale") { refreshBatteryRationale() }
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        // back from a screen K opened itself: not K opened again (the backup reminder)
+        com.kachat.app.ui.screens.BackupReminder.backFromOwnScreen = true
+    }
+
     /** A side step of opening the app: a failure is logged, never the end of it. */
     private fun guarded(what: String, block: () -> Unit) =
         com.kachat.app.util.StartupSafety.step("MainActivity", what, block)
@@ -644,6 +652,9 @@ class MainActivity : AppCompatActivity() {
                     // a gift come home: nobody opened it, so no chat to wait for, Kaspa Gifts at once (iOS 7d3fc478, audit
                     // 2026-12-07-3 M1: the tap waited 25 s for nothing)
                     com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+                } else if (event == route.EVENT_INVITE_RETURNED) {
+                    // an invite back in the shared pot: Chats' Invites, where it's listed (iOS 03fbc59c)
+                    com.kachat.app.services.covenants.InvitesRoute.pending.value = true
                 } else if (target != null) {
                     route.pending.value = target
                     // the history may not have the opening yet: read now and again over the next minutes, so the opener's

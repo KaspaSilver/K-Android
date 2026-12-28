@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">This room follows the app\'s indexer again.</string>
     <string name="c54_room_indexer_updated">Indexer updated for #%1$s.</string>
     <string name="c54_room_could_not_reach">Could not reach it: %1$s</string>
-    <string name="c54_tap_open_your_chat">Tap to open your chat.</string>
-    <string name="c54_tap_start_chat_on_k">Tap to start a chat on K.</string>
+    <string name="c54_tap_open_your_chat">Tap to view profile</string>
+    <string name="c54_tap_start_chat_on_k">Tap to view profile</string>
     <string name="c54_stop_recording">Stop Recording</string>
     <string name="c54_send_voice_message">Send Voice Message</string>
 </resources>

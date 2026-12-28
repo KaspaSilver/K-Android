@@ -559,17 +559,16 @@ private data class KaPostTextParts(
     val bodyText: String,
 )
 
-/** The newest answers of [kaPostTextParts], by text and whether the poster has a .kachat name. */
-private val kaPostTextPartsCache = android.util.LruCache<Pair<String, Boolean>, KaPostTextParts>(256)
+/** The newest answers of [kaPostTextParts], by text. */
+private val kaPostTextPartsCache = android.util.LruCache<String, KaPostTextParts>(256)
 
 /**
  * The links a post's [displayedText] draws as cards, and the text as drawn without them. Kept per
  * text, so the link, site and challenge matchers run over a post once, not each time its row
  * scrolls back in (audit M11).
  */
-private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean): KaPostTextParts {
-    val key = displayedText to posterHasKachatName
-    val parts = kaPostTextPartsCache.get(key) ?: run {
+private fun kaPostTextParts(displayedText: String): KaPostTextParts {
+    val parts = kaPostTextPartsCache.get(displayedText) ?: run {
         // A payment request link in the post: drawn as a card (KaPostPaymentRequestCard) under the
         // text, and left out of the text itself (iOS KaPosts 0b9fd28).
         val internalLink = KaChatLink.findFirst(displayedText)
@@ -588,14 +587,14 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         val botChallengeLink = KaPlayBotChallenge.match(displayedText)
         val arcadeChallengeLink = com.kachat.app.services.arcade.ArcadeChallenge.match(displayedText)
         // A link to KaChat's own site in the post: drawn as a preview card under the text, and left
-        // out of the text itself (iOS f81c467). Only for a poster with a .kachat name: anyone else's
-        // links never preview.
-        val siteLink = if (posterHasKachatName) KaChatSiteLink.match(displayedText) else null
+        // out of the text itself (iOS f81c467), whoever posted it (owner, 2026-12-25, iOS f4e704f4:
+        // only with a username before).
+        val siteLink = KaChatSiteLink.match(displayedText)
         // The post's first web link, drawn as its preview card in place of the link's text when the
-        // poster has a .kachat name and the site is on the allowed list (KaPostLinkPreviewPolicy); a
-        // preview that can't load shows the link itself. Links KaPost draws its own way (posts, rooms,
+        // site is on the allowed list (KaPostLinkPreviewPolicy); a preview that can't load shows the
+        // link itself. Links KaPost draws its own way (posts, rooms,
         // payment requests) and KaChat's site are left to their own cards (iOS b78fdb0 `webLink`).
-        val webLink = if (!posterHasKachatName || siteLink != null) null else {
+        val webLink = if (siteLink != null) null else {
             com.kachat.app.services.KaPostLinkPreviewPolicy.firstLink(displayedText)?.takeIf {
                 KaChatLink.parse(it.url) == null && com.kachat.app.services.KaPostLinkPreviewPolicy.allows(it.url)
             }
@@ -614,7 +613,7 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         // the previewed link: its card stands in for it
         webLink?.let { text = text.replaceFirst(it.matchedText, "") }
         val bodyText = if (paymentRequestLink != null || hubLink != null || roomLink != null || kLink != null || botChallengeLink != null || arcadeChallengeLink != null || siteLink != null || webLink != null) text.trim() else displayedText
-        KaPostTextParts(paymentRequestLink, hubLink, roomLink, kLink, botChallengeLink, arcadeChallengeLink, siteLink, webLink, bodyText).also { kaPostTextPartsCache.put(key, it) }
+        KaPostTextParts(paymentRequestLink, hubLink, roomLink, kLink, botChallengeLink, arcadeChallengeLink, siteLink, webLink, bodyText).also { kaPostTextPartsCache.put(displayedText, it) }
     }
     // Its card's fetch, redirects and image are then held to the allow-lists (iOS); marked on
     // every use, as the marked set keeps only the newest links.
@@ -792,9 +791,6 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
                 // iOS `.navigationTitle("Profile")`, no balance in its place
                 title = stringResource(R.string.profile),
             )
-            if (navController != null) {
-                AccountBackupBanner(viewModel = profileWalletViewModel, onOpenBackup = { navController.navigate("account_backup") })
-            }
             Box(Modifier.weight(1f)) { KaPostsUnavailable() }
             Row(
                 modifier = Modifier
@@ -1495,7 +1491,6 @@ private fun KaPostsFeedScreen(
                     // Share Profile beside the title (iOS 824a30bb `ProfileShareChip`)
                     KaPostsFixedTitle(
                         stringResource(R.string.profile),
-                        onOpenBackup = { navController.navigate("account_backup") },
                         accessory = if (myAddress.isEmpty()) null else ({
                             ProfileShareChip(onClick = { showTitleShare = true })
                         }),
@@ -1556,7 +1551,6 @@ private fun KaPostsFeedScreen(
                         }
                     },
                 )
-                // No backup strip here: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
                 // The title is the way to the other feeds (iOS db9dc228 `feedPickerTitle`, owner
                 // 2026-12-02; a cycle button beside it before): tap it and pick Following, Feed or
                 // Popular. The tab beside it says which one you're in. Fixed chrome above the feed, so
@@ -3086,13 +3080,9 @@ fun KaPostCell(
         viewModel.considerTranslation(post)
     }
     val displayedText = viewModel.displayText(post, translationState, showingOriginal)
-    // The poster has a .kachat name: only then do the post's links preview (owner's call,
-    // 2026-11-18; iOS b78fdb0 `posterHasKachatName`). Snapshot state, so a name landing redraws.
-    val posterHasKachatName = post.posterAddress.isNotEmpty() &&
-        com.kachat.app.services.kachatnames.KachatNamesRegistry.kachatName(post.posterAddress) != null
     // The links drawn as cards, and the text left: worked out once per text and kept, so a row
     // scrolling back in doesn't run the link matchers over the whole post again (audit M11).
-    val textParts = remember(displayedText, posterHasKachatName) { kaPostTextParts(displayedText, posterHasKachatName) }
+    val textParts = remember(displayedText) { kaPostTextParts(displayedText) }
     val paymentRequestLink = textParts.paymentRequestLink
     val botChallengeLink = textParts.botChallengeLink
     val siteLink = textParts.siteLink
@@ -3396,7 +3386,7 @@ fun KaPostCell(
             // (iOS 1e8a5e22 `tapShowsChoices: false`, audit 2026-12-06 M9).
             LinkPreviewCard(url = link.url, txId = post.remoteId.orEmpty(), fallbackText = link.matchedText, fillsWidth = true, tapShowsChoices = false)
         }
-        // Another site's link from a poster with a .kachat name: its preview in place of
+        // Another site's link, on the allowed list: its preview in place of
         // the link, or the link itself if the preview can't load (iOS b78fdb0).
         webLink?.let { link ->
             Spacer(modifier = Modifier.height(10.dp))
@@ -3536,6 +3526,8 @@ fun KaPostCell(
             // Dimmed while a delete waits out its undo countdown: the post is on its way out,
             // and Undo is right there.
             .alpha(if (post.pendingDeletion) 0.4f else 1f)
+            // a slide back that missed the edge never opens the post, its quote or its card (iOS f4e704f4)
+            .sidewaysSlideIsNoTap()
             .clickable(enabled = !isRoot) { onOpenThread() }
             // iOS KaPostCellView: 16pt horizontal, 12pt vertical, 40pt avatar. The thread line
             // drawn behind ancestor cells depends on exactly these numbers.
@@ -4425,7 +4417,7 @@ fun KaPostComposerDialog(
     var showSchedulePicker by remember { mutableStateOf(false) }
     // Closing with something written used to throw it away silently, which is the whole reason
     // drafts exist. Asked in the app's panel growing out of the X (iOS 4b37172c `closeChoices`,
-    // owner 2026-12-05; a half sheet before); a tap outside keeps writing.
+    // owner 2026-12-05; a half sheet before); Cancel, its last choice, keeps writing (iOS f4e704f4).
     val closeMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     val closeAnchor = remember { KaPostPanelAnchor() }
     val closeContext = LocalContext.current
@@ -4480,7 +4472,7 @@ fun KaPostComposerDialog(
                     onDiscard = { onDismiss() },
                 ),
                 com.kachat.app.ui.components.PanelMenu.Placement.BELOW,
-                question = com.kachat.app.ui.components.PanelMenu.Question(closeContext.getString(R.string.kpui_save_this_post), ""),
+                question = com.kachat.app.ui.components.PanelMenu.Question(closeContext.getString(R.string.kpui_save_this_post), "", mustAnswer = true),
             )
         } else onDismiss()
     }
@@ -4790,44 +4782,46 @@ fun KaPostComposerDialog(
             attachedChallenge?.let { link ->
                 KaPostComposerChallengeCard(link, onRemove = { attachedChallenge = null })
             }
-            // A Kaspa Hub card's link in the text, or a public room's (iOS 709ab132): the card the
-            // post will show, with an x that takes the link out (iOS 961fc05a). Nothing on it
+            // The links in the text as the cards the post will show, each with an x that takes its link out (iOS 961fc05a
+            // `inlinePreviews`): a Kaspa Hub card's, a public room's (709ab132), a payment request's, a gift's, an invite's,
+            // a profile's or a post's (217f59ed), K's site's, and a web link's on the allowed list (f4e704f4). Nothing on them
             // opens, so a tap can't leave the post being written (audit 2026-11-25 L1).
-            val composerCardLink = remember(text.text) {
-                // and a gift, invite, gift request, profile or post link: its card (iOS 217f59ed)
-                KaChatLink.findFirst(text.text)?.takeIf { it.ref !is KaChatLinkRef.PaymentRequest }
+            // Read once typing pauses, so half a link is never looked up.
+            var previewSource by remember { mutableStateOf(text.text) }
+            LaunchedEffect(text.text) {
+                if (previewSource.isNotEmpty()) kotlinx.coroutines.delay(500)
+                previewSource = text.text
             }
-            composerCardLink?.let { match ->
-                val removeLabel = stringResource(R.string.remove)
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp)) {
+            val previews = remember(previewSource) { kaPostComposerPreviews(previewSource) }
+            val takeOut: (String) -> Unit = { matched ->
+                val rest = text.text.replaceFirst(matched, "").trim()
+                text = TextFieldValue(rest, androidx.compose.ui.text.TextRange(rest.length))
+                previewSource = rest
+            }
+            previews.own?.let { match ->
+                KaPostComposerPreview(onRemove = { takeOut(match.raw) }) {
                     when (val ref = match.ref) {
+                        is KaChatLinkRef.PaymentRequest -> KaPostPaymentRequestCard(request = ref.request)
                         is KaChatLinkRef.HubSection -> KaspaHubLinkCard(tab = ref.tab, interactive = false)
                         is KaChatLinkRef.PublicChatRoom -> PublicRoomLinkCard(channel = ref.channel, interactive = false)
                         is KaChatLinkRef.Gift -> KaPostGiftCard(ref.link, interactive = false)
                         is KaChatLinkRef.Invite -> KaPostInviteCard(ref.link, interactive = false)
                         is KaChatLinkRef.GiftAsk -> KaPostGiftAskCard(ref.link, interactive = false)
-                        // a preview: nothing on it opens
-                        is KaChatLinkRef.Profile, is KaChatLinkRef.KaPost -> Box(Modifier.pointerInput(Unit) {
-                            awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
-                        }) { KaChatInternalLinkCard(ref = ref, url = match.raw, txId = "", fillsWidth = true) }
-                        else -> {}
+                        is KaChatLinkRef.Profile, is KaChatLinkRef.KaPost ->
+                            KaChatInternalLinkCard(ref = ref, url = match.raw, txId = "", fillsWidth = true)
                     }
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f))
-                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                                val rest = text.text.replaceFirst(match.raw, "").trim()
-                                text = TextFieldValue(rest, androidx.compose.ui.text.TextRange(rest.length))
-                            }
-                            .semantics { contentDescription = removeLabel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    }
+                }
+            }
+            previews.site?.let { link ->
+                KaPostComposerPreview(onRemove = { takeOut(link.matchedText) }) {
+                    LinkPreviewCard(url = link.url, txId = "", fallbackText = link.matchedText, fillsWidth = true, tapShowsChoices = false)
+                }
+            }
+            previews.web?.let { link ->
+                // its card's fetch is held to the allowed list (idempotent)
+                com.kachat.app.services.KaPostLinkPreviewPolicy.markForPreview(link.url)
+                KaPostComposerPreview(onRemove = { takeOut(link.matchedText) }) {
+                    LinkPreviewCard(url = link.url, txId = "", fallbackText = link.matchedText, fillsWidth = true, tapShowsChoices = false)
                 }
             }
             // Below the field, not floating inside it. As an overlay it covered the bottom-right
@@ -6052,8 +6046,8 @@ private fun KaPostsActionErrorAlert(viewModel: KaPostsViewModel) {
     val unconfirmedThreadId by viewModel.unconfirmedThreadId.collectAsState()
     // The app's panels, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4); "Posts", not the old name
     // (iOS 01f71184 release audit).
-    // Part of a thread the network didn't confirm: offer what's left of it as a draft (iOS ee5ec98). A tap outside
-    // or Back is Not Now, its last choice.
+    // Part of a thread the network didn't confirm: offer what's left of it as a draft (iOS ee5ec98), or
+    // Not Now, its last choice.
     com.kachat.app.ui.components.PanelQuestion(
         question = if (unconfirmedThreadId != null) com.kachat.app.ui.components.PanelMenu.Question(
             stringResource(R.string.tab_posts),
@@ -6549,26 +6543,6 @@ private fun KaPostsPosterAddressQrSheet(
     }
 }
 
-/** The teal capsule the buttons under your own profile's name share (iOS KaPosts
- *  `profileHeaderButtonLabel`). */
-@Composable
-private fun KaPostsProfileHeaderButton(title: String, icon: ImageVector, tint: Color = KaspaTeal, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.15f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // iOS profileHeaderButtonLabel: subheadline semibold, the symbol at the text's size.
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(6.dp))
-        // three buttons share the row: a long translation stays on one line (iOS ee5ec98)
-        Text(title, color = tint, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 /**
  * A KaPosts profile page - banner, avatar, name, counts, bio, then Posts / Replies - under
  * whatever bar its host draws: the profile overlay (back chevron, dot, balance), or the Profile
@@ -6763,7 +6737,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                     if (onOpenReferralLink != null) {
                         Spacer(Modifier.weight(1f))
                         // "لينك الإحالة" in ar-EG (iOS 7d3fc478, audit 2026-12-07-4 L25)
-                        KaPostsProfileHeaderButton(stringResource(R.string.a7db734_referral_link), Icons.Filled.Link, onClick = onOpenReferralLink)
+                        GlassChipButton(stringResource(R.string.a7db734_referral_link), Icons.Filled.Link, onClick = onOpenReferralLink)
                     }
                 }
                 Column(
@@ -6822,46 +6796,25 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                                 }
                             }
                             val chatContext = LocalContext.current
-                            OutlinedButton(
-                                onClick = {
-                                    hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                                    openChatInKaChat(chatContext, address)
-                                },
-                                border = androidx.compose.foundation.BorderStroke(1.dp, KaspaTeal.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = KaspaTeal),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.kpui_chat), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                            GlassChipButton(stringResource(R.string.kpui_chat), Icons.AutoMirrored.Filled.Chat) {
+                                hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                openChatInKaChat(chatContext, address)
                             }
                             // Tip beside Chat (owner, 2026-12-01; iOS 46bde0ad): the tip sheet, as
                             // Tip In sets
                             if (!isOwnAddress && onTipPerson != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                                        onTipPerson(address)
-                                    },
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, KaspaTeal.copy(alpha = 0.5f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KaspaTeal),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                                    modifier = Modifier.height(36.dp),
+                                GlassChipButton(
+                                    stringResource(R.string.kaposts_tip_title),
+                                    image = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
                                 ) {
-                                    androidx.compose.foundation.Image(
-                                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp).clip(CircleShape),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.kaposts_tip_title), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                    hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onTipPerson(address)
                                 }
                             }
                         }
                     }
                     profileBio?.takeIf { it.isNotBlank() }?.let { bio ->
-                        Box(Modifier.padding(top = 2.dp)) { ExpandableBioText(bio) }
+                        ProfileBioText(bio, Modifier.padding(top = 2.dp))
                     }
                     if (isMine) {
                         // Everything above this - avatar, banner, name, bio - comes from your
@@ -6870,10 +6823,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                         // history - pushed, so the dock stays underneath (iOS KaPosts 865c9ab,
                         // e5a9b11).
                         Row(
-                            modifier = Modifier.padding(top = 2.dp),
+                            modifier = Modifier.padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            KaPostsProfileHeaderButton(stringResource(R.string.kpui_edit_profile), Icons.Default.Badge) {
+                            GlassChipButton(stringResource(R.string.kpui_edit_profile), Icons.Default.Badge) {
                                 onClose()
                                 // KaChat's own profile (iOS 09e0403); .kas profiles are
                                 // customized per domain in Your Domains.
@@ -6884,11 +6837,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                                 // Out, which lived on it; Share Profile sits top left there
                                 // (iOS 8cb4c88e).
                                 if (shareInHeaderRow) {
-                                    KaPostsProfileHeaderButton(stringResource(R.string.profile_share_profile), Icons.Outlined.IosShare) {
+                                    GlassChipButton(stringResource(R.string.profile_share_profile), Icons.Outlined.IosShare) {
                                         showShareProfile = true
                                     }
                                 }
-                                KaPostsProfileHeaderButton(stringResource(R.string.log_out), Icons.AutoMirrored.Outlined.Logout, tint = colors.danger) {
+                                GlassChipButton(stringResource(R.string.log_out), Icons.AutoMirrored.Outlined.Logout, isDestructive = true) {
                                     showLogoutConfirmation = true
                                 }
                             }
@@ -6915,17 +6868,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                         }
                     }
                 }
-                HorizontalDivider(color = colors.surfaceVariant)
+                if (!isMine) HorizontalDivider(color = colors.surfaceVariant) // iOS: only over someone else's
                 // iOS profileFeedTabBar: Posts / Replies on the app's cycle button, fading to the
                 // other page as KaPost's feed button does (owner, iOS 518fdc8c). No sideways swipe.
                 val profileTabTitles = listOf(stringResource(R.string.kpui_posts), stringResource(R.string.kpui_replies))
-                if (!postsHidden) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                if (!postsHidden) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (isMine) 0.dp else 10.dp, bottom = 8.dp)) {
                     CycleCapsuleButton(
                         options = listOf(0, 1),
                         selection = selectedTab,
                         onSelect = { selectedTab = it },
                         title = { profileTabTitles[it] },
                         hint = stringResource(R.string.cycle_hint_next_page),
+                        isGlass = true,
                     )
                 }
             }
@@ -7641,25 +7595,6 @@ private fun subtractRanges(protectedRanges: List<IntRange>, range: IntRange): Li
     }
     if (cursor <= range.last) out += cursor..range.last
     return out.filter { !it.isEmpty() }
-}
-
-/**
- * Detected links in post text, the set iOS's NSDataDetector finds: http(s) URLs, www. hosts,
- * bare domains with a common top-level domain ("kaspa.org", optionally with a path), and email
- * addresses. A bare domain must not follow an @ (that is a mention, "@alice.kas") or sit inside
- * another word, hence the lookbehind.
- */
-private val POST_URL_REGEX = Regex(
-    """(?i)(?:https?://|www\.)\S+""" +
-        """|(?<![@\w.])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|fyi|xyz|app|dev|me|co|info|ai|network|finance|exchange|to|gg|tv|us|uk|de|fr|ru|cn|jp|in|eu|ch|nl|se|no|es|it|ca|au|link|site|online|tech|club|pro|money|cash|space|world|news|blog|wiki|shop|store|social|chat|zone|one|id|lol|is|be|at|pl|cz|br|mx|ar|kr|tw|hk|sg|nz|za|ie|fi|dk|pt|gr|tr|ua|il|ae|sa|edu|gov|mil|int|biz|name|mobi|tel|asia|cat|jobs|travel|xxx)\b(?:/\S*)?""" +
-        """|[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+""",
-)
-
-/** The tappable form of a detected link: scheme added to bare hosts, mailto: to emails. */
-private fun normalizedLinkUrl(raw: String): String = when {
-    raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
-    raw.contains('@') && !raw.contains('/') -> "mailto:$raw"
-    else -> "https://$raw"
 }
 
 /** The newest [annotatedPostText] answers by source text: a row scrolling back in reuses its
@@ -9593,75 +9528,6 @@ private fun squareAndPencil(viewport: Float): ImageVector =
         )
         clearGroup()
     }.build()
-
-/**
- * A profile bio that always shows up to three lines, with a More button when there is more.
- *
- * Truncation is MEASURED rather than guessed from length: the same string wraps to a different
- * number of lines depending on width and text size, so a character threshold would both hide More
- * on a long-but-narrow bio and show it on a short one that already fits. Compose reports this
- * directly through `hasVisualOverflow`. Mirrors iOS's `ExpandableBioText`, which has to measure
- * two hidden copies to learn the same thing.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ExpandableBioText(bio: String) {
-    val colors = LocalAppColors.current
-    var isTruncated by remember(bio) { mutableStateOf(false) }
-    var showFullBio by remember { mutableStateOf(false) }
-
-    Column {
-        Text(
-            bio,
-            color = colors.textSecondary,
-            fontSize = 14.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { isTruncated = it.hasVisualOverflow },
-        )
-        if (isTruncated) {
-            Text(
-                stringResource(R.string.kpui_more),
-                color = KaspaTeal,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .clickable { showFullBio = true },
-            )
-        }
-    }
-
-    if (showFullBio) {
-        com.kachat.app.ui.theme.IosSheetColors {
-            val colors = LocalAppColors.current
-            ModalBottomSheet(
-                scrimColor = com.kachat.app.ui.theme.IosSheetScrim,
-                shape = com.kachat.app.ui.theme.IosSheetShape,
-                tonalElevation = com.kachat.app.ui.theme.IosSheetTonalElevation,
-                windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
-                onDismissRequest = { showFullBio = false },
-                containerColor = colors.background,
-            ) {
-                // The sheet runs down behind the navigation bar, as iOS's does behind the home indicator;
-                // its content stays above it.
-                Column(Modifier.navigationBarsPadding()) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                        Text(stringResource(R.string.bio), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            bio,
-                            color = colors.textPrimary,
-                            fontSize = 15.sp,
-                            modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 420.dp),
-                        )
-                        Spacer(Modifier.height(24.dp))
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** A thread connector: a 2dp rounded rule at [startX], the full height less [insetY] at each end. */
 /**

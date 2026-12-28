@@ -72,8 +72,9 @@ class PanelMenu : PanelHolder {
 
     /** What an open panel asks, over its rows (Remove?): shown as they are, never read as markup (audit
      *  2026-12-05-2 L16). [warning]: orange, with a warning sign, under the note (Storage's sync trouble;
-     *  iOS b4ca4a7b). */
-    data class Question(val title: String, val note: String, val warning: String = "")
+     *  iOS b4ca4a7b). [mustAnswer]: a pop-up, not a menu with a note: only one of its choices closes it, never a tap
+     *  outside or Back (iOS f4e704f4, owner 2026-12-25). */
+    data class Question(val title: String, val note: String, val warning: String = "", val mustAnswer: Boolean = false)
 
     internal var question by mutableStateOf<Question?>(null)
 
@@ -86,6 +87,7 @@ class PanelMenu : PanelHolder {
     var isOpen by mutableStateOf(false)
         private set
     override val isPanelUp: Boolean get() = isOpen
+    override val mustAnswer: Boolean get() = isOpen && question?.mustAnswer == true
     /** The rows a choice's own ([FloatingActionItem.next]) took the place of. */
     private var before by mutableStateOf<List<FloatingActionItem>?>(null)
     /** How often the open panel changed its rows: its new height eases in. */
@@ -123,6 +125,14 @@ class PanelMenu : PanelHolder {
         panel.highlighted = null
         isOpen = false
         PanelPresence.release(this)
+    }
+
+    /** A tap outside, Back, or a finger let go away from it: a menu closes, a question that has to be answered stays
+     *  (iOS f4e704f4). False: it stayed. */
+    internal fun closeFromOutside(): Boolean {
+        if (mustAnswer) return false
+        close()
+        return true
     }
 
     /** The screen's choices changed while the panel is up (a balance came in; iOS b4ca4a7b, audit
@@ -238,7 +248,7 @@ internal fun Modifier.panelMenuPress(
                 val item = point?.let { menu.panel.rowAt(it, slack) }?.let { menu.items.getOrNull(it) }
                 if (item != null) {
                     if (menu.pick(item)) haptic(IosHaptic.IMPACT_LIGHT)
-                } else if (movedAway) menu.close()
+                } else if (movedAway) menu.closeFromOutside()
             },
             onEnd = { menu.panel.slide(null, slack) },
             holdOnly = inList || latestQuestion != null,
@@ -305,13 +315,14 @@ fun PanelMenuOverlay(menu: PanelMenu, modifier: Modifier = Modifier) {
     val hubHidden = LocalHubSectionHidden.current
     LaunchedEffect(hubHidden) { if (hubHidden) menu.close() }
     DisposableEffect(menu) { onDispose { menu.close() } }
-    BackHandler(enabled = menu.isOpen) { if (!menu.back()) menu.close() }
+    BackHandler(enabled = menu.isOpen) { if (!menu.back()) menu.closeFromOutside() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val closeLabel = stringResource(R.string.close)
     BoxWithConstraints(modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
         if (!menu.isOpen && progress <= 0.01f) return@BoxWithConstraints
         // a tap outside closes it; for TalkBack it's one Close, read after the panel's rows (iOS b4ca4a7b,
-        // audit 2026-12-05-2 L22: the open panel first; Back closes it too)
+        // audit 2026-12-05-2 L22: the open panel first; Back closes it too). Under a question that has to be answered it only
+        // takes the tap, and TalkBack has no Close (iOS f4e704f4)
         Box(
             Modifier
                 .fillMaxSize()
@@ -320,14 +331,16 @@ fun PanelMenuOverlay(menu: PanelMenu, modifier: Modifier = Modifier) {
                 .then(
                     if (menu.isOpen) Modifier
                         .clearAndSetSemantics {
-                            contentDescription = closeLabel
-                            role = Role.Button
-                            onClick { menu.close(); true }
+                            if (!menu.mustAnswer) {
+                                contentDescription = closeLabel
+                                role = Role.Button
+                                onClick { menu.closeFromOutside(); true }
+                            }
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { menu.close() } else Modifier.clearAndSetSemantics {}
+                        ) { menu.closeFromOutside() } else Modifier.clearAndSetSemantics {}
                 ),
         )
         val button = menu.buttonFrame

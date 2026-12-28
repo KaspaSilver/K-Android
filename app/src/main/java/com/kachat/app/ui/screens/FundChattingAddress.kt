@@ -14,7 +14,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,9 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.services.WalletService
-import com.kachat.app.ui.screens.tokens.BuyKaspaFlow
 import com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence
-import com.kachat.app.ui.screens.tokens.rememberBuyKaspaFlowState
 import com.kachat.app.ui.theme.KaspaTeal
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -46,9 +46,8 @@ interface FundChattingAddressDeps {
 /**
  * Whether the top bar shows Tap To Fund Your Chatting Address in place of the balance (iOS
  * 09c9e601 `FundOrBalance`): a chatting balance known to be exactly 0, never while it's still
- * loading (null); and while a Buy flow is open (audit 2026-11-28 H1), since the button hosts that
- * flow and the Kaspa arriving mid-purchase would otherwise swap it out and close the deposit
- * screen or Purchase Complete with it.
+ * loading (null); and while its QR code or a Buy flow is open (audit 2026-11-28 H1), since the button
+ * hosts the QR and the Kaspa arriving on it would otherwise swap the button out and close it.
  */
 internal fun showsFundButton(chattingSompi: Long?, buyFlowOpen: Boolean): Boolean =
     chattingSompi == 0L || buyFlowOpen
@@ -119,14 +118,14 @@ private fun copyChattingAddress(context: android.content.Context, address: Strin
 
 /**
  * Tap To Fund Your Chatting Address (iOS 09c9e601 `FundChattingAddressButton`, owner 2026-11-28):
- * a tinted capsule, the whole of it tappable, opening the Buy half sheet (Buy Kaspa with Crypto,
- * with Debit Card on mainnet, and Receive Kaspa: the Chatting Address QR), buying landing on the
- * Chatting Address.
+ * a tinted capsule, the whole of it tappable, opening the Chatting Address's QR code itself, to be paid
+ * or copied, its balance following what lands (iOS 0cfb9cd4 `FundingQRSheet`, owner 2026-12-26; a half
+ * sheet of ways to buy came first before).
  */
 @Composable
 fun FundChattingAddressButton(modifier: Modifier = Modifier) {
     val haptic = com.kachat.app.util.rememberHaptics()
-    val buyKaspa = rememberBuyKaspaFlowState()
+    var showQr by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     Row(
         modifier = modifier
@@ -136,7 +135,7 @@ fun FundChattingAddressButton(modifier: Modifier = Modifier) {
             .border(1.dp, KaspaTeal.copy(alpha = 0.45f), shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                buyKaspa.open(offersReceive = true)
+                showQr = true
             }
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -159,5 +158,19 @@ fun FundChattingAddressButton(modifier: Modifier = Modifier) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
-    BuyKaspaFlow(buyKaspa, toChatting = true, offersReceive = true)
+    // the button stays while its screen is up, Kaspa landing or not ([FundOrBalance])
+    BuyKaspaFlowPresence.Hold(showQr)
+    if (showQr) {
+        val walletViewModel = androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.WalletViewModel>()
+        val chatting by walletViewModel.address.collectAsState()
+        val chattingSompi by walletViewModel.balanceSompi.collectAsState()
+        QrPageSheet(onDismiss = { showQr = false }, white = false) {
+            ChattingAddressQrPage(
+                address = chatting ?: "",
+                balanceSompi = chattingSompi,
+                dismiss = QrPageDismiss.DONE,
+                onDismiss = { showQr = false },
+            )
+        }
+    }
 }

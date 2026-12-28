@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">این اتاق دوباره از ایندکسر برنامه پیروی می‌کند.</string>
     <string name="c54_room_indexer_updated">ایندکسر برای #%1$s به‌روزرسانی شد.</string>
     <string name="c54_room_could_not_reach">دسترسی به آن ممکن نشد: %1$s</string>
-    <string name="c54_tap_open_your_chat">برای باز کردن گفتگویتان ضربه بزنید.</string>
-    <string name="c54_tap_start_chat_on_k">برای شروع گفتگو در K ضربه بزنید.</string>
+    <string name="c54_tap_open_your_chat">برای دیدن نمایه ضربه بزنید</string>
+    <string name="c54_tap_start_chat_on_k">برای دیدن نمایه ضربه بزنید</string>
     <string name="c54_stop_recording">توقف ضبط</string>
     <string name="c54_send_voice_message">ارسال پیام صوتی</string>
 </resources>

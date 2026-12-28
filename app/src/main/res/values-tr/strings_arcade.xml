@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">Liderlik tablosunun dönemini değiştirir</string>
     <string name="arcade_board_unreachable">Lider tablosu yüklenemedi. Tekrar denemek için aşağı çek.</string>
     <string name="arcade_board_empty">Henüz skor yok. İlk sen ol.</string>
-    <string name="arcade_posted">KaPost\'ta paylaşıldı</string>
+    <string name="arcade_posted">Paylaşıldı</string>
     <string name="arcade_game_over">Oyun Bitti</string>
     <string name="arcade_play_again">Tekrar Oyna</string>
-    <string name="arcade_posting">KaPost\'ta paylaşılıyor…</string>
-    <string name="arcade_shared">KaPost\'ta paylaşıldı</string>
+    <string name="arcade_posting">Paylaşılıyor…</string>
+    <string name="arcade_shared">Gönderi olarak paylaşıldı</string>
     <string name="arcade_retry_stamp">Kaydı tekrar dene</string>
     <string name="arcade_stamping">Skor Kaspa\'ya kaydediliyor…</string>
     <string name="arcade_stamped">Skor Kaspa\'ya kaydedildi</string>

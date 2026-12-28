@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -158,11 +159,16 @@ fun LinkPreviewCard(
         return
     }
 
-    var fetchApproved by remember(url, autoFetch) { mutableStateOf(autoFetch) }
-    var preview by remember(url) { mutableStateOf<LinkPreviewData?>(null) }
-    var hasFinishedLoading by remember(url) { mutableStateOf(false) }
+    val previewContext = LocalContext.current
+    // Data Saver, as iPhone's Low Data Mode: a tap loads it (iOS 03fbc59c, audit 2026-12-26)
+    val loadsItself = autoFetch && !remember(url) { com.kachat.app.services.DataSaver.isOn(previewContext) }
+    // An answer already here shows at once, one waiting for a tap included (iOS `cachedResultIfKnown`).
+    val known = remember(url) { LinkPreviewService.cachedPreview(url) }
+    var fetchApproved by remember(url, loadsItself) { mutableStateOf(loadsItself) }
+    var preview by remember(url) { mutableStateOf<LinkPreviewData?>(known?.data) }
+    var hasFinishedLoading by remember(url) { mutableStateOf(known != null) }
 
-    if (!fetchApproved) {
+    if (!fetchApproved && !(hasFinishedLoading && (preview != null || fallbackText != null))) {
         TapToLoadPreviewBubble(
             url = url,
             txId = txId,
@@ -171,12 +177,13 @@ fun LinkPreviewCard(
             onSelect = onSelect,
             onDoubleTap = onDoubleTap,
             onReply = onReply,
+            fillsWidth = fillsWidth,
         )
         return
     }
 
     LaunchedEffect(url, fetchApproved) {
-        hasFinishedLoading = false
+        if (hasFinishedLoading) return@LaunchedEffect
         preview = LinkPreviewService.fetchPreview(url)
         hasFinishedLoading = true
     }
@@ -435,6 +442,7 @@ private fun TapToLoadPreviewBubble(
     onSelect: (() -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
     onReply: (() -> Unit)? = null,
+    fillsWidth: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     // A tap still loads the preview; the hold opens the link (iOS 1e8a5e22 tapToLoadCard).
@@ -444,7 +452,7 @@ private fun TapToLoadPreviewBubble(
     Row(
         modifier = Modifier
             .messageHold(hold)
-            .widthIn(max = 260.dp)
+            .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 260.dp))
             .sendKaspaGlass(14.dp)
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
@@ -773,10 +781,14 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
                     imageLoader = LinkPreviewService.previewImageLoader(context),
                     contentScale = ContentScale.Crop,
                     // The picture takes the card's width, never its own (iOS 961fc05a); taller
-                    // in a KaPost's full-width card.
+                    // in a KaPost's full-width card, and as high as it needs when it has to be seen
+                    // whole (X's picture of a post, iOS 5f571d4d `imageAspect`).
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (fillsWidth) 190.dp else 140.dp)
+                        .then(
+                            data.imageAspect?.let { Modifier.aspectRatio(it) }
+                                ?: Modifier.height(if (fillsWidth) 190.dp else 140.dp)
+                        )
                 )
                 if (isVideoLink) {
                     Box(
@@ -1258,7 +1270,7 @@ object ProfileDeepLink {
 
 /**
  * The rich preview for an in-app KaChat link (iOS `KaChatInternalLinkCardView`): the link's own
- * identity (KaChat profile / payment request).
+ * identity (profile / payment request).
  *
  * iOS's layout: the link's glyph in an accent tile, then an accent uppercase eyebrow ABOVE the
  * title, the title, the line under it, and a chevron - on the same glass card as the Send Kaspa
@@ -1294,21 +1306,24 @@ fun KaChatInternalLinkCard(
         )
     }
 
-    // A profile card names the person the way iOS does - what you saved them as (no KNS name
-    // since 2026-11-23) - and says whether a tap opens your chat or starts one.
+    // A profile card names the person as iOS does: what you call them yourself, in Chats or Contacts, else @username,
+    // else the app's name for them (iOS 5f571d4d). It opens User Info, a contact's too (0cfb9cd4).
     val profileAddress = (ref as? KaChatLinkRef.Profile)?.address
     // A profile link to one of K's bots is drawn as the bot: its icon, name and what it does (iOS
     // 63daa3ed, owner 2026-12-10).
     val bot = profileAddress?.let { com.kachat.app.models.KaChatBot.bot(it) }
-    var profileName by remember(profileAddress) { mutableStateOf<String?>(null) }
-    var profileIsContact by remember(profileAddress) { mutableStateOf(false) }
+    var profileAlias by remember(profileAddress) { mutableStateOf<String?>(null) }
+    var profileNames: ProfileCardNames? = null
     if (profileAddress != null && bot == null) {
         val resolver: AddressResolutionViewModel = hiltViewModel()
-        LaunchedEffect(profileAddress) {
-            val contact = resolver.contactFor(profileAddress)
-            profileIsContact = contact != null
-            profileName = contact?.alias?.takeIf { it.isNotBlank() }
-        }
+        LaunchedEffect(profileAddress) { profileAlias = resolver.contactFor(profileAddress)?.alias }
+        profileNames = profileCardNames(
+            savedName = if (com.kachat.app.services.WalletManager.isOwnChattingAddress(profileAddress)) null
+                else profileAlias?.takeIf { it.isNotBlank() } ?: com.kachat.app.services.AddressBookManager.nameFor(profileAddress),
+            // read as state: the card redraws as the lookup lands
+            username = com.kachat.app.services.kachatnames.KachatNamesRegistry.kachatName(profileAddress),
+            displayName = com.kachat.app.models.addressDisplayName(profileAddress, profileAlias),
+        )
     }
 
     // A gift request link names its owner as K names anyone: your name for them first (iOS b4ca4a7b).
@@ -1384,7 +1399,7 @@ fun KaChatInternalLinkCard(
     }
     val eyebrow = if (bot != null) stringResource(R.string.bot63_eyebrow) else when (ref) {
         // translated, and "Post" rather than the old "KaPost" (iOS d88891ea)
-        is KaChatLinkRef.Profile -> stringResource(R.string.link_card_kachat_profile)
+        is KaChatLinkRef.Profile -> stringResource(R.string.s561_profile)
         is KaChatLinkRef.PaymentRequest -> payEyebrow
         is KaChatLinkRef.KaPost -> stringResource(R.string.kpui_post)
         is KaChatLinkRef.PublicChatRoom -> stringResource(R.string.link_card_public_chat_room)
@@ -1394,7 +1409,7 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.GiftAsk -> stringResource(R.string.grui_b4_link_label)
     }
     val title = if (bot != null) stringResource(bot.nameRes) else when (ref) {
-        is KaChatLinkRef.Profile -> profileName ?: com.kachat.app.util.KaspaAddress.shortDisplay(ref.address)
+        is KaChatLinkRef.Profile -> profileNames?.title ?: com.kachat.app.util.KaspaAddress.shortDisplay(ref.address)
         is KaChatLinkRef.PaymentRequest -> ref.request.amountLabel(stringResource(R.string.w56_any_amount))
         is KaChatLinkRef.KaPost -> kaPostAuthorName ?: kaPostFallbackTitle
         is KaChatLinkRef.PublicChatRoom -> "#${ref.channel}"
@@ -1408,8 +1423,8 @@ fun KaChatInternalLinkCard(
     // says it opens - iOS 63daa3ed)
     val subtitle = if (bot != null) stringResource(bot.summaryRes) else when (ref) {
         is KaChatLinkRef.Profile ->
-            // translated (iOS audit 2026-11-24 #33)
-            if (profileIsContact) stringResource(R.string.c54_tap_open_your_chat) else stringResource(R.string.c54_tap_start_chat_on_k)
+            // your own name for them is the title: their username goes under it
+            listOfNotNull(profileNames?.usernameLine, stringResource(R.string.s561_tap_to_view_profile)).joinToString("\n")
         // The memo, the maker as the signature in the link proves - their name, not the payment
         // address - and what a tap does (iOS c6851d6, 7c71a98, 1fe8388).
         is KaChatLinkRef.PaymentRequest -> listOfNotNull(
@@ -1447,7 +1462,12 @@ fun KaChatInternalLinkCard(
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
+        if (profileAddress != null && bot == null) {
+            // Their own picture (iOS 5f571d4d, owner 2026-12-25), looked up for anyone whose profile is shared, as in Posts.
+            androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLooksUpAnyone provides true) {
+                ContactAvatar(imageUrl = null, fallbackText = title, size = 44.dp, address = profileAddress)
+            }
+        } else Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
@@ -1493,6 +1513,18 @@ fun KaChatInternalLinkCard(
             modifier = Modifier.size(16.dp),
         )
     }
+}
+
+/** What a profile link's card says: its [title], and the username on a line of its own when the title is your name for
+ *  them. */
+internal data class ProfileCardNames(val title: String, val usernameLine: String?)
+
+/** Your own name for them first, then @username, then [displayName] (iOS 5f571d4d `profileSavedName`,
+ *  `profileUsername`). Pure. */
+internal fun profileCardNames(savedName: String?, username: String?, displayName: String): ProfileCardNames {
+    val saved = savedName?.takeIf { it.isNotBlank() }
+    val at = username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+    return ProfileCardNames(title = saved ?: at ?: displayName, usernameLine = if (saved != null) at else null)
 }
 
 /**

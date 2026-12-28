@@ -412,6 +412,7 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
                         isEditing = true
                     },
                     isCustomFee = typedFee != null,
+                    alwaysFull = true, // iOS f4e704f4
                 )
                 if (takesFromAmount) RaiseFeeNote(stringResource(R.string.slow_send_from_amount), Icons.Outlined.Info)
             }

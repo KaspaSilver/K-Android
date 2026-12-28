@@ -181,6 +181,7 @@ fun KaPostTipSheet(
                     if (base != null && typed != null) customExtraFeeSompi = (typed - base).coerceAtLeast(0L)
                     editingFee = false
                 },
+                isCustomFee = customExtraFeeSompi != null, // iOS f4e704f4
                 coinControlSummary = coinControlSummary(manualUtxos),
                 onCoinControl = { if (!sending) showCoinControl = true },
                 onEditFee = onEditFee,

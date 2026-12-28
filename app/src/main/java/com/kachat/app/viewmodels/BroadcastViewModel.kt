@@ -962,6 +962,15 @@ class BroadcastViewModel @Inject constructor(
         }
     }
 
+    /** Widens [channelName]'s window until it reaches [messageId], found by the Chats search, however old: only from what
+     *  this phone holds (iOS 03fbc59c `showHeldMessage`). False when it isn't held. */
+    suspend fun showHeldMessage(channelName: String, messageId: String): Boolean {
+        val wanted = broadcastRepository.windowReaching(channelName, messageId) ?: return false
+        val now = roomWindows.value[channelName] ?: BroadcastRepository.ROOM_WINDOW_SIZE
+        if (wanted > now) roomWindows.value = roomWindows.value + (channelName to wanted)
+        return true
+    }
+
     /** The room closed: back to the newest [BroadcastRepository.ROOM_WINDOW_SIZE] next time it
      *  opens (iOS f954738 `release`: `windowSizeByChannel.removeValue`), two minutes later, not
      *  now (iOS d089011f `windowTrimWork`): a room only hidden behind another tab (a profile
@@ -975,6 +984,7 @@ class BroadcastViewModel @Inject constructor(
             lastRoomWindows.remove(channelName)
             earlierLoads.remove(channelName)
             loadingEarlier.value = loadingEarlier.value - channelName
+            broadcastRepository.forgetFoundFloor(channelName)
             if (channelName !in roomWindows.value) return@launch
             roomWindows.value = roomWindows.value - channelName
         }
@@ -1023,12 +1033,14 @@ class BroadcastViewModel @Inject constructor(
         }
     }
 
-    // The message currently being replied to (double-tap on its bubble to set this), shown as a
-    // banner above the compose field — cleared automatically once the reply actually sends.
+    // The message currently being replied to (its bubble slid, or Reply in its menu), shown over
+    // the blurred room — ended by the tap that sends the reply (iOS 0cfb9cd4).
     private val _replyingTo = MutableStateFlow<BroadcastMessageEntity?>(null)
     val replyingTo: StateFlow<BroadcastMessageEntity?> = _replyingTo.asStateFlow()
 
     fun startReplyTo(message: BroadcastMessageEntity) {
+        // Its id is only this phone's until it's sent: nobody else could find what it quotes (iOS 0cfb9cd4).
+        if (com.kachat.app.models.MessageEntity.isProvisionalId(message.id)) return
         _replyingTo.value = message
     }
 
@@ -1191,16 +1203,17 @@ class BroadcastViewModel @Inject constructor(
         } else {
             content
         }
+        // The reply ends with the tap that sends it: the message carries its quote from here, a failed one's Retry
+        // included, and reply mode doesn't wait over the room for the network (iOS 0cfb9cd4).
+        _replyingTo.value = null
         // Finishes after the room is closed, as iOS's send on the shared service does: Back
         // cancelling it would mark a send that went out failed, and its Retry would pay twice.
         broadcastRepository.sendScope.launch {
             _sendBroadcastState.value = SendBroadcastUiState(status = SendBroadcastStatus.SENDING)
             try {
                 // Waiting for a coin to come free, it stays Sending and retries by itself, with no
-                // toast (iOS `sendPublicChat` > `handleSendFailure`); the reply is used either way.
+                // toast (iOS `sendPublicChat` > `handleSendFailure`).
                 broadcastRepository.sendPublicChat(channelName, payload, feeRateOverride = feeRate, deferNoInputRetry = true)
-                // Only this reply: another may have been started while the send was out (iOS ee5ec98).
-                if (reply != null && _replyingTo.value?.id == reply.id) _replyingTo.value = null
                 _sendBroadcastState.value = SendBroadcastUiState()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _sendBroadcastState.value = SendBroadcastUiState()

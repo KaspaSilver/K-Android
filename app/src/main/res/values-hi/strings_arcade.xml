@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">लीडरबोर्ड की अवधि बदलता है</string>
     <string name="arcade_board_unreachable">लीडरबोर्ड लोड नहीं हो सका। फिर से कोशिश करने के लिए नीचे खींचें।</string>
     <string name="arcade_board_empty">अभी कोई स्कोर नहीं। सबसे पहले आप बनें।</string>
-    <string name="arcade_posted">KaPost पर पोस्ट हुआ</string>
+    <string name="arcade_posted">पोस्ट हुआ</string>
     <string name="arcade_game_over">गेम ओवर</string>
     <string name="arcade_play_again">फिर से खेलें</string>
-    <string name="arcade_posting">KaPost पर पोस्ट हो रहा है…</string>
-    <string name="arcade_shared">KaPost पर शेयर किया</string>
+    <string name="arcade_posting">पोस्ट हो रहा है…</string>
+    <string name="arcade_shared">पोस्ट के रूप में शेयर किया</string>
     <string name="arcade_retry_stamp">फिर से दर्ज करें</string>
     <string name="arcade_stamping">स्कोर Kaspa पर दर्ज हो रहा है…</string>
     <string name="arcade_stamped">स्कोर Kaspa पर दर्ज हो गया</string>

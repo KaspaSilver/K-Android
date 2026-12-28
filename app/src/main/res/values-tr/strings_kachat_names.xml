@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Süresi dolmadan yenileyin. Her adın üzerinde tarihi görünür.</string>
     <string name="kg_keep_title">Koruyun</string>
     <string name="kg_keep_transfer">Onu aktarabilir, satışa çıkarabilir veya bir teklifi kabul edebilirsiniz.</string>
-    <string name="kg_names_help_body">Bir .kachat adı alın, adınız yapın ve koruyun.</string>
-    <string name="kg_names_help_title">.kachat Adları Rehberi</string>
+    <string name="kg_names_help_body">Bir kullanıcı adı alın, sizin olsun ve koruyun.</string>
+    <string name="kg_names_help_title">Kullanıcı Adları Rehberi</string>
     <string name="kg_next">Ileri</string>
     <string name="kg_previous">Geri</string>
     <string name="kg_use_body">Birincil adınız yapın; K\'in her yerinde bu adla görünürsünüz.</string>

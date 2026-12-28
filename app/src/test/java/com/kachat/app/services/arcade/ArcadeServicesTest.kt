@@ -61,10 +61,12 @@ class ArcadeServicesTest {
     }
 
     @Test
-    fun `2048 is a game, other hosts are not`() {
+    fun `2048 and Blocks are games, other hosts are not`() {
         assertEquals(ArcadeGame.G2048, ArcadeChallenge.parse("kachatarcade://2048?score=5")!!.game)
         assertEquals(ArcadeGame.SNAKE, ArcadeChallenge.parse("KACHATARCADE://Snake")!!.game)
-        assertNull(ArcadeChallenge.parse("kachatarcade://tetris?score=5"))
+        // iOS 5f571d4d
+        assertEquals(ArcadeGame.BLOCKS, ArcadeChallenge.parse("kachatarcade://blocks?score=5")!!.game)
+        assertNull(ArcadeChallenge.parse("kachatarcade://pong?score=5"))
         assertNull(ArcadeChallenge.parse("kachatchess://bot/3"))
     }
 

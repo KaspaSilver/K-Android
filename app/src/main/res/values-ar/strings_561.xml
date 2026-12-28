@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">تمت إعادة هديتك</string>
+    <string name="s561_is_yours_again">عادت %1$s لك.</string>
+    <string name="s561_invite_canceled">أُلغيت دعوتك</string>
+    <string name="s561_invite_nobody">لم يفتح أحد دعوتك</string>
+    <string name="s561_invite_back_to_pot">عادت الكاسبا الخاصة بها إلى الصندوق المشترك.</string>
+    <string name="s561_blocks">مكعبات</string>
+    <string name="s561_blocks_about">املأ الصفوف لإزالتها قبل أن تصل الكومة إلى الأعلى. تُسجَّل النتائج على Kaspa.</string>
+    <string name="s561_blocks_how">اضغط على اللوحة لتدوير القطعة، واسحب لتحريكها، واسحب لأسفل لإسقاطها.</string>
+    <string name="s561_rows">الصفوف</string>
+    <string name="s561_level">المستوى</string>
+    <string name="s561_next_piece">القطعة التالية</string>
+    <string name="s561_turn_piece">تدوير القطعة</string>
+    <string name="s561_drop_piece">إسقاط القطعة</string>
+    <string name="s561_back_up_now">انسخ احتياطيًا الآن</string>
+    <string name="s561_check_now">تحقق الآن</string>
+    <string name="s561_do_later">لاحقًا</string>
+    <string name="s561_get_kaspa">الحصول على Kaspa</string>
+    <string name="s561_no_results">لا توجد نتائج</string>
+    <string name="s561_what_is_this">ما هذا؟</string>
+    <string name="s561_what_is_chatting_address">ما هو عنوان الدردشة؟</string>
+    <string name="s561_chatting_address_1">إنه العنوان الذي تدردش منه. تصدر رسائلك ومنشوراتك منه، لذا يعرف الناس أنه أنت.</string>
+    <string name="s561_chatting_address_2">كل رسالة هي معاملة على Kaspa برسوم شبكة صغيرة: نحو %1$s للرسالة النصية، وأكثر للصور والرسائل الصوتية.</string>
+    <string name="s561_chatting_address_3">%1$s تكفي تمامًا للبدء. إنها تغطي مئات الرسائل.</string>
+    <string name="s561_chatting_address_4">احتفظ هنا بما تحتاجه للدردشة فقط، وبالباقي على عناوينك الأخرى في المحفظة.</string>
+    <string name="s561_add_bot">إضافة بوت</string>
+    <string name="s561_add_bot_hint">تنبيهات السعر وتتبع المحافظ وإجابات عن Kaspa.</string>
+    <string name="s561_add_bot_footer">يرد كل بوت في محادثته الخاصة. احذف أيًا منها في أي وقت وأضفه مجددًا من هنا.</string>
+    <string name="s561_no_bots">لا توجد بوتات بعد</string>
+    <string name="s561_no_bots_note">أضف بوتًا لتلقي تنبيهات السعر أو متابعة محفظة أو عنوان تعدين أو السؤال عن Kaspa.</string>
+    <string name="s561_bot_delete_note">يحذف هذا نهائيًا كل رسالة في هذه المحادثة من هذا الجهاز. يمكنك إضافة البوت مجددًا في أي وقت، لكن رسائله لن تعود.</string>
+    <string name="s561_bot_removed">أُزيل %1$s. أضفه مجددًا في أي وقت من إضافة بوت.</string>
+    <string name="s561_to_vault_current">إلى عنوان الخزنة الحالي</string>
+    <string name="s561_move_it">انقلها</string>
+    <string name="s561_move_where">إلى أين تذهب هذه الكاسبا؟</string>
+    <string name="s561_move_note">أرسل شخص آخر هذا إلى هنا. ليس سحبًا منك، ويمكنك نقله.</string>
+    <string name="s561_tap_to_view_profile">اضغط لعرض الملف الشخصي</string>
+    <string name="s561_guide_help_note">اختر لغتك وعملتك.</string>
+    <string name="s561_usernames_guide">دليل أسماء المستخدم</string>
+    <string name="s561_usernames_guide_note">احجز اسم مستخدم واجعله لك واحتفظ به.</string>
+    <string name="s561_back_up_first">لنسخه احتياطيًا أولًا، سجّل الدخول إليه واضغط على «انسخ احتياطيًا الآن».</string>
+    <string name="s561_posting">جارٍ النشر…</string>
+    <string name="s561_posted">تم النشر</string>
+    <string name="s561_shared_as_post">تمت المشاركة كمنشور</string>
+    <string name="s561_share_as_post">مشاركة كمنشور</string>
+    <string name="s561_search_posts">البحث في المنشورات</string>
+    <string name="s561_profile">الملف الشخصي</string>
+    <string name="s561_shared_profile">شارك ملفًا شخصيًا</string>
+    <string name="s561_shared_post">شارك منشورًا</string>
+    <string name="s561_post_on_k">منشور على K</string>
+    <string name="s561_tap_open_post">اضغط لفتح المنشور.</string>
+    <string name="s561_bad_indexer_url">رابط المفهرس غير صالح</string>
+    <string name="s561_bad_indexer_response">رد غير متوقع من المفهرس</string>
+    <string name="s561_arcade_blurb">شطرنج وسنيك و2048 ومكعبات، النتائج على السلسلة.</string>
+    <string name="s561_posts">المنشورات</string>
+    <string name="s561_received">تم استلام %1$s</string>
+    <string name="s561_received_on">تم استلام %1$s في %2$s</string>
+    <string name="s561_received_tip">تلقيت إكرامية</string>
+    <string name="s561_network_fee">رسوم الشبكة</string>
+    <string name="s561_advanced">متقدم</string>
+    <string name="s561_reply">رد</string>
+    <string name="s561_message">رسالة</string>
+    <string name="s561_open">فتح</string>
+    <string name="s561_add">إضافة</string>
+    <string name="s561_swipe_to_dismiss">اسحب لأعلى للإغلاق</string>
+    <string name="kp_54c45c033f5e" formatted="false">مكعبات</string>
+    <string name="kp_5f3045b4158f" formatted="false">مشاركة كمنشور</string>
+    <string name="kp_20c00d704e69" formatted="false">جارٍ النشر…</string>
+    <string name="kp_301777fff418" formatted="false">تم النشر</string>
+    <string name="kp_ec5b633ada09" formatted="false">تمت المشاركة كمنشور</string>
+    <string name="kp_97aa58238690" formatted="false">املأ الصفوف لإزالتها قبل أن تصل الكومة إلى الأعلى. تُسجَّل النتائج على Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">اضغط على اللوحة لتدوير القطعة، واسحب لتحريكها، واسحب لأسفل لإسقاطها.</string>
+    <string name="kp_52d0b35277ee" formatted="false">الصفوف</string>
+    <string name="kp_95446af8b2e5" formatted="false">القطعة التالية</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">تدوير القطعة</string>
+    <string name="kp_0f592a2e8634" formatted="false">إسقاط القطعة</string>
+    <string name="kp_f4f00acdfc11" formatted="false">المستوى</string>
+</resources>

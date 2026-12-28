@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">המתנה שלך הוחזרה</string>
+    <string name="s561_is_yours_again">%1$s שוב שלך.</string>
+    <string name="s561_invite_canceled">ההזמנה שלך בוטלה</string>
+    <string name="s561_invite_nobody">אף אחד לא פתח את ההזמנה שלך</string>
+    <string name="s561_invite_back_to_pot">ה-Kaspa שלה חזר לקופה המשותפת.</string>
+    <string name="s561_blocks">בלוקים</string>
+    <string name="s561_blocks_about">מלאו שורות כדי לנקות אותן לפני שהערימה מגיעה למעלה. הניקוד נרשם ב-Kaspa.</string>
+    <string name="s561_blocks_how">הקישו על הלוח כדי לסובב חלק, גררו כדי להזיז, החליקו למטה כדי להפיל.</string>
+    <string name="s561_rows">שורות</string>
+    <string name="s561_level">שלב</string>
+    <string name="s561_next_piece">החלק הבא</string>
+    <string name="s561_turn_piece">סיבוב החלק</string>
+    <string name="s561_drop_piece">הפלת החלק</string>
+    <string name="s561_back_up_now">גבה עכשיו</string>
+    <string name="s561_check_now">בדוק עכשיו</string>
+    <string name="s561_do_later">אחר כך</string>
+    <string name="s561_get_kaspa">השגת Kaspa</string>
+    <string name="s561_no_results">אין תוצאות</string>
+    <string name="s561_what_is_this">מה זה?</string>
+    <string name="s561_what_is_chatting_address">מהי כתובת הצ\'אט?</string>
+    <string name="s561_chatting_address_1">זו הכתובת שממנה אתם משוחחים. ההודעות והפוסטים שלכם יוצאים ממנה, ולכן אנשים יודעים שזה אתם.</string>
+    <string name="s561_chatting_address_2">כל הודעה היא עסקת Kaspa עם עמלת רשת קטנה: בערך %1$s להודעת טקסט, ויותר לתמונות ולהודעות קוליות.</string>
+    <string name="s561_chatting_address_3">%1$s מספיק בהחלט להתחלה. זה מכסה מאות הודעות.</string>
+    <string name="s561_chatting_address_4">השאירו כאן רק מה שצריך לצ\'אט, ואת השאר בכתובות האחרות שלכם בארנק.</string>
+    <string name="s561_add_bot">הוספת בוט</string>
+    <string name="s561_add_bot_hint">התראות מחיר, מעקב אחר ארנקים ותשובות על Kaspa.</string>
+    <string name="s561_add_bot_footer">כל בוט עונה בצ\'אט משלו. אפשר למחוק בכל עת ולהוסיף שוב מכאן.</string>
+    <string name="s561_no_bots">אין עדיין בוטים</string>
+    <string name="s561_no_bots_note">הוסף בוט כדי לקבל התראות מחיר, לעקוב אחר ארנק או כתובת כרייה, או לשאול על Kaspa.</string>
+    <string name="s561_bot_delete_note">פעולה זו מוחקת לצמיתות את כל ההודעות בצ\'אט הזה מהמכשיר הזה. אפשר להוסיף שוב את הבוט בכל עת, אבל לא את ההודעות שלו.</string>
+    <string name="s561_bot_removed">הבוט %1$s הוסר. אפשר להוסיף אותו שוב בכל עת דרך הוספת בוט.</string>
+    <string name="s561_to_vault_current">לכתובת הנוכחית של הכספת</string>
+    <string name="s561_move_it">העברה</string>
+    <string name="s561_move_where">לאן להעביר את ה-Kaspa הזה?</string>
+    <string name="s561_move_note">מישהו אחר שלח את זה לכאן. זו לא משיכה שלך, ואפשר להעביר את זה.</string>
+    <string name="s561_tap_to_view_profile">הקש כדי לראות את הפרופיל</string>
+    <string name="s561_guide_help_note">בחרו את השפה והמטבע שלכם.</string>
+    <string name="s561_usernames_guide">מדריך שמות משתמש</string>
+    <string name="s561_usernames_guide_note">תבעו שם משתמש, הפכו אותו לשלכם ושמרו עליו.</string>
+    <string name="s561_back_up_first">כדי לגבות אותו קודם, התחבר אליו והקש על \"גבה עכשיו\".</string>
+    <string name="s561_posting">מפרסם…</string>
+    <string name="s561_posted">פורסם</string>
+    <string name="s561_shared_as_post">שותף כפוסט</string>
+    <string name="s561_share_as_post">שיתוף כפוסט</string>
+    <string name="s561_search_posts">חיפוש בפוסטים</string>
+    <string name="s561_profile">פרופיל</string>
+    <string name="s561_shared_profile">שיתף פרופיל</string>
+    <string name="s561_shared_post">שיתף פוסט</string>
+    <string name="s561_post_on_k">פוסט ב-K</string>
+    <string name="s561_tap_open_post">הקישו כדי לפתוח את הפוסט.</string>
+    <string name="s561_bad_indexer_url">כתובת האינדקסר לא תקינה</string>
+    <string name="s561_bad_indexer_response">תגובה לא צפויה מהאינדקסר</string>
+    <string name="s561_arcade_blurb">שחמט, סנייק, 2048 ובלוקים, ניקוד על השרשרת.</string>
+    <string name="s561_posts">פוסטים</string>
+    <string name="s561_received">התקבלו %1$s</string>
+    <string name="s561_received_on">התקבלו %1$s ב-%2$s</string>
+    <string name="s561_received_tip">התקבל טיפ</string>
+    <string name="s561_network_fee">עמלת רשת</string>
+    <string name="s561_advanced">מתקדם</string>
+    <string name="s561_reply">השב</string>
+    <string name="s561_message">הוֹדָעָה</string>
+    <string name="s561_open">פתיחה</string>
+    <string name="s561_add">הוסף</string>
+    <string name="s561_swipe_to_dismiss">החליקו למעלה כדי לסגור</string>
+    <string name="kp_54c45c033f5e" formatted="false">בלוקים</string>
+    <string name="kp_5f3045b4158f" formatted="false">שיתוף כפוסט</string>
+    <string name="kp_20c00d704e69" formatted="false">מפרסם…</string>
+    <string name="kp_301777fff418" formatted="false">פורסם</string>
+    <string name="kp_ec5b633ada09" formatted="false">שותף כפוסט</string>
+    <string name="kp_97aa58238690" formatted="false">מלאו שורות כדי לנקות אותן לפני שהערימה מגיעה למעלה. הניקוד נרשם ב-Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">הקישו על הלוח כדי לסובב חלק, גררו כדי להזיז, החליקו למטה כדי להפיל.</string>
+    <string name="kp_52d0b35277ee" formatted="false">שורות</string>
+    <string name="kp_95446af8b2e5" formatted="false">החלק הבא</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">סיבוב החלק</string>
+    <string name="kp_0f592a2e8634" formatted="false">הפלת החלק</string>
+    <string name="kp_f4f00acdfc11" formatted="false">שלב</string>
+</resources>

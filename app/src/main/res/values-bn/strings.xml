@@ -259,7 +259,7 @@
     <string name="coming_soon">শীঘ্রই আসছে</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">শুরুর সম্পূর্ণ পরিচিতি: ওয়ালেট, চ্যাট, পেমেন্ট ও আরও অনেক কিছু।</string>
+    <string name="kg_welcome_body">আপনার ভাষা ও মুদ্রা বেছে নিন।</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">নেটওয়ার্ক ফি</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1018,7 +1018,7 @@
     <string name="unsilence">নীরবতা সরান</string>
     <string name="silence">নীরব করুন</string>
     <string name="pin">পিন করুন</string>
-    <string name="shared_a_kachat_profile">একটি KaChat প্রোফাইল শেয়ার করেছেন</string>
+    <string name="shared_a_kachat_profile">একটি প্রোফাইল শেয়ার করেছেন</string>
     <string name="chess_game">♟️ দাবা খেলা - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ দাবা খেলা</string>
     <string name="you_reacted_to_your_message">আপনি আপনার বার্তায় প্রতিক্রিয়া জানিয়েছেন</string>
@@ -1198,9 +1198,9 @@
     <string name="search_again">আবার খুঁজুন</string>
     <string name="skip_search_import_address_0">খোঁজা বাদ দিন: ঠিকানা #0-এ ইমপোর্ট করুন</string>
     <string name="archive_not_encrypted">এই ফাইলটি এনক্রিপ্টেড KaChat আর্কাইভ নয়, তাই এটি ইমপোর্ট করা যাবে না।</string>
-    <string name="a_post_on_kapost">KaPost-এ একটি পোস্ট</string>
-    <string name="tap_to_open_it_in_kapost">KaPost-এ খুলতে ট্যাপ করুন।</string>
-    <string name="shared_a_kapost">একটি KaPost পোস্ট শেয়ার করেছেন</string>
+    <string name="a_post_on_kapost">K-এ একটি পোস্ট</string>
+    <string name="tap_to_open_it_in_kapost">পোস্টটি খুলতে ট্যাপ করুন।</string>
+    <string name="shared_a_kapost">একটি পোস্ট শেয়ার করেছেন</string>
     <string name="not_sent_you_switched_accounts">পাঠানো হয়নি: পাঠানোর আগে আপনি অ্যাকাউন্ট বদলেছেন।</string>
     <string name="play_it_again">আবার খেলুন</string>
     <string name="couldnt_look_up_name_try_again">এই মুহূর্তে %1$s খোঁজা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।</string>

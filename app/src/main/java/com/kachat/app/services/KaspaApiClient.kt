@@ -24,7 +24,8 @@ data class BalancesRequest(
 
 /** `GET addresses/{address}/transactions-count`: how many transactions the address has. */
 data class TransactionsCountResponse(
-    val total: Int
+    /** Null when the answer carries no count: unknown, never "no history". */
+    val total: Int? = null
 )
 
 /** Request body for the batched `POST addresses/active` endpoint. */

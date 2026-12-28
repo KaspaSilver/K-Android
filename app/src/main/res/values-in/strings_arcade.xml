@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">Mengganti periode papan peringkat</string>
     <string name="arcade_board_unreachable">Papan peringkat tidak dapat dimuat. Tarik ke bawah untuk mencoba lagi.</string>
     <string name="arcade_board_empty">Belum ada skor. Jadilah yang pertama.</string>
-    <string name="arcade_posted">Diposting ke KaPost</string>
+    <string name="arcade_posted">Diposting</string>
     <string name="arcade_game_over">Permainan Selesai</string>
     <string name="arcade_play_again">Main Lagi</string>
-    <string name="arcade_posting">Memposting ke KaPost…</string>
-    <string name="arcade_shared">Dibagikan ke KaPost</string>
+    <string name="arcade_posting">Memposting…</string>
+    <string name="arcade_shared">Dibagikan sebagai postingan</string>
     <string name="arcade_retry_stamp">Coba catat lagi</string>
     <string name="arcade_stamping">Mencatat skor di Kaspa…</string>
     <string name="arcade_stamped">Skor tercatat di Kaspa</string>

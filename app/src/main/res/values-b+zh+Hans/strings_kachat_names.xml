@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">请在到期前续期。每个名称都会显示到期时间。</string>
     <string name="kg_keep_title">保留它</string>
     <string name="kg_keep_transfer">你可以转让它、挂牌出售，或接受报价。</string>
-    <string name="kg_names_help_body">认领一个 .kachat 名称，让它成为你的名字并保留它。</string>
-    <string name="kg_names_help_title">.kachat 名称指南</string>
+    <string name="kg_names_help_body">认领一个用户名，让它属于你并保留它。</string>
+    <string name="kg_names_help_title">用户名指南</string>
     <string name="kg_next">下一步</string>
     <string name="kg_previous">上一步</string>
     <string name="kg_use_body">设为主名称后，你在 K 各处都以它显示。</string>

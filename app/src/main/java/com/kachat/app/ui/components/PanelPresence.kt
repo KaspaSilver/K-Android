@@ -5,6 +5,8 @@ import java.lang.ref.WeakReference
 /** Something that draws one of the app's panels, and whether it's up now. */
 interface PanelHolder {
     val isPanelUp: Boolean
+    /** It's up, and only one of its choices closes it (iOS f4e704f4 `mustAnswer`). */
+    val mustAnswer: Boolean get() = false
 }
 
 /**
@@ -31,6 +33,10 @@ object PanelPresence {
 
     /** A panel menu or question is up somewhere (the starter tips wait for it, iOS 1c54aa68, audit 2026-12-10 L1). */
     val isAnyUp: Boolean get() = holder?.get()?.isPanelUp == true
+
+    /** A question drawn in its screen (a card's trash) is waiting for its answer: the dock around it stays where it is
+     *  (iOS f4e704f4 `PanelGuard`; a [PanelQuestion] is in its own window, over the dock). */
+    val mustAnswer: Boolean get() = holder?.get()?.mustAnswer == true
 
     /** For tests. */
     internal fun reset() {

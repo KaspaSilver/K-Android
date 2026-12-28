@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">מחליף את תקופת טבלת המובילים</string>
     <string name="arcade_board_unreachable">לא ניתן היה לטעון את טבלת המובילים. משכו למטה כדי לנסות שוב.</string>
     <string name="arcade_board_empty">עדיין אין ניקוד. היו הראשונים.</string>
-    <string name="arcade_posted">פורסם ב-KaPost</string>
+    <string name="arcade_posted">פורסם</string>
     <string name="arcade_game_over">המשחק נגמר</string>
     <string name="arcade_play_again">שחק שוב</string>
-    <string name="arcade_posting">מפרסם ב-KaPost…</string>
-    <string name="arcade_shared">שותף ב-KaPost</string>
+    <string name="arcade_posting">מפרסם…</string>
+    <string name="arcade_shared">שותף כפוסט</string>
     <string name="arcade_retry_stamp">ניסיון רישום חוזר</string>
     <string name="arcade_stamping">רושם את הניקוד ב-Kaspa…</string>
     <string name="arcade_stamped">הניקוד נרשם ב-Kaspa</string>

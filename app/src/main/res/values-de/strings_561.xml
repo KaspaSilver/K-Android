@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Dein Geschenk wurde zurückgeholt</string>
+    <string name="s561_is_yours_again">%1$s gehören wieder dir.</string>
+    <string name="s561_invite_canceled">Deine Einladung wurde abgebrochen</string>
+    <string name="s561_invite_nobody">Niemand hat deine Einladung geöffnet</string>
+    <string name="s561_invite_back_to_pot">Ihr Kaspa ist zurück im gemeinsamen Topf.</string>
+    <string name="s561_blocks">Blöcke</string>
+    <string name="s561_blocks_about">Fülle Reihen, um sie zu löschen, bevor der Stapel oben ankommt. Punktzahlen kommen auf Kaspa.</string>
+    <string name="s561_blocks_how">Tippe aufs Spielfeld, um ein Teil zu drehen, ziehe, um es zu bewegen, wische nach unten, um es fallen zu lassen.</string>
+    <string name="s561_rows">Reihen</string>
+    <string name="s561_level">Level</string>
+    <string name="s561_next_piece">Nächstes Teil</string>
+    <string name="s561_turn_piece">Teil drehen</string>
+    <string name="s561_drop_piece">Teil fallen lassen</string>
+    <string name="s561_back_up_now">Jetzt sichern</string>
+    <string name="s561_check_now">Jetzt prüfen</string>
+    <string name="s561_do_later">Später</string>
+    <string name="s561_get_kaspa">Kaspa erhalten</string>
+    <string name="s561_no_results">Keine Ergebnisse</string>
+    <string name="s561_what_is_this">Was ist das?</string>
+    <string name="s561_what_is_chatting_address">Was ist die Chat-Adresse?</string>
+    <string name="s561_chatting_address_1">Das ist die Adresse, von der aus du chattest. Deine Nachrichten und Beiträge kommen von ihr, daher wissen andere, dass du es bist.</string>
+    <string name="s561_chatting_address_2">Jede Nachricht ist eine Kaspa-Transaktion mit einer kleinen Netzwerkgebühr: etwa %1$s für einen Text, mehr für Fotos und Sprachnachrichten.</string>
+    <string name="s561_chatting_address_3">%1$s reichen für den Anfang völlig. Das deckt Hunderte Nachrichten ab.</string>
+    <string name="s561_chatting_address_4">Behalte hier nur, was du zum Chatten brauchst, und den Rest auf deinen anderen Adressen in der Wallet.</string>
+    <string name="s561_add_bot">Bot hinzufügen</string>
+    <string name="s561_add_bot_hint">Preisalarme, Wallet-Überwachung und Antworten zu Kaspa.</string>
+    <string name="s561_add_bot_footer">Jeder Bot antwortet in seinem eigenen Chat. Du kannst einen jederzeit löschen und hier wieder hinzufügen.</string>
+    <string name="s561_no_bots">Noch keine Bots</string>
+    <string name="s561_no_bots_note">Füge einen hinzu, um Preisalarme zu bekommen, einer Wallet- oder Mining-Adresse zu folgen oder Fragen zu Kaspa zu stellen.</string>
+    <string name="s561_bot_delete_note">Dadurch werden alle Nachrichten in diesem Chat dauerhaft von diesem Gerät gelöscht. Den Bot kannst du jederzeit wieder hinzufügen, seine Nachrichten nicht.</string>
+    <string name="s561_bot_removed">%1$s entfernt. Du kannst ihn jederzeit über Bot hinzufügen wieder hinzufügen.</string>
+    <string name="s561_to_vault_current">An die aktuelle Adresse des Tresors</string>
+    <string name="s561_move_it">Verschieben</string>
+    <string name="s561_move_where">Wohin soll dieses Kaspa?</string>
+    <string name="s561_move_note">Jemand anderes hat das hierher gesendet. Es ist keine Auszahlung von dir, und du kannst es verschieben.</string>
+    <string name="s561_tap_to_view_profile">Tippen, um das Profil anzusehen</string>
+    <string name="s561_guide_help_note">Wähle deine Sprache und Währung.</string>
+    <string name="s561_usernames_guide">Benutzernamen-Leitfaden</string>
+    <string name="s561_usernames_guide_note">Sichere dir einen Benutzernamen, mach ihn zu deinem und behalte ihn.</string>
+    <string name="s561_back_up_first">Um es zuerst zu sichern, melde dich dort an und tippe auf „Jetzt sichern“.</string>
+    <string name="s561_posting">Wird gepostet…</string>
+    <string name="s561_posted">Gepostet</string>
+    <string name="s561_shared_as_post">Als Beitrag geteilt</string>
+    <string name="s561_share_as_post">Als Beitrag teilen</string>
+    <string name="s561_search_posts">Beiträge durchsuchen</string>
+    <string name="s561_profile">Profil</string>
+    <string name="s561_shared_profile">Hat ein Profil geteilt</string>
+    <string name="s561_shared_post">Hat einen Beitrag geteilt</string>
+    <string name="s561_post_on_k">Ein Beitrag auf K</string>
+    <string name="s561_tap_open_post">Tippe, um den Beitrag zu öffnen.</string>
+    <string name="s561_bad_indexer_url">Ungültige Indexer-URL</string>
+    <string name="s561_bad_indexer_response">Unerwartete Antwort vom Indexer</string>
+    <string name="s561_arcade_blurb">Schach, Snake, 2048 und Blöcke, Punktestände on chain.</string>
+    <string name="s561_posts">Beiträge</string>
+    <string name="s561_received">%1$s empfangen</string>
+    <string name="s561_received_on">%1$s empfangen am %2$s</string>
+    <string name="s561_received_tip">Trinkgeld erhalten</string>
+    <string name="s561_network_fee">Netzwerkgebühr</string>
+    <string name="s561_advanced">Erweitert</string>
+    <string name="s561_reply">Antworten</string>
+    <string name="s561_message">Nachricht</string>
+    <string name="s561_open">Öffnen</string>
+    <string name="s561_add">Hinzufügen</string>
+    <string name="s561_swipe_to_dismiss">Zum Schließen nach oben wischen</string>
+    <string name="kp_54c45c033f5e" formatted="false">Blöcke</string>
+    <string name="kp_5f3045b4158f" formatted="false">Als Beitrag teilen</string>
+    <string name="kp_20c00d704e69" formatted="false">Wird gepostet…</string>
+    <string name="kp_301777fff418" formatted="false">Gepostet</string>
+    <string name="kp_ec5b633ada09" formatted="false">Als Beitrag geteilt</string>
+    <string name="kp_97aa58238690" formatted="false">Fülle Reihen, um sie zu löschen, bevor der Stapel oben ankommt. Punktzahlen kommen auf Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Tippe aufs Spielfeld, um ein Teil zu drehen, ziehe, um es zu bewegen, wische nach unten, um es fallen zu lassen.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Reihen</string>
+    <string name="kp_95446af8b2e5" formatted="false">Nächstes Teil</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Teil drehen</string>
+    <string name="kp_0f592a2e8634" formatted="false">Teil fallen lassen</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Level</string>
+</resources>

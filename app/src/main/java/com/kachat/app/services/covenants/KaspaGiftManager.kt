@@ -559,9 +559,12 @@ class KaspaGiftManager @Inject constructor(
             giftLinkWatch.get().announceOpened(GiftLinkWatch.GIFT, outcome.txId.orEmpty(), outcome.opener, outcome.sompi, at, owner = owner)
         }
         // its time ran out and it came home (owner, 2026-12-05; iOS e15d1503): in the bell, and as a banner while it's news,
-        // unless its push (`gift_opened`) already said so
-        if (outcome.entry == KaspaGift.Entry.TAKE_BACK && isOwnGift) {
-            giftLinkWatch.get().announceReturned(address, outcome.txId, outcome.sompi, at, owner)
+        // unless its push (`gift_opened`) already said so. One taken back by hand says it was returned, never opened (iOS
+        // 5f571d4d, owner 2026-12-25)
+        if (wentHome && isOwnGift) {
+            giftLinkWatch.get().announceReturned(
+                address, outcome.txId, outcome.sompi, at, owner, byHand = outcome.entry != KaspaGift.Entry.TAKE_BACK,
+            )
         }
         return state
     }
@@ -668,8 +671,8 @@ class KaspaGiftManager @Inject constructor(
             // known before the network says so: never "Received Kaspa" of its own
             txId = KaspaTransactionId.compute(transaction)
             addressActivityNotifier.get().markOwnTransaction(txId)
-            // one's own gift taken back by hand: its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift
-            // link" either (iOS 1e8a5e22, audit 2026-12-06 M11)
+            // one's own gift taken back by hand: its push (`gift_opened`) says it was returned, never "Nobody opened your gift
+            // link" (iOS 1e8a5e22, audit 2026-12-06 M11; iOS 5f571d4d)
             if (entry == KaspaGift.Entry.OPEN && isOwnGiver(gift.senderAddress, owner)) GiftLinkWatch.noteTakenBack(context, owner, txId)
             // someone else's gift: its note to the giver is owed until a read sees the spend, kept whatever the submit says
             // ([run] asks the chain whether this went or someone else's did; iOS 7d3fc478, audit 2026-12-07-3 M8)

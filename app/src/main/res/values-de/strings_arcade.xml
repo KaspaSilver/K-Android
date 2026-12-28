@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">Wechselt den Zeitraum der Bestenliste</string>
     <string name="arcade_board_unreachable">Die Bestenliste konnte nicht geladen werden. Zum erneuten Versuch nach unten ziehen.</string>
     <string name="arcade_board_empty">Noch keine Punktzahlen. Mach den Anfang.</string>
-    <string name="arcade_posted">Auf KaPost gepostet</string>
+    <string name="arcade_posted">Gepostet</string>
     <string name="arcade_game_over">Spiel vorbei</string>
     <string name="arcade_play_again">Noch einmal spielen</string>
-    <string name="arcade_posting">Wird auf KaPost gepostet…</string>
-    <string name="arcade_shared">Auf KaPost geteilt</string>
+    <string name="arcade_posting">Wird gepostet…</string>
+    <string name="arcade_shared">Als Beitrag geteilt</string>
     <string name="arcade_retry_stamp">Eintrag erneut versuchen</string>
     <string name="arcade_stamping">Punktzahl wird auf Kaspa eingetragen…</string>
     <string name="arcade_stamped">Punktzahl auf Kaspa eingetragen</string>

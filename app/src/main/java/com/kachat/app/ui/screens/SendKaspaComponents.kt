@@ -2,6 +2,7 @@ package com.kachat.app.ui.screens
 
 import com.kachat.app.services.AddressBookManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -663,6 +665,9 @@ fun feeTierLabel(tier: FeeTier): String = stringResource(
  * edited in place) and the fee speed in the fee card. [feeText] is the fee as shown ("0.0001 KAS"), null while unknown. With
  * [onEditFee] (a send's review) the fee shows with an Edit pill that opens the screen's own fee
  * editor ([SendFeeEditorScreen], iOS bc3e1ff3) instead of being typed here.
+ *
+ * On a quiet network that's one line, the fee and Advanced, which opens the rest; busy, it's all there from the start.
+ * Once open it stays open, so nothing moves under a finger (iOS f4e704f4, [sendFeeShowsAll]).
  */
 @Composable
 fun SendFeeControls(
@@ -681,12 +686,33 @@ fun SendFeeControls(
     onEditFee: (() -> Unit)? = null,
     /** A fee of one's own is set: no speed is lit (iOS 7d3fc478 `isCustomFee`, audit 2026-12-08-3 L6). */
     isCustomFee: Boolean = false,
+    /** The Network Fee panels, opened to pick one, and Raise the Fee: always all of it (iOS f4e704f4). */
+    alwaysFull: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
+    val congestion = com.kachat.app.services.NetworkCongestion.shared
+    val networkIsBusy by congestion.isBusy.collectAsState()
+    var isOpen by remember { mutableStateOf(false) }
+    val showsAll = sendFeeShowsAll(alwaysFull, isOpen, networkIsBusy, isCustomFee, isEditingFee, feeTier, canEditFee = onEditFee != null)
+    val showsAllNow by rememberUpdatedState(showsAll)
+    LaunchedEffect(alwaysFull) {
+        if (alwaysFull) return@LaunchedEffect
+        // looked at again on the shared beat, resting in the background (iOS 03fbc59c)
+        while (true) {
+            congestion.refresh()
+            if (showsAllNow || congestion.isBusy.value) {
+                isOpen = true
+                return@LaunchedEffect
+            }
+            com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat()
+            com.kachat.app.util.AppActiveGate.awaitActive()
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
     if (showsCoinControl) UtxoSelectionCard(coinControlSummary, onCoinControl)
-    Column(
+    Box(Modifier.fillMaxWidth().animateContentSize(tween(200))) {
+    if (!showsAll) ShortFeeCard(isEstimatingFee, feeText, onAdvanced = { isOpen = true }) else Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -790,6 +816,66 @@ fun SendFeeControls(
         )
     }
     }
+    }
+}
+
+/** Whether [SendFeeControls] shows all of it rather than the one line (iOS f4e704f4 `showsAll`): a fee that isn't the
+ *  normal one is never tucked away, and neither is one there's no editor for. */
+internal fun sendFeeShowsAll(
+    alwaysFull: Boolean,
+    isOpen: Boolean,
+    networkIsBusy: Boolean,
+    isCustomFee: Boolean,
+    isEditingFee: Boolean,
+    feeTier: FeeTier,
+    canEditFee: Boolean,
+): Boolean = alwaysFull || isOpen || networkIsBusy || isCustomFee || isEditingFee || feeTier != FeeTier.NORMAL || !canEditFee
+
+/** The fee on a quiet network: one line, and Advanced for the speeds and Edit (iOS f4e704f4 `shortFeeCard`). */
+@Composable
+private fun ShortFeeCard(isEstimatingFee: Boolean, feeText: String?, onAdvanced: () -> Unit) {
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .sendKaspaGlass(20.dp)
+            .padding(14.dp),
+    ) {
+        Text(stringResource(R.string.network_fee), color = colors.textPrimary, fontSize = 15.sp, maxLines = 1)
+        Box(contentAlignment = Alignment.CenterEnd, modifier = Modifier.weight(1f)) {
+            if (isEstimatingFee) {
+                com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(16.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+            } else {
+                // smaller when the line is tight
+                CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontFeatureSettings = "tnum")) {
+                    KachatFitText(
+                        feeText ?: "—",
+                        color = if (feeText == null) colors.textSecondary else colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.s561_advanced),
+            color = KaspaTeal,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(KaspaTeal.copy(alpha = 0.15f))
+                .clickable(role = Role.Button) {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    onAdvanced()
+                }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
 }
 
 /** iOS SendFeeControls.utxoSelectionCard: one tappable glass card - an accent circle with the
@@ -869,6 +955,43 @@ private fun SendFeeTierPicker(selected: FeeTier?, onSelect: (FeeTier) -> Unit) {
                 )
             }
         }
+    }
+}
+
+/**
+ * The fee speeds alone, for a Review that already shows its fee (multisig): there from the start on a busy network, behind
+ * Advanced on a quiet one, as [SendFeeControls] (iOS f4e704f4 `SendFeeSpeeds`).
+ */
+@Composable
+fun SendFeeSpeeds(tier: FeeTier, onTierChange: (FeeTier) -> Unit, modifier: Modifier = Modifier) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val congestion = com.kachat.app.services.NetworkCongestion.shared
+    val networkIsBusy by congestion.isBusy.collectAsState()
+    var isOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { congestion.refresh() }
+    if (isOpen || networkIsBusy || tier != FeeTier.NORMAL) {
+        // once shown it stays, so nothing moves under a finger
+        LaunchedEffect(Unit) { isOpen = true }
+        com.kachat.app.ui.screens.coldstorage.ColdSegmentedPicker(
+            titles = FeeTier.entries.map { feeTierLabel(it) },
+            selected = tier.ordinal,
+            onSelect = { index -> onTierChange(FeeTier.entries[index]) },
+            modifier = modifier.fillMaxWidth(),
+        )
+    } else {
+        Text(
+            stringResource(R.string.s561_advanced),
+            color = KaspaTeal,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    isOpen = true
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        )
     }
 }
 

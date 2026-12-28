@@ -146,6 +146,19 @@ class Cov1c54Test {
         assertEquals(listOf(named, nameless), grouped.getValue(giver.lowercase()))
     }
 
+    @Test
+    fun `coins without an address get the asked one filled in, and one on none of them is left out`() {
+        val named = coin(txId(1), 0, KAS, KachatNames.unhex(KaspaAddress.getScriptPublicKey(giver)), giver)
+        val nameless = coin(txId(2), 0, KAS, KachatNames.unhex(KaspaAddress.getScriptPublicKey(opener)), "")
+        val stranger = coin(txId(3), 0, KAS, byteArrayOf(1, 2), "")
+        val filled = UtxosByAddress.filled(listOf(named, nameless, stranger), listOf(giver, opener))
+        assertEquals(setOf(named, nameless.copy(address = opener.lowercase())), filled.toSet())
+        assertEquals(2, filled.size)
+        // every coin names its own: they come back as they were
+        val whole = listOf(named)
+        assertSame(whole, UtxosByAddress.filled(whole, listOf(giver, opener)))
+    }
+
     // Invites made on another device (owner 2026-12-10)
 
     @Test

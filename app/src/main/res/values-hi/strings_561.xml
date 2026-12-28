@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">आपका उपहार लौटा दिया गया</string>
+    <string name="s561_is_yours_again">%1$s फिर आपका है।</string>
+    <string name="s561_invite_canceled">आपका आमंत्रण रद्द किया गया</string>
+    <string name="s561_invite_nobody">किसी ने आपका आमंत्रण नहीं खोला</string>
+    <string name="s561_invite_back_to_pot">इसका Kaspa साझा कोष में लौट गया।</string>
+    <string name="s561_blocks">ब्लॉक्स</string>
+    <string name="s561_blocks_about">ढेर ऊपर तक पहुँचने से पहले पंक्तियाँ भरकर उन्हें हटाएँ। स्कोर Kaspa पर दर्ज होते हैं।</string>
+    <string name="s561_blocks_how">टुकड़ा घुमाने के लिए बोर्ड पर टैप करें, हिलाने के लिए खींचें, गिराने के लिए नीचे स्वाइप करें।</string>
+    <string name="s561_rows">पंक्तियाँ</string>
+    <string name="s561_level">लेवल</string>
+    <string name="s561_next_piece">अगला टुकड़ा</string>
+    <string name="s561_turn_piece">टुकड़ा घुमाएँ</string>
+    <string name="s561_drop_piece">टुकड़ा गिराएँ</string>
+    <string name="s561_back_up_now">अभी बैकअप लें</string>
+    <string name="s561_check_now">अभी जाँचें</string>
+    <string name="s561_do_later">बाद में</string>
+    <string name="s561_get_kaspa">Kaspa पाएं</string>
+    <string name="s561_no_results">कोई नतीजा नहीं</string>
+    <string name="s561_what_is_this">यह क्या है?</string>
+    <string name="s561_what_is_chatting_address">चैट पता क्या है?</string>
+    <string name="s561_chatting_address_1">यह वह पता है जिससे आप चैट करते हैं। आपके संदेश और पोस्ट इसी से जाते हैं, इसलिए लोग जानते हैं कि यह आप हैं।</string>
+    <string name="s561_chatting_address_2">हर संदेश एक Kaspa लेनदेन है, जिस पर छोटा नेटवर्क शुल्क लगता है: एक टेक्स्ट के लिए लगभग %1$s, फ़ोटो और वॉइस नोट के लिए ज़्यादा।</string>
+    <string name="s561_chatting_address_3">शुरू करने के लिए %1$s काफ़ी है। इससे सैकड़ों संदेश भेजे जा सकते हैं।</string>
+    <string name="s561_chatting_address_4">यहाँ सिर्फ़ उतना रखें जितना चैट के लिए चाहिए, बाकी वॉलेट में अपने दूसरे पतों पर रखें।</string>
+    <string name="s561_add_bot">बॉट जोड़ें</string>
+    <string name="s561_add_bot_hint">कीमत अलर्ट, वॉलेट ट्रैकिंग और Kaspa के बारे में जवाब।</string>
+    <string name="s561_add_bot_footer">हर बॉट अपनी अलग चैट में जवाब देता है। किसी को भी कभी भी हटाएं और यहां से फिर जोड़ें।</string>
+    <string name="s561_no_bots">अभी कोई बॉट नहीं</string>
+    <string name="s561_no_bots_note">कीमत अलर्ट पाने, किसी वॉलेट या माइनिंग पते पर नज़र रखने या Kaspa के बारे में पूछने के लिए एक जोड़ें।</string>
+    <string name="s561_bot_delete_note">यह इस चैट के सभी संदेश इस डिवाइस से हमेशा के लिए हटा देता है। बॉट को कभी भी फिर जोड़ा जा सकता है, पर उसके संदेश वापस नहीं आएंगे।</string>
+    <string name="s561_bot_removed">%1$s हटाया गया। बॉट जोड़ें से कभी भी फिर जोड़ें।</string>
+    <string name="s561_to_vault_current">तिजोरी के मौजूदा पते पर</string>
+    <string name="s561_move_it">इसे ले जाएँ</string>
+    <string name="s561_move_where">यह Kaspa कहाँ जाए?</string>
+    <string name="s561_move_note">यह किसी और ने यहाँ भेजा है। यह आपकी निकासी नहीं है, और आप इसे ले जा सकते हैं।</string>
+    <string name="s561_tap_to_view_profile">प्रोफ़ाइल देखने के लिए टैप करें</string>
+    <string name="s561_guide_help_note">अपनी भाषा और मुद्रा चुनें।</string>
+    <string name="s561_usernames_guide">उपयोगकर्ता नाम गाइड</string>
+    <string name="s561_usernames_guide_note">एक उपयोगकर्ता नाम क्लेम करें, उसे अपना बनाएँ और बनाए रखें।</string>
+    <string name="s561_back_up_first">पहले बैकअप लेने के लिए, उसमें साइन इन करें और \"अभी बैकअप लें\" पर टैप करें।</string>
+    <string name="s561_posting">पोस्ट हो रहा है…</string>
+    <string name="s561_posted">पोस्ट हुआ</string>
+    <string name="s561_shared_as_post">पोस्ट के रूप में शेयर किया</string>
+    <string name="s561_share_as_post">पोस्ट के रूप में साझा करें</string>
+    <string name="s561_search_posts">पोस्ट में खोजें</string>
+    <string name="s561_profile">प्रोफ़ाइल</string>
+    <string name="s561_shared_profile">एक प्रोफ़ाइल शेयर की</string>
+    <string name="s561_shared_post">एक पोस्ट शेयर की</string>
+    <string name="s561_post_on_k">K पर एक पोस्ट</string>
+    <string name="s561_tap_open_post">पोस्ट खोलने के लिए टैप करें।</string>
+    <string name="s561_bad_indexer_url">इंडेक्सर URL अमान्य</string>
+    <string name="s561_bad_indexer_response">इंडेक्सर से अनपेक्षित जवाब</string>
+    <string name="s561_arcade_blurb">शतरंज, स्नेक, 2048 और ब्लॉक्स, स्कोर चेन पर।</string>
+    <string name="s561_posts">पोस्ट</string>
+    <string name="s561_received">%1$s प्राप्त हुए</string>
+    <string name="s561_received_on">%1$s प्राप्त हुआ (%2$s)</string>
+    <string name="s561_received_tip">टिप मिली</string>
+    <string name="s561_network_fee">नेटवर्क शुल्क</string>
+    <string name="s561_advanced">उन्नत</string>
+    <string name="s561_reply">जवाब दें</string>
+    <string name="s561_message">संदेश</string>
+    <string name="s561_open">खोलें</string>
+    <string name="s561_add">जोड़ें</string>
+    <string name="s561_swipe_to_dismiss">हटाने के लिए ऊपर स्वाइप करें</string>
+    <string name="kp_54c45c033f5e" formatted="false">ब्लॉक्स</string>
+    <string name="kp_5f3045b4158f" formatted="false">पोस्ट के रूप में साझा करें</string>
+    <string name="kp_20c00d704e69" formatted="false">पोस्ट हो रहा है…</string>
+    <string name="kp_301777fff418" formatted="false">पोस्ट हुआ</string>
+    <string name="kp_ec5b633ada09" formatted="false">पोस्ट के रूप में शेयर किया</string>
+    <string name="kp_97aa58238690" formatted="false">ढेर ऊपर तक पहुँचने से पहले पंक्तियाँ भरकर उन्हें हटाएँ। स्कोर Kaspa पर दर्ज होते हैं।</string>
+    <string name="kp_8c4d43874df2" formatted="false">टुकड़ा घुमाने के लिए बोर्ड पर टैप करें, हिलाने के लिए खींचें, गिराने के लिए नीचे स्वाइप करें।</string>
+    <string name="kp_52d0b35277ee" formatted="false">पंक्तियाँ</string>
+    <string name="kp_95446af8b2e5" formatted="false">अगला टुकड़ा</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">टुकड़ा घुमाएँ</string>
+    <string name="kp_0f592a2e8634" formatted="false">टुकड़ा गिराएँ</string>
+    <string name="kp_f4f00acdfc11" formatted="false">लेवल</string>
+</resources>

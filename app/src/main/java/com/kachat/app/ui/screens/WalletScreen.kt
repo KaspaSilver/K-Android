@@ -142,8 +142,6 @@ fun WalletScreen(
     val knownChattingSompi by viewModel.knownChattingSompi.collectAsState()
     /** Every revealed spending address together. Null until it's known, which shows as a dash. */
     val spendingTotalSompi by viewModel.spendingTotalSompi.collectAsState()
-    val backupConfirmedAt by viewModel.accountBackupStatus.confirmedAt.collectAsState()
-    val backupPendingAddresses by viewModel.accountBackupStatus.pendingAddresses.collectAsState()
     var action by remember { mutableStateOf<WalletAction?>(null) }
     /** Wallet's Notifications card, tapped: the list, pushed (iOS 5b7c772c `isPushed`). */
     var showNotifications by remember { mutableStateOf(false) }
@@ -283,6 +281,10 @@ fun WalletScreen(
         )
     }
 
+    // This account has a trade in Buy/Sell History: its button shows only then (iOS 0cfb9cd4, owner 2026-12-25)
+    val headerSwaps = hiltViewModel<com.kachat.app.viewmodels.SwapViewModel>().service
+    val hasTrades by remember(headerSwaps) { androidx.compose.runtime.derivedStateOf { headerSwaps.history.isNotEmpty() } }
+
     // Notifications (Kaspa and kUSDT received), for the Notifications page.
     val notifCenterVm: com.kachat.app.viewmodels.NotificationCenterViewModel = hiltViewModel()
 
@@ -308,13 +310,16 @@ fun WalletScreen(
             MainPageHeader(
                 title = stringResource(R.string.wallet_title),
                 balanceLabel = {
-                    BalanceLabelRow(
-                        if (walletValuesHidden) com.kachat.app.ui.screens.portfolio.MASKED_AMOUNT
-                        else knownChattingSompi?.let { KaspaUnit.amount(it) } ?: "-- ${KaspaUnit.symbol}",
-                        isMasked = walletValuesHidden,
-                    )
+                    // with no button at the left, one line of the fund button is too wide to stay in the middle beside
+                    // the eye: it wraps to two there, as on Chats (iOS 0cfb9cd4)
+                    Box(Modifier.widthIn(max = if (hasTrades) androidx.compose.ui.unit.Dp.Unspecified else 230.dp)) {
+                        BalanceLabelRow(
+                            if (walletValuesHidden) com.kachat.app.ui.screens.portfolio.MASKED_AMOUNT
+                            else knownChattingSompi?.let { KaspaUnit.amount(it) } ?: "-- ${KaspaUnit.symbol}",
+                            isMasked = walletValuesHidden,
+                        )
+                    }
                 },
-                // No backup strip: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
                 // The eye hides every amount on this screen but Kaspa's price (iOS 217f59ed, owner 2026-12-09).
                 actions = {
                     ToolbarIconButton(
@@ -326,17 +331,20 @@ fun WalletScreen(
                         },
                     )
                 },
-                // Buy/Sell History, at the top left (iOS 63daa3ed, owner 2026-12-10; a square before, which is Covenants now)
-                leadingActions = {
-                    ToolbarIconButton(
-                        Icons.Filled.History,
-                        contentDescription = stringResource(R.string.buysell_history),
-                        onClick = {
-                            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                            swapStart = SwapStart.HISTORY
-                        },
-                    )
-                },
+                // Buy/Sell History, at the top left (iOS 63daa3ed, owner 2026-12-10; a square before, which is Covenants now),
+                // only with a trade in it (iOS 0cfb9cd4, owner 2026-12-25)
+                leadingActions = if (hasTrades) {
+                    {
+                        ToolbarIconButton(
+                            Icons.Filled.History,
+                            contentDescription = stringResource(R.string.buysell_history),
+                            onClick = {
+                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                swapStart = SwapStart.HISTORY
+                            },
+                        )
+                    }
+                } else null,
             )
         },
     ) { padding ->
@@ -407,9 +415,6 @@ fun WalletScreen(
                                 fontSize = 13.sp,
                             )
                         }
-                    }
-                    if (remember(current, backupConfirmedAt, backupPendingAddresses) { viewModel.accountBackupStatus.isHygieneDue(current) }) {
-                        BackupHygieneCard { navController.navigate("backup_hygiene") }
                     }
                     // (Claim Testnet Kaspa is in Transact since iOS 1b1327c7, owner 2026-12-14: a card here before.)
                     }

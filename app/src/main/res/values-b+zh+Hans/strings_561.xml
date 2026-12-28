@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">你的礼物已归还</string>
+    <string name="s561_is_yours_again">%1$s 重新归你。</string>
+    <string name="s561_invite_canceled">你的邀请已取消</string>
+    <string name="s561_invite_nobody">没有人打开你的邀请</string>
+    <string name="s561_invite_back_to_pot">其中的 Kaspa 已退回共享池。</string>
+    <string name="s561_blocks">方块</string>
+    <string name="s561_blocks_about">在方块堆到顶部之前填满整行来消除。分数会记录到 Kaspa。</string>
+    <string name="s561_blocks_how">轻点游戏区域旋转方块，拖动以移动，向下轻扫以落下。</string>
+    <string name="s561_rows">行数</string>
+    <string name="s561_level">等级</string>
+    <string name="s561_next_piece">下一个方块</string>
+    <string name="s561_turn_piece">旋转方块</string>
+    <string name="s561_drop_piece">落下方块</string>
+    <string name="s561_back_up_now">立即备份</string>
+    <string name="s561_check_now">立即检查</string>
+    <string name="s561_do_later">稍后</string>
+    <string name="s561_get_kaspa">获取 Kaspa</string>
+    <string name="s561_no_results">无结果</string>
+    <string name="s561_what_is_this">这是什么？</string>
+    <string name="s561_what_is_chatting_address">什么是聊天地址？</string>
+    <string name="s561_chatting_address_1">这是你用来聊天的地址。你的消息和帖子都从这里发出，所以别人知道是你。</string>
+    <string name="s561_chatting_address_2">每条消息都是一笔 Kaspa 交易，只需少量网络费用：文字约 %1$s，照片和语音会多一些。</string>
+    <string name="s561_chatting_address_3">开始使用有 %1$s 就足够了，可以发送数百条消息。</string>
+    <string name="s561_chatting_address_4">这里只放聊天需要的部分，其余的放在钱包里你的其他地址上。</string>
+    <string name="s561_add_bot">添加机器人</string>
+    <string name="s561_add_bot_hint">价格提醒、钱包追踪和 Kaspa 问答。</string>
+    <string name="s561_add_bot_footer">每个机器人都在自己的聊天中回复。你可以随时删除，并在此处重新添加。</string>
+    <string name="s561_no_bots">还没有机器人</string>
+    <string name="s561_no_bots_note">添加一个，即可获取价格提醒、关注钱包或挖矿地址，或询问有关 Kaspa 的问题。</string>
+    <string name="s561_bot_delete_note">这将从此设备永久删除此聊天中的所有消息。你可以随时重新添加机器人，但消息无法恢复。</string>
+    <string name="s561_bot_removed">已移除%1$s。可随时从“添加机器人”重新添加。</string>
+    <string name="s561_to_vault_current">到保险库的当前地址</string>
+    <string name="s561_move_it">转移</string>
+    <string name="s561_move_where">这笔 Kaspa 要去哪里？</string>
+    <string name="s561_move_note">这是别人发到这里的。它不是你的提取，你可以把它转走。</string>
+    <string name="s561_tap_to_view_profile">点按查看个人资料</string>
+    <string name="s561_guide_help_note">选择你的语言和货币。</string>
+    <string name="s561_usernames_guide">用户名指南</string>
+    <string name="s561_usernames_guide_note">认领一个用户名，让它属于你并保留它。</string>
+    <string name="s561_back_up_first">要先备份，请登录该账户并点按“立即备份”。</string>
+    <string name="s561_posting">正在发布…</string>
+    <string name="s561_posted">已发布</string>
+    <string name="s561_shared_as_post">已分享为帖子</string>
+    <string name="s561_share_as_post">分享为帖子</string>
+    <string name="s561_search_posts">搜索帖子</string>
+    <string name="s561_profile">个人资料</string>
+    <string name="s561_shared_profile">分享了一个个人资料</string>
+    <string name="s561_shared_post">分享了一条帖子</string>
+    <string name="s561_post_on_k">K 上的帖子</string>
+    <string name="s561_tap_open_post">轻点以打开帖子。</string>
+    <string name="s561_bad_indexer_url">索引器网址无效</string>
+    <string name="s561_bad_indexer_response">索引器返回了意外的响应</string>
+    <string name="s561_arcade_blurb">国际象棋、贪吃蛇、2048 和方块，分数上链。</string>
+    <string name="s561_posts">帖子</string>
+    <string name="s561_received">已收到 %1$s</string>
+    <string name="s561_received_on">已收到 %1$s（%2$s）</string>
+    <string name="s561_received_tip">收到打赏</string>
+    <string name="s561_network_fee">网络手续费</string>
+    <string name="s561_advanced">高级</string>
+    <string name="s561_reply">回复</string>
+    <string name="s561_message">信息</string>
+    <string name="s561_open">打开</string>
+    <string name="s561_add">添加</string>
+    <string name="s561_swipe_to_dismiss">向上轻扫以关闭</string>
+    <string name="kp_54c45c033f5e" formatted="false">方块</string>
+    <string name="kp_5f3045b4158f" formatted="false">分享为帖子</string>
+    <string name="kp_20c00d704e69" formatted="false">正在发布…</string>
+    <string name="kp_301777fff418" formatted="false">已发布</string>
+    <string name="kp_ec5b633ada09" formatted="false">已分享为帖子</string>
+    <string name="kp_97aa58238690" formatted="false">在方块堆到顶部之前填满整行来消除。分数会记录到 Kaspa。</string>
+    <string name="kp_8c4d43874df2" formatted="false">轻点游戏区域旋转方块，拖动以移动，向下轻扫以落下。</string>
+    <string name="kp_52d0b35277ee" formatted="false">行数</string>
+    <string name="kp_95446af8b2e5" formatted="false">下一个方块</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">旋转方块</string>
+    <string name="kp_0f592a2e8634" formatted="false">落下方块</string>
+    <string name="kp_f4f00acdfc11" formatted="false">等级</string>
+</resources>

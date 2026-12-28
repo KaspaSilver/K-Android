@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">你的帖子会显示在这里。</string>
     <string name="kpui_search">搜索</string>
     <string name="kpui_people">人物</string>
-    <string name="kpui_search_kapost">搜索 KaPost</string>
+    <string name="kpui_search_kapost">搜索帖子</string>
     <string name="kpui_search_intro">按内容查找帖子，按名称或域名查找用户。只有发过帖子的用户才会出现。</string>
     <string name="kpui_nothing_found_yet">尚未找到任何内容</string>
     <string name="kpui_searched_every">已搜索所有可用的帖子。</string>

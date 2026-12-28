@@ -97,7 +97,10 @@ class GiftLinkWatch @Inject constructor(
                 // hand, never "Nobody opened your gift link" (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11)
                 val ownEnds = readExpiries(context, owner)
                 val endsBefore = movedEnds.fold(emptyMap<String, Long>()) { all, (_, ends) -> all + ends } + ownEnds
-                val ends = GiftLinkWatchRules.expiries(endsBefore, gifts.get().given.value.map { it.address to it.expiresAt }, known.keys)
+                // and when each invite goes back to the pot (iOS 03fbc59c): canceled before then, nobody opened it after
+                val ends = GiftLinkWatchRules.expiries(
+                    endsBefore, gifts.get().given.value.map { it.address to it.expiresAt } + invites.get().linkEnds.toList(), known.keys,
+                )
                 // compared with the list in use's own: what moved in is written even when nothing else changed
                 if (ends != ownEnds) writeExpiries(context, owner, ends)
                 for ((old, _) in movedEnds) writeExpiries(context, old, emptyMap())
@@ -216,7 +219,7 @@ class GiftLinkWatch @Inject constructor(
      * (under 3 minutes old) and its push didn't already show it. [kind]: [GIFT] or [INVITE]; [sompi] only for a gift.
      */
     fun announceOpened(kind: String, txId: String, opener: String?, sompi: Long?, atMs: Long, owner: String? = null) {
-        // a gift or invite this phone took back is never "opened" (iOS 7aea37ee, found testing 2026-12-10)
+        // a gift or invite this phone took back is never "opened" (iOS 7aea37ee, found testing 2026-12-10): [announceReturned] says so
         if (wasTakenBackHere(context, txId)) return
         // a spend not yet in a block reads 0 from the REST API: now, never Dec 31, 1969 (iOS 68c27b0d, owner 2026-12-07)
         val at = GiftRequestChat.datedOrNow(atMs)
@@ -289,14 +292,17 @@ class GiftLinkWatch @Inject constructor(
     /**
      * One this account gave came home, nobody having opened it in time (iOS e15d1503, owner 2026-12-05): "Your gift has
      * returned" in the bell, and a banner while K is open when it's news and its push (`gift_opened`) didn't already say
-     * so. One bell row per gift ([address]); one banner per transaction ([txId]).
+     * so. One taken back [byHand] says "Your gift was returned", never opened (iOS 5f571d4d, owner 2026-12-25). One bell
+     * row per gift ([address]); one banner per transaction ([txId]).
      */
-    fun announceReturned(address: String, txId: String?, sompi: Long, atMs: Long, owner: String) {
+    fun announceReturned(address: String, txId: String?, sompi: Long, atMs: Long, owner: String, byHand: Boolean) {
         scope.launch {
             if (!signedIn().equals(owner, ignoreCase = true)) return@launch
             val amount = "${KaspaUnit.plain(sompi)} ${KaspaUnit.symbol}"
-            val title = covenantText(R.string.e15d_gift_returned_title, "Your gift has returned")
-            val body = covenantText(R.string.covcorebb_nobody_opened_your_gift, "Nobody opened your gift link, so $amount is yours again.", amount)
+            val title = if (byHand) covenantText(R.string.s561_gift_was_returned, "Your gift was returned")
+            else covenantText(R.string.e15d_gift_returned_title, "Your gift has returned")
+            val body = if (byHand) covenantText(R.string.s561_is_yours_again, "$amount is yours again.", amount)
+            else covenantText(R.string.covcorebb_nobody_opened_your_gift, "Nobody opened your gift link, so $amount is yours again.", amount)
             val now = System.currentTimeMillis()
             if (now - atMs < 86_400_000L) {
                 notificationCenter.get().record(
@@ -337,7 +343,8 @@ class GiftLinkWatch @Inject constructor(
         private const val KEY = "shared_gift_links_v1"
         /** The shared invite pot's address, for the push handler (iOS b4ca4a7b `invitePotKey`, audit 2026-12-05-2 M1). */
         private const val INVITE_POT_KEY = "shared_invite_pot_v1"
-        /** When each gift ends (address -> epoch ms), for the push handler (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11). */
+        /** When each gift ends (address -> epoch ms), for the push handler (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11),
+         *  and when each invite goes back to the pot (iOS 03fbc59c). */
         private const val EXPIRIES_KEY = "shared_gift_expiries_v1"
         /** Gifts this phone took back by hand: their spends' txids, newest last (iOS 1e8a5e22 `takenBackKey`). */
         private const val TAKEN_BACK_KEY = "shared_gift_taken_back_v1"
@@ -360,10 +367,6 @@ class GiftLinkWatch @Inject constructor(
             }.getOrNull()
         }
 
-        /** The shared invite pot (lowercased), as [changed] last saw it: an invite paid back to it was cancelled or went
-         *  back, never opened (audit 2026-12-05-2 M1). */
-        fun invitePot(context: Context): String? = readInvitePot(context)
-
         /**
          * Delete Account: the push handler's list goes with it (iOS b4ca4a7b `forget`, audit 2026-12-05-2 L11), and the
          * gifts' ends (iOS 1e8a5e22): [owner]'s only, as each account keeps its own (audit 2026-12-07 L12). The lists from
@@ -384,8 +387,9 @@ class GiftLinkWatch @Inject constructor(
 
         /**
          * Before its spend goes out: a gift [owner] took back by hand on this phone (iOS 1e8a5e22 `noteTakenBack`, audit
-         * 2026-12-06 M11). Its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift link" either. Written at
-         * once (`commit`): the push can come before anything else would save it.
+         * 2026-12-06 M11), or an invite it sent back. Its push (`gift_opened`) says it was returned or canceled, never opened
+         * and never "Nobody opened your gift link" (iOS 5f571d4d, 03fbc59c). Written at once (`commit`): the push can come
+         * before anything else would save it.
          */
         fun noteTakenBack(context: Context, owner: String, txId: String) {
             runCatching {
@@ -399,21 +403,22 @@ class GiftLinkWatch @Inject constructor(
             }
         }
 
-        /** The push handler's question (audit 2026-12-06 M11): a gift back on the giver's own address that this phone took
-         *  back by hand, or that came before its end ([txId] its spend, [address] the gift's). Every account's lists. */
-        fun wasTakenBackByHand(context: Context, txId: String?, address: String, nowMs: Long = System.currentTimeMillis()): Boolean {
-            val ledger = readTakenBack(context)
-            val endsAt = readAllExpiries(context)[address.trim().lowercase()]
-            return GiftLinkWatchRules.takenBackByHand(ledger, txId, endsAt, nowMs)
-        }
+        /** What a `gift_opened` push for the link [address] ([kind]) is about ([GiftLinkWatchRules.pushNews]), from every
+         *  account's lists on this phone: [txId] its spend, [paid] its outputs, [own] this account's addresses. */
+        internal fun pushNews(
+            context: Context, kind: String, address: String, txId: String?, paid: List<Pair<String, Long>>, own: Set<String>,
+            nowMs: Long = System.currentTimeMillis(),
+        ): GiftPushNews = GiftLinkWatchRules.pushNews(
+            isInvite = kind == INVITE, ledger = readTakenBack(context), txId = txId, paid = paid, pot = readInvitePot(context), own = own,
+            endsAt = readAllExpiries(context)[address.trim().lowercase()], nowMs = nowMs,
+        )
 
-        /** The push handler's first question (iOS cf8b57dd, owner 2026-12-07: a cancelled invite read as opened): sent
-         *  back by this phone (a gift taken back, an invite cancelled or gone back: [txId] in the take-backs, every
-         *  account's), or paid into the shared invite pot ([paid] its outputs). Never "opened". */
+        /** The push handler ran out of time: whether the push is of a link that came back (this phone sent it back, or it paid
+         *  the invite pot), whose own words from the server ("Your gift was opened.") would be wrong. */
         fun sentBackOrToPot(context: Context, txId: String?, paid: List<Pair<String, Long>>): Boolean =
             GiftLinkWatchRules.sentBackOrToPot(readTakenBack(context), txId, paid, readInvitePot(context))
 
-        /** Whether this phone took a gift back with that spend ([noteTakenBack]): never news, never "opened" (iOS 7aea37ee
+        /** Whether this phone took a gift back with that spend ([noteTakenBack]): never "opened" (iOS 7aea37ee
          *  `wasTakenBackHere`, found testing 2026-12-10). Every account's take-backs. */
         fun wasTakenBackHere(context: Context, txId: String?): Boolean {
             val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
@@ -488,6 +493,9 @@ class GiftLinkWatch @Inject constructor(
         }
     }
 }
+
+/** What a `gift_opened` push is about ([GiftLinkWatchRules.pushNews]). */
+internal enum class GiftPushNews { SILENT, GIFT_RETURNED, GIFT_RAN_OUT, INVITE_CANCELED, INVITE_RAN_OUT, OPENED }
 
 /** [GiftLinkWatch]'s rules, pure (iOS d866f750). */
 internal object GiftLinkWatchRules {
@@ -624,10 +632,40 @@ internal object GiftLinkWatchRules {
     }
 
     /**
-     * A `gift_opened` push that's no news, checked before anything else (iOS cf8b57dd NotificationService, owner
-     * 2026-12-07: a cancelled invite read as opened): its spend ([txId]) is one this phone sent back ([ledger]: a gift
-     * taken back, an invite cancelled or gone back to the pot), or it paid the shared invite [pot].
+     * What a `gift_opened` push for a link this account gave says (iOS 5f571d4d and 03fbc59c `describeGiftOpened`), in this
+     * order: sent back by this phone (its spend [txId] in [ledger]), it was returned or canceled, never opened (iOS
+     * cf8b57dd, owner 2026-12-07); paid into the shared invite [pot], an invite is back there, and a gift says nothing;
+     * gone home to one of [own], a gift was returned by hand or ran out ([endsAt], epoch ms), and an invite says nothing;
+     * else someone opened it.
      */
+    fun pushNews(
+        isInvite: Boolean, ledger: List<String>, txId: String?, paid: List<Pair<String, Long>>, pot: String?, own: Set<String>,
+        endsAt: Long?, nowMs: Long,
+    ): GiftPushNews {
+        val backInPot = if (inviteRanOut(endsAt, nowMs)) GiftPushNews.INVITE_RAN_OUT else GiftPushNews.INVITE_CANCELED
+        return when {
+            sentBackOrToPot(ledger, txId, emptyList(), null) -> if (isInvite) backInPot else GiftPushNews.GIFT_RETURNED
+            paidInvitePot(paid, pot) -> if (isInvite) backInPot else GiftPushNews.SILENT
+            // the largest output going home, never any: the opener picks the outputs (iOS 65001a63)
+            wentHome(paid, own) -> when {
+                isInvite -> GiftPushNews.SILENT
+                takenBackByHand(ledger, txId, endsAt, nowMs) -> GiftPushNews.GIFT_RETURNED
+                else -> GiftPushNews.GIFT_RAN_OUT
+            }
+            else -> GiftPushNews.OPENED
+        }
+    }
+
+    /** An invite back in the pot: nobody opened it once [endsAt] is past, else it was canceled. Its transaction doesn't say
+     *  which, so the time does (iOS 03fbc59c `describeInviteReturned`). */
+    fun inviteRanOut(endsAt: Long?, nowMs: Long): Boolean = endsAt != null && nowMs >= endsAt
+
+    /** When an invite made at [createdAt] goes back to the pot by itself, epoch ms: [linkBackDaa] is in DAA scores, ten a
+     *  second, and a little early, as it's counted in blocks (iOS 03fbc59c `InviteManager.linkEnds`). */
+    fun inviteEndsAt(createdAt: Long, linkBackDaa: Long): Long = createdAt + linkBackDaa * 98L
+
+    /** Its spend ([txId]) is one this phone sent back ([ledger]: a gift taken back, an invite cancelled or gone back to the
+     *  pot), or it paid the shared invite [pot]: never "opened" (iOS cf8b57dd, owner 2026-12-07). */
     fun sentBackOrToPot(ledger: List<String>, txId: String?, paid: List<Pair<String, Long>>, pot: String?): Boolean {
         val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (id != null && id in ledger) return true
@@ -644,7 +682,7 @@ internal object GiftLinkWatchRules {
         return endsAt != null && nowMs < endsAt - END_SLACK_MS
     }
 
-    /** When each gift the push handler knows ends: [given]'s (address to its end), only for addresses in [known]. */
+    /** When each gift or invite the push handler knows ends: [given]'s (address to its end), only for addresses in [known]. */
     fun expiries(before: Map<String, Long>, given: List<Pair<String, Long>>, known: Set<String>): Map<String, Long> {
         val ends = LinkedHashMap(before)
         for ((address, expiresAt) in given) {

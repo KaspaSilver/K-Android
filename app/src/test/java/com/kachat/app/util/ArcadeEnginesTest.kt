@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** ARCADE.md's rules and test vectors (§2-§4): the indexer replays every stamp with them. */
+/** ARCADE.md's rules and test vectors (§2-§4b): the indexer replays every stamp with them. */
 class ArcadeEnginesTest {
 
     // MARK: SplitMix64 (§2)
@@ -198,5 +198,120 @@ class ArcadeEnginesTest {
         }
         assertEquals(game.tiles, copy.tiles)
         assertEquals(game.score, copy.score)
+    }
+
+    // MARK: Blocks (§4b)
+
+    private val blocksMoves = "114I2AEHUX7BWWEYbXJ3HG3HBHbbAD1BHVFZ(CRDDDDDC)F24"
+
+    @Test
+    fun `blocks vector - seed 157 gives score 70, 4 rows, 40 pieces, over`() {
+        val seed = ArcadeRandom.seed("0000000000000157")!!
+        assertEquals(BlocksEngine.Replay(score = 70, rows = 4, pieces = 40), BlocksEngine.replay(seed, blocksMoves))
+    }
+
+    @Test
+    fun `blocks replay refuses bad moves`() {
+        val seed = ArcadeRandom.seed("0000000000000157")!!
+        // not over yet
+        assertNull(BlocksEngine.replay(seed, ""))
+        assertNull(BlocksEngine.replay(seed, blocksMoves.dropLast(1)))
+        // a piece after the end
+        assertNull(BlocksEngine.replay(seed, blocksMoves + "1"))
+        // not a place, brackets left open, a letter that isn't a move
+        assertNull(BlocksEngine.replay(seed, "e"))
+        assertNull(BlocksEngine.replay(seed, "(CR"))
+        assertNull(BlocksEngine.replay(seed, "(X)"))
+        // past the right side, and a piece left hanging
+        assertNull(BlocksEngine.replay(seed, "9"))
+        assertNull(BlocksEngine.replay(seed, blocksMoves.replace("(CRDDDDDC)", "(CRDDDD)")))
+    }
+
+    @Test
+    fun `blocks turns a quarter clockwise and four turns come back`() {
+        // the long one: across, then down the box's third column
+        assertEquals((0..3).map { BlocksEngine.Cell(2, it) }, BlocksEngine.SHAPES[0][1])
+        for (turns in BlocksEngine.SHAPES) {
+            assertEquals(4, turns.size)
+            for (turn in turns) assertEquals(4, turn.toSet().size)
+        }
+    }
+
+    @Test
+    fun `blocks deals every shape once in each bag`() {
+        val game = BlocksEngine(3)
+        val kinds = mutableListOf(game.piece.kind)
+        while (kinds.size < 7) {
+            kinds.add(game.nextKind)
+            game.drop()
+        }
+        assertEquals((0..6).toList(), kinds.sorted())
+    }
+
+    @Test
+    fun `blocks can't leave the board, and a move that can't be isn't one`() {
+        val game = BlocksEngine(1)
+        while (game.shift(-1)) Unit
+        assertEquals(0, game.piece.cells.minOf { it.x })
+        assertFalse(game.shift(2))
+        while (game.shift(1)) Unit
+        assertEquals(BlocksEngine.WIDTH - 1, game.piece.cells.maxOf { it.x })
+    }
+
+    @Test
+    fun `blocks played live replays to the same score`() {
+        var steered = 0
+        var cleared = 0
+        for (seed in 1L..200L) {
+            val game = BlocksEngine(seed)
+            // a player's hands: anything at any time, mostly aiming low so rows fill
+            val hands = ArcadeRandom(seed * 31)
+            while (!game.isOver) {
+                if (hands.below(4) == 0) {
+                    when (hands.below(5)) {
+                        0 -> game.shift(-1)
+                        1 -> game.shift(1)
+                        2 -> game.turn()
+                        3 -> game.fall()
+                        else -> game.drop()
+                    }
+                } else {
+                    aimLow(game)
+                    if (hands.below(3) == 0) {
+                        // down by hand, and a last nudge under an edge
+                        while (!game.isResting) game.fall()
+                        game.shift(if (hands.below(2) == 0) -1 else 1)
+                    }
+                    game.drop()
+                }
+            }
+            if ('(' in game.moves) steered += 1
+            cleared += game.rows
+            assertEquals(
+                "seed $seed",
+                BlocksEngine.Replay(game.score, game.rows, game.pieces),
+                BlocksEngine.replay(seed, game.moves),
+            )
+        }
+        // both ways of writing a piece, and rows, were really played
+        assertTrue(steered > 0)
+        assertTrue(cleared > 0)
+    }
+
+    /** Puts the piece in the column where it lands lowest, as it's turned. */
+    private fun aimLow(game: BlocksEngine) {
+        while (game.shift(-1)) Unit
+        var best = 0
+        var bestDepth = -1
+        var column = 0
+        do {
+            val depth = game.landing.cells.sumOf { it.y }
+            if (depth > bestDepth) {
+                bestDepth = depth
+                best = column
+            }
+            column += 1
+        } while (game.shift(1))
+        repeat(column - 1 - best) { game.shift(-1) }
     }
 }

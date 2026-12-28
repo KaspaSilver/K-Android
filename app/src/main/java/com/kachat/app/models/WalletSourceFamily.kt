@@ -49,20 +49,16 @@ enum class WalletSourceFamily {
     }
 
     /**
-     * How many addresses import's auto-detect checks. The standard chain keeps the depth of one
-     * page of the chatting address picker; the others only have to be recognised (iOS da467165).
+     * How many addresses import's auto-detect checks: the standard chain as deep as the old chatting address picker
+     * went, since an account may still chat from any of them (iOS 03fbc59c, audit 2026-12-26 M3); the others only have
+     * to be recognised (iOS da467165).
      */
     val importSearchDepth: IntRange
         get() = when (this) {
-            KASPA_STANDARD -> 0..49
+            KASPA_STANDARD -> 0..99
             KASPA_LEGACY_972, ONE_KEY -> 0..19
             CHAINGE -> 0..0
         }
-
-    /** Whether the chatting address picker can scan further addresses: Chainge wallets have
-     *  exactly one (iOS 4f3dac2d `supportsIndexScan`). */
-    val supportsIndexScan: Boolean
-        get() = this != CHAINGE
 
     companion object {
         fun fromRaw(raw: String?): WalletSourceFamily =
@@ -90,6 +86,55 @@ data class ImportAccountCandidate(
     val id: String get() = "${family.name}-$index"
 
     companion object {
+        /** How many emptied addresses past #0 import looks at, the last ones used first. */
+        private const val MOVED_LOOKED_AT = 8
+
+        /** How many addresses [movedAsks] asks about, at most. */
+        private const val MOVED_ASKED = 12
+
+        /**
+         * The addresses import counts as used (iOS 03fbc59c): every #0 with history, and the last ones used past it -
+         * emptied addresses of a long-used wallet could be dozens. [lastUsed] is each address's last use, null when it
+         * wasn't answered in time: #0's alone is known then, as before.
+         */
+        fun withHistory(
+            candidates: List<ImportAccountCandidate>,
+            usedAtZero: Set<String>,
+            lastUsed: Map<String, Long>?,
+        ): Set<String> {
+            if (lastUsed == null) return usedAtZero
+            val pastZero = candidates.filter { it.index > 0 }.mapTo(HashSet()) { it.address }
+            return usedAtZero + lastUsed.keys.filter { it !in pastZero } +
+                lastUsed.entries.filter { it.key in pastZero }.sortedByDescending { it.value }.take(MOVED_LOOKED_AT).map { it.key }
+        }
+
+        /**
+         * The positions in [found] ([ranked]'s order) to ask for notes K wrote to itself, to find an account whose
+         * Chatting Address an older K moved off #0 (iOS 03fbc59c `likeliestMovedAccount`, audit 2026-12-26 M3). Empty
+         * when nothing past #0 was found.
+         */
+        fun movedAsks(found: List<ImportAccountCandidate>): List<Int> {
+            val standard = found.indices.filter { found[it].family == WalletSourceFamily.KASPA_STANDARD }
+            if (standard.none { found[it].index > 0 }) return emptyList()
+            return standard.take(MOVED_ASKED)
+        }
+
+        /**
+         * The moved account's position in [found]: the first asked address that has notes of its own, when #0 has said it
+         * has none itself - no answer from it is never "none". [answers] by position; null or absent = no answer. Null
+         * when that isn't plain.
+         */
+        fun likeliestMoved(found: List<ImportAccountCandidate>, asked: List<Int>, answers: Map<Int, Boolean?>): Int? {
+            if (asked.any { found[it].index == 0 && answers[it] != false }) return null
+            return asked.filter { answers[it] == true }.minOrNull()
+        }
+
+        /** [found] with the one at [position] first, the others in their order. */
+        fun leading(found: List<ImportAccountCandidate>, position: Int?): List<ImportAccountCandidate> {
+            if (position == null || position <= 0 || position >= found.size) return found
+            return listOf(found[position]) + found.filterIndexed { at, _ -> at != position }
+        }
+
         /**
          * The candidates with funds or history, likeliest first: the wallet type holding the most
          * comes first, and each type's addresses are in index order, so the first entry is the

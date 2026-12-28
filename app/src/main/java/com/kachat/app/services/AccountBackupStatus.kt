@@ -16,10 +16,10 @@ import javax.inject.Singleton
  * Which accounts on this device still owe the backup steps (`AccountBackupScreen`). An account
  * created here starts with it owed, since nobody has seen its seed phrase yet; an imported one
  * never does, since whoever imported it has its seed. Kept for an account's addresses on both
- * networks, so a switch to testnet doesn't lose or bring back the card (iOS d063b897).
+ * networks, so a switch to testnet doesn't lose or bring back the reminder (iOS d063b897).
  *
  * Finishing the backup steps or importing the account also starts a timer: six months later the
- * Backup Hygiene card asks for a few of the words again (`BackupHygieneScreen`), and passing that or
+ * Backup Hygiene check asks for a few of the words again (`BackupHygieneScreen`), and passing that or
  * redoing the backup starts it over. An account that has done neither has no timer (iOS 836b62bc).
  */
 @Singleton
@@ -70,15 +70,6 @@ class AccountBackupStatus @Inject constructor(
         markDone(address)
         val now = System.currentTimeMillis()
         saveConfirmedAt(_confirmedAt.value + KaspaNetwork.accountAddressVariants(address).associateWith { now })
-    }
-
-    /** The same account now lives at another address, after its chatting address changed. */
-    fun moveStatus(from: String, to: String) {
-        if (isPending(from)) markPending(to)
-        _confirmedAt.value[from]?.let { stamp ->
-            saveConfirmedAt(_confirmedAt.value + KaspaNetwork.accountAddressVariants(to).associateWith { stamp })
-        }
-        forget(from)
     }
 
     /** The account is gone from this device. */

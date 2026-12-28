@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -201,28 +203,55 @@ internal fun accountsCurrentFirst(accounts: List<WalletManager.Account>, current
  */
 @Composable
 fun ProfileShareChip(onClick: () -> Unit) {
-    val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
+    GlassChipButton(stringResource(R.string.profile_share_profile), Icons.Outlined.IosShare) {
+        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+        onClick()
+    }
+}
+
+/**
+ * A profile header's button: its icon in the accent and its name, on Share Profile's glass. Profile's own, other people's
+ * and User Info's (iOS 0cfb9cd4 `GlassChipLabel`, owner 2026-12-25).
+ */
+@Composable
+internal fun GlassChipButton(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** A picture in place of the icon (Tip's Kaspa logo). */
+    image: androidx.compose.ui.graphics.painter.Painter? = null,
+    /** Red on Log Out, its name too. */
+    isDestructive: Boolean = false,
+    onClickLabel: String? = null,
+    accessibilityLabel: String? = null,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAppColors.current
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .toolbarGlass()
-            .clickable(role = Role.Button) {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                onClick()
-            }
-            .semantics(mergeDescendants = true) {}
+            .clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+            .then(
+                if (accessibilityLabel != null) Modifier.clearAndSetSemantics { contentDescription = accessibilityLabel }
+                else Modifier.semantics(mergeDescendants = true) {}
+            )
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Outlined.IosShare, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp))
-        Text(
-            stringResource(R.string.profile_share_profile),
-            color = colors.textPrimary,
+        if (image != null) {
+            Image(painter = image, contentDescription = null, modifier = Modifier.size(16.dp).clip(CircleShape))
+        } else if (icon != null) {
+            Icon(icon, contentDescription = null, tint = if (isDestructive) colors.danger else KaspaTeal, modifier = Modifier.size(17.dp))
+        }
+        // a long translation shrinks rather than wraps
+        KachatFitText(
+            title,
+            color = if (isDestructive) colors.danger else colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            minScale = 0.75f,
             overflow = TextOverflow.Ellipsis,
         )
     }

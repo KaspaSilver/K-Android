@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Gia hạn trước khi hết hạn. Mỗi tên đều hiện ngày.</string>
     <string name="kg_keep_title">Giữ lấy</string>
     <string name="kg_keep_transfer">Bạn có thể chuyển nhượng, rao bán hoặc chấp nhận một lời đề nghị.</string>
-    <string name="kg_names_help_body">Nhận một tên .kachat, biến nó thành tên của bạn và giữ lấy.</string>
-    <string name="kg_names_help_title">Hướng dẫn tên .kachat</string>
+    <string name="kg_names_help_body">Nhận một tên người dùng, biến nó thành của bạn và giữ lấy.</string>
+    <string name="kg_names_help_title">Hướng dẫn tên người dùng</string>
     <string name="kg_next">Tiếp theo</string>
     <string name="kg_previous">Trước</string>
     <string name="kg_use_body">Đặt làm tên chính và bạn sẽ hiện với tên đó ở mọi nơi trong K.</string>

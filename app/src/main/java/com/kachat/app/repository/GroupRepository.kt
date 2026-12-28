@@ -20,6 +20,7 @@ import com.kachat.app.models.GroupMember
 import com.kachat.app.models.GroupMessageEntity
 import com.kachat.app.models.GroupSyncCursorEntity
 import com.kachat.app.models.PendingGroupInvite
+import com.kachat.app.models.liveNameFor
 import com.kachat.app.models.ReactionEntity
 import com.kachat.app.services.FormerGroupMember
 import com.kachat.app.services.GroupBag
@@ -521,20 +522,43 @@ class GroupRepository @Inject constructor(
         .flowOn(Dispatchers.Default)
 
     /**
-     * Whether any of this group's messages contains [query] (case-insensitive) - the message half
-     * of the chat list's group search (iOS ChatListView.displayedGroups). Messages over 4 KB are
-     * skipped, as iOS skips them: a photo's or voice note's content is a long base64 blob nobody
-     * searches for, and scanning those is what made the search slow.
+     * The words of every message in your groups, for the Chats search (iOS 0cfb9cd4 `searchableMessages`): members you've
+     * hidden left out, an edited message with its newest words, @mentions as names. Photos and voice notes have no words:
+     * never loaded, let alone decrypted (audit 2026-12-26 M5).
      */
-    suspend fun anyMessageContains(groupId: String, query: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.Default) {
-        val walletAddress = walletManager.getAddress()
-        if (walletAddress.isEmpty() || query.isEmpty()) return@withContext false
-        val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: return@withContext false
-        val groupIdBytes = runCatching { groupId.hexToByteArray() }.getOrNull() ?: return@withContext false
-        database.groupDao().getMessagesOnce(groupId, walletAddress).any { entity ->
-            val content = decryptCached(entity, bag, groupIdBytes)?.content ?: return@any false
-            content.toByteArray(Charsets.UTF_8).size <= 4096 && content.contains(query, ignoreCase = true)
+    suspend fun searchableMessages(): List<com.kachat.app.services.SearchableMessage> = withContext(Dispatchers.Default) {
+        val owner = runCatching { walletManager.getAddress() }.getOrNull()
+        if (owner.isNullOrEmpty()) return@withContext emptyList()
+        val aliases = database.contactDao().getContacts(owner).first().associate { it.id to it.alias.orEmpty() }
+        val edits = database.messageEditDao().getAllEditsOnce(owner).filter { it.groupId != null }.associate { it.targetTxId to it.text }
+        val result = ArrayList<com.kachat.app.services.SearchableMessage>()
+        for (group in database.groupDao().getGroupsOnce(owner)) {
+            val groupId = group.groupId
+            val bag = groupSecretStore.loadBag(owner, groupId) ?: continue
+            val groupIdBytes = runCatching { groupId.hexToByteArray() }.getOrNull() ?: continue
+            val hidden = hiddenMembersIn(groupId).first()
+            val members = membersOf(group)
+            // two hex characters for every byte
+            val rows = database.groupDao().getMessagesUpTo(groupId, owner, com.kachat.app.services.MessageSearch.MAX_STORED_BYTES * 2)
+            for (row in rows) {
+                kotlinx.coroutines.yield()
+                if (row.senderAddress == GROUP_SYSTEM_SENDER || (row.senderAddress != null && row.senderAddress in hidden)) continue
+                val message = decryptEntity(row, bag, groupIdBytes)?.content ?: continue
+                if (GroupMemberStatus.isHiddenEnvelope(message)) continue
+                val content = edits[row.txId]?.let { com.kachat.app.util.MessageEdit.apply(it, message) } ?: message
+                val words = com.kachat.app.services.SearchableMessage.words(content) ?: continue
+                result += com.kachat.app.services.SearchableMessage(
+                    place = com.kachat.app.services.MessagePlace.Group(groupId), txId = row.txId, senderAddress = row.senderAddress,
+                    isOutgoing = row.isOutgoing, dateMs = row.blockTimestamp,
+                    text = com.kachat.app.ui.screens.GroupMentionCodec.decodeForDisplay(words, members) { member ->
+                        aliases.liveNameFor(member)
+                            ?: members.firstOrNull { it.address == member }?.displayName?.takeIf { it.isNotBlank() }
+                            ?: KaspaAddress.shortDisplay(member)
+                    },
+                )
+            }
         }
+        if (runCatching { walletManager.getAddress() }.getOrNull() == owner) result else emptyList()
     }
 
     /**

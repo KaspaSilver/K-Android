@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">আপনার পোস্ট এখানে দেখা যাবে।</string>
     <string name="kpui_search">খুঁজুন</string>
     <string name="kpui_people">মানুষ</string>
-    <string name="kpui_search_kapost">KaPost-এ খুঁজুন</string>
+    <string name="kpui_search_kapost">পোস্টে খুঁজুন</string>
     <string name="kpui_search_intro">পোস্ট খুঁজুন তাতে কী লেখা আছে তা দিয়ে, আর মানুষ খুঁজুন তাদের নাম বা ডোমেইন দিয়ে। শুধু যারা পোস্ট করেছে তারাই দেখা যায়।</string>
     <string name="kpui_nothing_found_yet">এখনো কিছু পাওয়া যায়নি</string>
     <string name="kpui_searched_every">উপলব্ধ প্রতিটি পোস্টে খোঁজা হয়েছে।</string>

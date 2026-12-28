@@ -419,6 +419,8 @@ class NotificationHelper @Inject constructor(
         fromPush: Boolean = false,
         /** Whose picture it shows ([SenderPictures], iOS bbb15042): null for a Message Request. */
         sender: String? = contactId,
+        /** Kaspa received, in full words: with K open its own banner shows it, never the system's (iOS f4e704f4). */
+        received: ReceivedNotice? = null,
     ) {
         if (walletManager.isLoggedOut) return // signed out: no message text on this phone (iOS bfe9f022)
         // whose banner it is: stamped on its tap, and never shown once another account is signed in (iOS 7612c310
@@ -465,6 +467,9 @@ class NotificationHelper @Inject constructor(
         }
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val channelId = channelFor(soundEnabled, vibrationEnabled)
+        if (received != null && bannerStillFor(account, walletManager.activeAddressFlow.value, walletManager.isLoggedOut) &&
+            ReceivedNotices.takesOver(context, received, intent, channelId)
+        ) return
         // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy, owner 2026-12-19)
         val shown = NotificationPrivacy.applied(context, title, text, isMessage = true)
         val notification = NotificationCompat.Builder(context, channelId)
@@ -509,6 +514,9 @@ class NotificationHelper @Inject constructor(
         dedupeKey: String,
         kind: String = KIND_SPENDING,
         address: String? = null,
+        /** Kaspa received, in full words: with K open its own banner shows it, never the system's (iOS f4e704f4). Null for a
+         *  token's. */
+        received: ReceivedNotice? = null,
     ) {
         if (walletManager.isLoggedOut) return
         if (!settings.notificationsEnabled.first()) return
@@ -524,6 +532,9 @@ class NotificationHelper @Inject constructor(
         )
         val soundEnabled = settings.notificationSoundEnabled.first()
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
+        if (received != null && !walletManager.isLoggedOut &&
+            ReceivedNotices.takesOver(context, received, intent, channelFor(soundEnabled, vibrationEnabled))
+        ) return
         // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
         val shown = NotificationPrivacy.applied(context, title, text, isMessage = false)
         val body = withoutBidiControls(shown.text)
@@ -613,7 +624,7 @@ class NotificationHelper @Inject constructor(
      */
     suspend fun showGiftOpened(
         title: String, text: String, txId: String, fromPush: Boolean, opener: String? = null,
-        /** What it's about: [com.kachat.app.services.covenants.GiftOpenedChatRoute.EVENT_RETURNED] or `EVENT_INVITE_OPENED`;
+        /** What it's about: [com.kachat.app.services.covenants.GiftOpenedChatRoute.EVENT_RETURNED], `EVENT_INVITE_OPENED` or `EVENT_INVITE_RETURNED`;
          *  null for a gift opened (iOS 7d3fc478 `gift_event`, audits 2026-12-07-3 M1, 2026-12-07-4 L4). */
         event: String? = null,
     ) {

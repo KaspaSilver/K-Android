@@ -3,8 +3,7 @@ package com.kachat.app.ui.screens
 /**
  * A link to KaChat's own site (`home.kachat.app`, any page, iOS f81c467 `KaChatSiteLink`). Unlike a
  * stranger's link it previews by itself: fetching it tells nobody but us who is reading, so a post
- * draws it as a card, and a public chat room previews it for a sender with a `.kachat` name
- * (iOS b78fdb0).
+ * draws it as a card, and a public chat room previews it, whoever sent it (iOS b78fdb0, f4e704f4).
  */
 object KaChatSiteLink {
     const val HOST = "home.kachat.app"

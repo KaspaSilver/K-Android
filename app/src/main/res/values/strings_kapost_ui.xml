@@ -174,7 +174,7 @@
     <string name="kpui_search">Search</string>
     <string name="kpui_posts_and_people">Posts and people</string>
     <string name="kpui_people">People</string>
-    <string name="kpui_search_kapost">Search KaPost</string>
+    <string name="kpui_search_kapost">Search Posts</string>
     <string name="kpui_search_intro">Find posts by what they say, and people by their name or domain. Only people who have posted appear.</string>
     <string name="kpui_nothing_found_yet">Nothing found yet</string>
     <string name="kpui_searched_recent">Searched the most recent %1$d posts. Older ones have not been read yet.</string>

@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">بيغيّر فترة لوحة المتصدرين</string>
     <string name="arcade_board_unreachable">معرفناش نحمّل لوحة المتصدرين. اسحب لتحت وجرب تاني.</string>
     <string name="arcade_board_empty">لسه مفيش نتايج. خليك أول واحد.</string>
-    <string name="arcade_posted">اتنشر على KaPost</string>
+    <string name="arcade_posted">اتنشر</string>
     <string name="arcade_game_over">اللعبة خلصت</string>
     <string name="arcade_play_again">العب تاني</string>
-    <string name="arcade_posting">بننشر على KaPost…</string>
-    <string name="arcade_shared">اتشارك على KaPost</string>
+    <string name="arcade_posting">بننشر…</string>
+    <string name="arcade_shared">اتشاركت كبوست</string>
     <string name="arcade_retry_stamp">جرّب التسجيل تاني</string>
     <string name="arcade_stamping">بنسجل النتيجة على Kaspa…</string>
     <string name="arcade_stamped">النتيجة اتسجلت على Kaspa</string>

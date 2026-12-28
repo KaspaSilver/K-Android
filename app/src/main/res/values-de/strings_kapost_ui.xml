@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">Deine Beiträge erscheinen hier.</string>
     <string name="kpui_search">Suchen</string>
     <string name="kpui_people">Personen</string>
-    <string name="kpui_search_kapost">KaPost durchsuchen</string>
+    <string name="kpui_search_kapost">Beiträge durchsuchen</string>
     <string name="kpui_search_intro">Finde Beiträge nach ihrem Inhalt und Personen nach Name oder Domain. Es erscheinen nur Personen, die gepostet haben.</string>
     <string name="kpui_nothing_found_yet">Noch nichts gefunden</string>
     <string name="kpui_searched_every">Alle verfügbaren Beiträge durchsucht.</string>

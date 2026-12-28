@@ -259,7 +259,7 @@
     <string name="coming_soon">近日公開</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">はじめてのツアー：ウォレット、チャット、支払いなど。</string>
+    <string name="kg_welcome_body">言語と通貨を選びます。</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">ネットワーク手数料</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1018,7 +1018,7 @@
     <string name="unsilence">通知をオン</string>
     <string name="silence">通知をオフ</string>
     <string name="pin">固定</string>
-    <string name="shared_a_kachat_profile">KaChatプロフィールを共有しました</string>
+    <string name="shared_a_kachat_profile">プロフィールを共有しました</string>
     <string name="chess_game">♟️ チェス - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ チェス</string>
     <string name="you_reacted_to_your_message">自分のメッセージにリアクションしました</string>
@@ -1197,9 +1197,9 @@
     <string name="search_again">もう一度検索</string>
     <string name="skip_search_import_address_0">検索をスキップ：アドレス #0 にインポート</string>
     <string name="archive_not_encrypted">このファイルは暗号化された KaChat アーカイブではないため、インポートできません。</string>
-    <string name="a_post_on_kapost">KaPost の投稿</string>
-    <string name="tap_to_open_it_in_kapost">タップして KaPost で開きます。</string>
-    <string name="shared_a_kapost">KaPost の投稿を共有しました</string>
+    <string name="a_post_on_kapost">K の投稿</string>
+    <string name="tap_to_open_it_in_kapost">タップして投稿を開きます。</string>
+    <string name="shared_a_kapost">投稿を共有しました</string>
     <string name="not_sent_you_switched_accounts">未送信：送信前にアカウントを切り替えました。</string>
     <string name="play_it_again">もう一度指す</string>
     <string name="couldnt_look_up_name_try_again">現在 %1$s を検索できません。しばらくしてからもう一度お試しください。</string>

@@ -259,7 +259,7 @@
     <string name="coming_soon">Bientôt</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">La visite complète de démarrage : portefeuille, discussions, paiements et plus.</string>
+    <string name="kg_welcome_body">Choisissez votre langue et votre devise.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Frais de réseau</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1020,7 +1020,7 @@
     <string name="unsilence">Retirer la sourdine</string>
     <string name="silence">Mettre en sourdine</string>
     <string name="pin">Épingler</string>
-    <string name="shared_a_kachat_profile">A partagé un profil KaChat</string>
+    <string name="shared_a_kachat_profile">A partagé un profil</string>
     <string name="chess_game">♟️ Partie d\'échecs - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Partie d\'échecs</string>
     <string name="you_reacted_to_your_message">Vous avez réagi à votre message</string>
@@ -1199,9 +1199,9 @@
     <string name="search_again">Rechercher à nouveau</string>
     <string name="skip_search_import_address_0">Passer la recherche : importer sur l\'adresse n° 0</string>
     <string name="archive_not_encrypted">Ce fichier n\'est pas une archive KaChat chiffrée, il ne peut donc pas être importé.</string>
-    <string name="a_post_on_kapost">Une publication sur KaPost</string>
-    <string name="tap_to_open_it_in_kapost">Touchez pour l\'ouvrir dans KaPost.</string>
-    <string name="shared_a_kapost">A partagé une publication KaPost</string>
+    <string name="a_post_on_kapost">Une publication sur K</string>
+    <string name="tap_to_open_it_in_kapost">Touchez pour ouvrir la publication.</string>
+    <string name="shared_a_kapost">A partagé une publication</string>
     <string name="not_sent_you_switched_accounts">Non envoyé : vous avez changé de compte avant l\'envoi.</string>
     <string name="play_it_again">Rejouer ce coup</string>
     <string name="couldnt_look_up_name_try_again">Impossible de rechercher %1$s pour le moment. Réessayez dans un instant.</string>

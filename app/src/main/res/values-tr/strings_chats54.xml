@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">Bu oda yine uygulamanın dizinleyicisini kullanıyor.</string>
     <string name="c54_room_indexer_updated">#%1$s için dizinleyici güncellendi.</string>
     <string name="c54_room_could_not_reach">Ulaşılamadı: %1$s</string>
-    <string name="c54_tap_open_your_chat">Sohbetini açmak için dokun.</string>
-    <string name="c54_tap_start_chat_on_k">K\'de sohbet başlatmak için dokun.</string>
+    <string name="c54_tap_open_your_chat">Profili görmek için dokun</string>
+    <string name="c54_tap_start_chat_on_k">Profili görmek için dokun</string>
     <string name="c54_stop_recording">Kaydı Durdur</string>
     <string name="c54_send_voice_message">Sesli Mesaj Gönder</string>
 </resources>

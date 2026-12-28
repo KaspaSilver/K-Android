@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Il tuo regalo è stato restituito</string>
+    <string name="s561_is_yours_again">%1$s sono di nuovo tuoi.</string>
+    <string name="s561_invite_canceled">Il tuo invito è stato annullato</string>
+    <string name="s561_invite_nobody">Nessuno ha aperto il tuo invito</string>
+    <string name="s561_invite_back_to_pot">I suoi Kaspa sono tornati nel fondo comune.</string>
+    <string name="s561_blocks">Blocchi</string>
+    <string name="s561_blocks_about">Riempi le righe per eliminarle prima che la pila arrivi in cima. I punteggi vengono registrati su Kaspa.</string>
+    <string name="s561_blocks_how">Tocca la griglia per ruotare un pezzo, trascina per spostarlo, scorri in basso per farlo cadere.</string>
+    <string name="s561_rows">Righe</string>
+    <string name="s561_level">Livello</string>
+    <string name="s561_next_piece">Prossimo pezzo</string>
+    <string name="s561_turn_piece">Ruota il pezzo</string>
+    <string name="s561_drop_piece">Fai cadere il pezzo</string>
+    <string name="s561_back_up_now">Esegui backup ora</string>
+    <string name="s561_check_now">Controlla ora</string>
+    <string name="s561_do_later">Più tardi</string>
+    <string name="s561_get_kaspa">Ottieni Kaspa</string>
+    <string name="s561_no_results">Nessun risultato</string>
+    <string name="s561_what_is_this">Che cos\'è?</string>
+    <string name="s561_what_is_chatting_address">Che cos\'è l\'indirizzo di chat?</string>
+    <string name="s561_chatting_address_1">È l\'indirizzo da cui chatti. I tuoi messaggi e post partono da qui, quindi gli altri sanno che sei tu.</string>
+    <string name="s561_chatting_address_2">Ogni messaggio è una transazione Kaspa con una piccola commissione di rete: circa %1$s per un testo, di più per foto e note vocali.</string>
+    <string name="s561_chatting_address_3">%1$s basta e avanza per iniziare. Copre centinaia di messaggi.</string>
+    <string name="s561_chatting_address_4">Tieni qui solo quello che ti serve per chattare e il resto sugli altri tuoi indirizzi, in Wallet.</string>
+    <string name="s561_add_bot">Aggiungi bot</string>
+    <string name="s561_add_bot_hint">Avvisi di prezzo, monitoraggio dei wallet e risposte su Kaspa.</string>
+    <string name="s561_add_bot_footer">Ogni bot risponde nella propria chat. Eliminane uno quando vuoi e aggiungilo di nuovo qui.</string>
+    <string name="s561_no_bots">Ancora nessun bot</string>
+    <string name="s561_no_bots_note">Aggiungine uno per ricevere avvisi di prezzo, seguire un wallet o un indirizzo di mining, o fare domande su Kaspa.</string>
+    <string name="s561_bot_delete_note">Questo elimina definitivamente da questo dispositivo tutti i messaggi di questa chat. Puoi aggiungere di nuovo il bot quando vuoi, ma non i suoi messaggi.</string>
+    <string name="s561_bot_removed">%1$s rimosso. Aggiungilo di nuovo quando vuoi da Aggiungi bot.</string>
+    <string name="s561_to_vault_current">All\'indirizzo attuale della cassaforte</string>
+    <string name="s561_move_it">Spostalo</string>
+    <string name="s561_move_where">Dove deve andare questo Kaspa?</string>
+    <string name="s561_move_note">Qualcun altro ha inviato questo qui. Non è un tuo prelievo e puoi spostarlo.</string>
+    <string name="s561_tap_to_view_profile">Tocca per vedere il profilo</string>
+    <string name="s561_guide_help_note">Scegli la lingua e la valuta.</string>
+    <string name="s561_usernames_guide">Guida ai nomi utente</string>
+    <string name="s561_usernames_guide_note">Rivendica un nome utente, rendilo tuo e tienilo.</string>
+    <string name="s561_back_up_first">Per eseguirne prima il backup, accedi e tocca Esegui backup ora.</string>
+    <string name="s561_posting">Pubblicazione…</string>
+    <string name="s561_posted">Pubblicato</string>
+    <string name="s561_shared_as_post">Condiviso come post</string>
+    <string name="s561_share_as_post">Condividi come post</string>
+    <string name="s561_search_posts">Cerca nei post</string>
+    <string name="s561_profile">Profilo</string>
+    <string name="s561_shared_profile">Ha condiviso un profilo</string>
+    <string name="s561_shared_post">Ha condiviso un post</string>
+    <string name="s561_post_on_k">Un post su K</string>
+    <string name="s561_tap_open_post">Tocca per aprire il post.</string>
+    <string name="s561_bad_indexer_url">URL dell’indexer non valido</string>
+    <string name="s561_bad_indexer_response">Risposta inattesa dall’indexer</string>
+    <string name="s561_arcade_blurb">Scacchi, Snake, 2048 e Blocchi, punteggi on chain.</string>
+    <string name="s561_posts">Post</string>
+    <string name="s561_received">Ricevuti %1$s</string>
+    <string name="s561_received_on">Ricevuti %1$s il %2$s</string>
+    <string name="s561_received_tip">Mancia ricevuta</string>
+    <string name="s561_network_fee">Commissione di rete</string>
+    <string name="s561_advanced">Avanzate</string>
+    <string name="s561_reply">Rispondi</string>
+    <string name="s561_message">Messaggio</string>
+    <string name="s561_open">Apri</string>
+    <string name="s561_add">Aggiungi</string>
+    <string name="s561_swipe_to_dismiss">Scorri verso l\'alto per chiudere</string>
+    <string name="kp_54c45c033f5e" formatted="false">Blocchi</string>
+    <string name="kp_5f3045b4158f" formatted="false">Condividi come post</string>
+    <string name="kp_20c00d704e69" formatted="false">Pubblicazione…</string>
+    <string name="kp_301777fff418" formatted="false">Pubblicato</string>
+    <string name="kp_ec5b633ada09" formatted="false">Condiviso come post</string>
+    <string name="kp_97aa58238690" formatted="false">Riempi le righe per eliminarle prima che la pila arrivi in cima. I punteggi vengono registrati su Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Tocca la griglia per ruotare un pezzo, trascina per spostarlo, scorri in basso per farlo cadere.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Righe</string>
+    <string name="kp_95446af8b2e5" formatted="false">Prossimo pezzo</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Ruota il pezzo</string>
+    <string name="kp_0f592a2e8634" formatted="false">Fai cadere il pezzo</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Livello</string>
+</resources>

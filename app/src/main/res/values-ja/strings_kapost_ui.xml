@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">あなたの投稿がここに表示されます。</string>
     <string name="kpui_search">検索</string>
     <string name="kpui_people">人</string>
-    <string name="kpui_search_kapost">KaPost を検索</string>
+    <string name="kpui_search_kapost">投稿を検索</string>
     <string name="kpui_search_intro">投稿は内容で、人は名前やドメインで探せます。投稿したことのある人だけが表示されます。</string>
     <string name="kpui_nothing_found_yet">まだ何も見つかっていません</string>
     <string name="kpui_searched_every">利用可能なすべての投稿を検索しました。</string>

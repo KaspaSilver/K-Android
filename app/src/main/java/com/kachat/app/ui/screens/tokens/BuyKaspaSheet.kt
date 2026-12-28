@@ -12,7 +12,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.runtime.Composable
@@ -79,9 +78,8 @@ internal fun buyOpening(
 
 /**
  * Buy's choices as a half sheet (iOS 5d9bb760 `BuyKaspaSheet`): Buy Kaspa with Crypto (the funding
- * cards only), Buy Kaspa with Debit Card, Buy kUSDT with Debit Card (the Wallet's Buy), Receive
- * Kaspa (the fund button). [debitCardSubtitle] is the card order's stage when there is one; null
- * shows what paying by card does. Each choice closes the sheet itself ([onDismiss] is for a swipe
+ * cards only), Buy Kaspa with Debit Card, Buy kUSDT with Debit Card (the Wallet's Buy).
+ * [debitCardSubtitle] is the card order's stage when there is one; null shows what paying by card does. Each choice closes the sheet itself ([onDismiss] is for a swipe
  * or a tap outside). Inside a step sheet (the Wallet's Buy, [com.kachat.app.ui.screens.StepChoiceSheet])
  * use [BuyKaspaChoices], which has no title or sheet of its own.
  */
@@ -94,16 +92,13 @@ fun BuyKaspaSheet(
     /** Null where card buying isn't offered (testnet, iOS 09c9e601 `onDebitCard: nil`). */
     onBuyWithDebitCard: (() -> Unit)?,
     debitCardSubtitle: String?,
-    /** Tap To Fund Your Chatting Address (iOS 09c9e601 `onReceive`): the Chatting Address's QR, to
-     *  be paid by someone or to copy it. Null elsewhere. */
-    onReceive: (() -> Unit)? = null,
     /** Buy kUSDT with Debit Card (iOS 5d9bb760 `onKusdtCard`); null elsewhere. */
     onBuyKusdtCard: (() -> Unit)? = null,
-    /** The sheet's title; null is "Buy Kaspa". */
+    /** The sheet's title; null is "Get Kaspa" (iOS f4e704f4, owner 2026-12-25; "Buy Kaspa" before). */
     title: String? = null,
 ) {
     ActionSheetContainer(
-        title = title ?: stringResource(R.string.buysell_buy_kaspa),
+        title = title ?: stringResource(R.string.s561_get_kaspa),
         subtitle = null,
         onDismiss = onDismiss,
     ) {
@@ -111,7 +106,6 @@ fun BuyKaspaSheet(
             onBuyWithCrypto = onBuyWithCrypto,
             onBuyWithDebitCard = onBuyWithDebitCard,
             debitCardSubtitle = debitCardSubtitle,
-            onReceive = onReceive,
             onBuyKusdtCard = onBuyKusdtCard,
         )
     }
@@ -128,7 +122,6 @@ fun BuyKaspaChoices(
     onBuyWithCrypto: (() -> Unit)? = null,
     onBuyWithDebitCard: (() -> Unit)?,
     debitCardSubtitle: String?,
-    onReceive: (() -> Unit)? = null,
     onBuyKusdtCard: (() -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
@@ -169,15 +162,7 @@ fun BuyKaspaChoices(
                 onClick = onBuyKusdtCard,
             )
         }
-        if (onReceive != null) {
-            ActionSheetRow(
-                icon = Icons.Filled.QrCode,
-                title = stringResource(R.string.receive_kaspa),
-                subtitle = com.kachat.app.services.accountString(R.string.fund09c_receive_kaspa_sub),
-                onClick = onReceive,
-            )
-        }
-        if (onBuyWithCrypto == null && onBuyWithDebitCard == null && onBuyKusdtCard == null && onReceive == null) {
+        if (onBuyWithCrypto == null && onBuyWithDebitCard == null && onBuyKusdtCard == null) {
             Text(
                 // mainnet: nothing offered in this country (iOS 5d764661)
                 stringResource(if (KaspaNetwork.isTestnet) R.string.wallet_card_mainnet_only else R.string.appreview_buying_not_offered),
@@ -262,19 +247,11 @@ class BuyKaspaFlowState {
     internal var debitCardOpen by mutableStateOf(false)
     /** The order the debit card's flow opens on (one still on its way), null for a new one. */
     internal var debitCardResume by mutableStateOf<com.kachat.app.services.tokens.CardBuy?>(null)
-    /** Receive Kaspa's Chatting Address QR (iOS 09c9e601 `showChattingQR`). */
-    internal var chattingQrOpen by mutableStateOf(false)
 
-    val isOpen: Boolean get() = showSheet || swapStart != null || debitCardOpen || chattingQrOpen
+    val isOpen: Boolean get() = showSheet || swapStart != null || debitCardOpen
 
-    /** The chooser on mainnet, straight to Buy Kaspa with Crypto elsewhere (iOS `BuyKaspaFlow`).
-     *  [offersReceive] (the fund button, iOS 09c9e601): the chooser on every network, as it also
-     *  offers Receive Kaspa. */
-    fun open(isTestnet: Boolean = KaspaNetwork.isTestnet, offersReceive: Boolean = false) {
-        if (offersReceive) {
-            showSheet = true
-            return
-        }
+    /** The chooser on mainnet, straight to Buy Kaspa with Crypto elsewhere (iOS `BuyKaspaFlow`). */
+    fun open(isTestnet: Boolean = KaspaNetwork.isTestnet) {
         when (buyOpening(isTestnet)) {
             BuyOpening.CHOOSER -> showSheet = true
             BuyOpening.CRYPTO -> swapStart = SwapStart.BUY
@@ -296,8 +273,6 @@ fun rememberBuyKaspaFlowState(): BuyKaspaFlowState = remember { BuyKaspaFlowStat
 fun BuyKaspaFlow(
     state: BuyKaspaFlowState,
     toChatting: Boolean = false,
-    /** The sheet also offers Receive Kaspa (the fund button, iOS 09c9e601 `offersReceive`). */
-    offersReceive: Boolean = false,
 ) {
     BuyKaspaFlowPresence.Hold(state.isOpen)
     val tracker = rememberCardBuyTracker()
@@ -329,27 +304,7 @@ fun BuyKaspaFlow(
             } else null,
             // a Buy Kaspa order's stage only (iOS 46bde0ad, audit 2026-12-01-2 L7)
             debitCardSubtitle = DebitCardBuy.kaspaOrderLine(followedBuy),
-            onReceive = if (offersReceive) {
-                {
-                    state.showSheet = false
-                    state.chattingQrOpen = true
-                }
-            } else null,
         )
-    }
-    if (state.chattingQrOpen) {
-        // the Chatting Address QR, as Wallet's Receive shows it, with Done (iOS 09c9e601)
-        val walletViewModel = androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.WalletViewModel>()
-        val chatting by walletViewModel.address.collectAsState()
-        val chattingSompi by walletViewModel.balanceSompi.collectAsState()
-        com.kachat.app.ui.screens.QrPageSheet(onDismiss = { state.chattingQrOpen = false }, white = false) {
-            com.kachat.app.ui.screens.ChattingAddressQrPage(
-                address = chatting ?: "",
-                balanceSompi = chattingSompi,
-                dismiss = com.kachat.app.ui.screens.QrPageDismiss.DONE,
-                onDismiss = { state.chattingQrOpen = false },
-            )
-        }
     }
     state.swapStart?.let { start ->
         FullScreenCoverDialog(onDismiss = { state.swapStart = null }) {

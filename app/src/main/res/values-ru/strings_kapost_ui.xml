@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">Здесь появятся ваши посты.</string>
     <string name="kpui_search">Поиск</string>
     <string name="kpui_people">Люди</string>
-    <string name="kpui_search_kapost">Поиск в KaPost</string>
+    <string name="kpui_search_kapost">Поиск по постам</string>
     <string name="kpui_search_intro">Ищите посты по тексту, а людей по имени или домену. Показываются только те, кто писал посты.</string>
     <string name="kpui_nothing_found_yet">Пока ничего не найдено</string>
     <string name="kpui_searched_every">Поиск выполнен по всем доступным постам.</string>

@@ -250,6 +250,11 @@ fun SentFlightRow(
     arrivals: ChatArrivals? = null,
     content: @Composable () -> Unit,
 ) {
+    // reply mode's copy of the message only shows (iOS 0cfb9cd4)
+    if (LocalIsReplyCopy.current) {
+        content()
+        return
+    }
     // Someone else's, just come in: the row fades in, and its bubble grows out of its corner once it's out from behind
     // the composer. Decided as the row is first made.
     val arrives = remember { !isOutgoing && arrivals?.isArriving(id) == true }

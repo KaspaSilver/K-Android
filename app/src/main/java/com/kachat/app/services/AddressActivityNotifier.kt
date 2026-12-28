@@ -858,7 +858,8 @@ class AddressActivityNotifier @Inject constructor(
                 kind = kindOf(address),
                 // One address per notification here (each receipt is posted per address), so the
                 // tap opens that address's History (iOS 13046ad).
-                address = address.takeIf { opensAddress }
+                address = address.takeIf { opensAddress },
+                received = ReceivedNotice(null, sentence),
             )
         }
         // Also list it in the Profile notifications bell; the row opens the same address's

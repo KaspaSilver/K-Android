@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">Gönderilerin burada görünür.</string>
     <string name="kpui_search">Ara</string>
     <string name="kpui_people">İnsanlar</string>
-    <string name="kpui_search_kapost">KaPost\'ta ara</string>
+    <string name="kpui_search_kapost">Gönderilerde ara</string>
     <string name="kpui_search_intro">Gönderileri içeriğine göre, kişileri adına ya da alan adına göre bul. Yalnızca gönderi paylaşmış kişiler görünür.</string>
     <string name="kpui_nothing_found_yet">Henüz bir şey bulunamadı</string>
     <string name="kpui_searched_every">Mevcut tüm gönderilerde arandı.</string>

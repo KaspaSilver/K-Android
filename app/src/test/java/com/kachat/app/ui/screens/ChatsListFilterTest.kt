@@ -11,7 +11,7 @@ import org.junit.Test
 
 /** Chats' one filtered list, its pins and bots, and the room invite (iOS db9dc228, d05a5386). */
 class ChatsListFilterTest {
-    private fun entry(bot: KaChatBot, lastAt: Long?) = ChatViewModel.BotEntry(
+    private fun entry(bot: KaChatBot, lastAt: Long?, addedAt: Long = 0L) = ChatViewModel.BotEntry(
         bot,
         lastAt?.let { at ->
             Conversation(
@@ -23,6 +23,7 @@ class ChatsListFilterTest {
                 unreadCount = 0,
             )
         },
+        addedAt,
     )
 
     private val bots = KaChatBot.all
@@ -63,13 +64,22 @@ class ChatsListFilterTest {
     }
 
     @Test
-    fun `Delete takes chats and groups, never your own chat or a bot`() {
+    fun `Delete takes chats, groups and bots, never your own chat (iOS 1e5ef6ca)`() {
         val picked = setOf("c:kaspa:me", "c:kaspa:friend", "g:group", "r:kaspa", botPinId(bots[0]))
-        assertEquals(2, deletableThreadCount(picked, "kaspa:me"))
+        assertEquals(3, deletableThreadCount(picked, "kaspa:me"))
     }
 
     @Test
-    fun `every bot is listed, latest activity first, the rest in their order`() {
+    fun `a bot never written to sits where it was added (iOS 1e5ef6ca)`() {
+        val entries = listOf(entry(bots[0], null, addedAt = 15), entry(bots[1], 10), entry(bots[2], null, addedAt = 30), entry(bots[3], 20))
+        assertEquals(
+            listOf(bots[2].id, bots[3].id, bots[0].id, bots[1].id),
+            displayedBots(entries, "") { it.id }.map { it.bot.id },
+        )
+    }
+
+    @Test
+    fun `the added bots are listed, latest activity first, the rest in their order`() {
         val entries = listOf(entry(bots[0], null), entry(bots[1], 10), entry(bots[2], null), entry(bots[3], 20))
         assertEquals(
             listOf(bots[3].id, bots[1].id, bots[0].id, bots[2].id),
@@ -82,6 +92,15 @@ class ChatsListFilterTest {
         val entries = bots.map { entry(it, null) }
         assertEquals(listOf("price"), displayedBots(entries, " PRI ") { it.id }.map { it.bot.id })
         assertEquals(emptyList<String>(), displayedBots(entries, "nobody") { it.id }.map { it.bot.id })
+    }
+
+    @Test
+    fun `a found message's matches are marked after who wrote it (iOS 0cfb9cd4)`() {
+        val snippet = com.kachat.app.services.MessageSnippet("see you at lunch", listOf(11..15))
+        val line = messageHitLine("Ana", snippet, androidx.compose.ui.graphics.Color.Red)
+        assertEquals("Ana: see you at lunch", line.text)
+        assertEquals(listOf("lunch"), line.spanStyles.map { line.text.substring(it.start, it.end) })
+        assertEquals("see you at lunch", messageHitLine(null, snippet, androidx.compose.ui.graphics.Color.Red).text)
     }
 
     @Test

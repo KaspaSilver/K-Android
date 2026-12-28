@@ -22,7 +22,9 @@ import androidx.compose.ui.semantics.semantics
 import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.components.sendFlightField
 import androidx.compose.ui.graphics.graphicsLayer
+import com.kachat.app.ui.components.keepsReplySlideOff
 import com.kachat.app.ui.components.rememberMessageHold
+import com.kachat.app.ui.components.replyModeBackdrop
 import androidx.compose.ui.semantics.contentDescription
 import com.kachat.app.ui.theme.IosRoundedFontFamily
 import com.kachat.app.ui.theme.iosGlass
@@ -50,12 +52,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -301,7 +303,7 @@ fun BroadcastChannelScreen(
     val joinedRooms by broadcastViewModel.joinedChannels.collectAsState()
     val roomNotifyEnabled = joinedRooms.firstOrNull { it.channelName == channelName }?.notifyEnabled == true
     // The panel behind the bell (iOS 4b37172c, owner 2026-12-05; a half sheet before, iOS eff5c09):
-    // what notifications do in this room, and the switch, Cancel last (a tap outside).
+    // what notifications do in this room, and the switch, Cancel last.
     if (showNotifySheet) {
         com.kachat.app.ui.components.PanelQuestion(
             question = com.kachat.app.ui.components.PanelMenu.Question(
@@ -655,6 +657,8 @@ fun BroadcastChannelScreen(
     // (iOS `keepInPlaceAfterOlderLoad`), rather than at the start of the new batch. Declared here:
     // the scroll to the newest below stands aside while it is set.
     var keepInPlaceId by remember(channelName) { mutableStateOf<String?>(null) }
+    // A message the Chats search found is being brought in: the rows above it don't pull the reader back down.
+    var goingToFound by remember(channelName) { mutableStateOf(false) }
     // Someone's message that just came grows in as the list rises to it (iOS fb6829bf `ChatArrivals`).
     val arrivals = remember(channelName) { com.kachat.app.ui.components.ChatArrivals() }
     arrivals.see(messages.takeLast(12).map { it.id to (myAddress == null || it.senderAddress != myAddress) })
@@ -696,7 +700,7 @@ fun BroadcastChannelScreen(
     // of being left in the history (iOS 33095ac). Keyed on the OLDEST message, so only a page of
     // older history runs it; the newest message showing is what "at the bottom" means.
     LaunchedEffect(channelName, messages.firstOrNull()?.id) {
-        if (messages.isEmpty() || !hasPositionedAtLatest || keepInPlaceId != null) return@LaunchedEffect
+        if (messages.isEmpty() || !hasPositionedAtLatest || keepInPlaceId != null || goingToFound) return@LaunchedEffect
         // just sent: its flight moves the list (iOS 7e0a520b)
         val newest = messages.last()
         if (myAddress != null && newest.senderAddress == myAddress &&
@@ -721,11 +725,62 @@ fun BroadcastChannelScreen(
         delay(300)
         jumpToReply(jump.txId)
     }
+    // A message the Chats search found (iOS 0cfb9cd4, 03fbc59c `goToFoundMessage`): once the room has laid out, straight to
+    // it, however old, from what this phone holds, highlighted - also when this room is already open.
+    val foundMessages by rememberUpdatedState(messages)
+    val foundListOffset by rememberUpdatedState(listOffset)
+    val foundAnchorIds by rememberUpdatedState(messageWindow.anchorIdByPartId)
+    LaunchedEffect(channelName) {
+        com.kachat.app.services.MessageJumpRoute.pending.collect { waiting ->
+            if (waiting == null) return@collect
+            val foundId = com.kachat.app.services.MessageJumpRoute.take {
+                it is com.kachat.app.services.MessagePlace.Room &&
+                    com.kachat.app.util.MessageProtocol.normalizeChannelName(it.name) ==
+                    com.kachat.app.util.MessageProtocol.normalizeChannelName(channelName)
+            } ?: return@collect
+            if (!com.kachat.app.services.MessageJumpRoute.wait(3_000) { hasPositionedAtLatest }) return@collect
+            fun foundIndex(): Int = (foundAnchorIds[foundId] ?: foundId).let { id -> foundMessages.indexOfFirst { it.id == id } }
+            goingToFound = true
+            bottomSettleActive = false
+            try {
+                if (foundIndex() < 0) {
+                    val held = broadcastViewModel.showHeldMessage(channelName, foundId)
+                    com.kachat.app.services.MessageJumpRoute.wait(if (held) 3_000 else 0) { foundIndex() >= 0 }
+                    // the longer list lands before a row of it is asked for
+                    delay(150)
+                }
+                val index = foundIndex()
+                if (index < 0) {
+                    IosToasts.show(com.kachat.app.util.tr(R.string.original_message_not_available), durationMs = IosToastDuration.LONG)
+                    return@collect
+                }
+                bottomSettleActive = false
+                val shownId = foundMessages[index].id
+                listState.scrollToItem(index + foundListOffset)
+                highlightedMessageId = shownId
+                delay(1200)
+                if (highlightedMessageId == shownId) highlightedMessageId = null
+            } finally {
+                goingToFound = false
+            }
+        }
+    }
 
     // Tapping into the composer scrolls to the newest message rather than letting the keyboard
     // rise over wherever you happened to be reading. You opened the composer to reply to the
     // room as it stands now.
     var composerFocused by remember { mutableStateOf(false) }
+    /** The message reply mode shows over the blurred room (iOS 0cfb9cd4 `replyMode`). */
+    val activeReply = replyingTo?.takeIf { editingMessage == null }
+    val replyField = remember { androidx.compose.ui.focus.FocusRequester() }
+    com.kachat.app.ui.components.ReplyModeKeyboard(activeReply?.id, replyField)
+    val replyBackDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val replyFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // The X, a tap on the blurred room, or Back: the reply ends and the keyboard goes (iOS 0cfb9cd4 `closeReply`).
+    val closeReply: () -> Unit = {
+        broadcastViewModel.cancelReply()
+        replyFocusManager.clearFocus()
+    }
     // The composer's text with its caret, as the field last reported it: the @token being typed
     // is the run before the caret (iOS ComposerTextView `mentionTokenRange`). Text set from
     // elsewhere (a draft, a cleared field) puts the caret at its end.
@@ -781,6 +836,9 @@ fun BroadcastChannelScreen(
     }
     LaunchedEffect(composerFocused) {
         if (composerFocused && messages.isNotEmpty()) {
+            // a reply to something further up leaves the list where it is (iOS 0cfb9cd4)
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (activeReply != null && lastVisible < messages.size - 2 + listOffset) return@LaunchedEffect
             // The keyboard is still animating up and the list has not been resized yet, so
             // scrolling immediately lands short of the bottom.
             kotlinx.coroutines.delay(120)
@@ -938,13 +996,15 @@ fun BroadcastChannelScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SheetBarBackButton(onClick = onBack)
+                    // while a reply is written only its X, in the bell's place, ends it (iOS 0cfb9cd4)
+                    if (activeReply == null) SheetBarBackButton(onClick = onBack)
                     Spacer(Modifier.weight(1f))
+                    if (activeReply != null) com.kachat.app.ui.components.ReplyCloseButton(closeReply)
                     // A room you made yourself: what "public" does and does not mean here. Rooms
                     // the indexer tracks keep their history there, so they need no such warning
                     // (iOS ac34790, 21c480d). iOS 26 puts neighbouring trailing items - the
                     // bell and the connection dot - on one piece of glass.
-                    ToolbarGlassGroup {
+                    else ToolbarGlassGroup {
                         if (!isIndexedRoom) {
                             ToolbarIconButton(Icons.Outlined.Info, stringResource(R.string.kpui_about_this_room), onClick = { showOwnRoomExplainer = true })
                         }
@@ -1056,8 +1116,8 @@ fun BroadcastChannelScreen(
                 }
                 // A failed send, edit or voice note says so in a toast (iOS showToast), not a
                 // line above the composer.
-                // Editing and replying are mutually exclusive - the banner says which one is in
-                // progress (iOS editBanner / replyBanner: caption lines on secondarySystemBackground
+                // An edit in progress (a reply shows over the room instead, iOS 0cfb9cd4; the two are
+                // mutually exclusive; iOS editBanner: caption lines on secondarySystemBackground
                 // in a 12-rounded box padded 12 by 8, inset a further 16 and 8 below the top).
                 editingMessage?.let { editing ->
                     RoomComposerBanner(
@@ -1073,17 +1133,6 @@ fun BroadcastChannelScreen(
                             broadcastViewModel.cancelEditing()
                             broadcastViewModel.setMessageText("")
                         },
-                    )
-                }
-                if (editingMessage == null) replyingTo?.let { reply ->
-                    RoomComposerBanner(
-                        icon = Icons.AutoMirrored.Filled.Reply,
-                        title = stringResource(R.string.replying_to, addressDisplayName(reply.senderAddress, contactAliases[reply.senderAddress], senderKnsNames[reply.senderAddress])),
-                        // The quote the reply will carry (iOS replyBanner: MessageReplyCodec.previewText),
-                        // bidi controls stripped (iOS audit 2026-11-21 #22).
-                        preview = strippingRoomBidiControls(BroadcastViewModel.replyPreviewText(reply.content)),
-                        cancelDescription = stringResource(R.string.cancel_reply),
-                        onCancel = { broadcastViewModel.cancelReply() },
                     )
                 }
                 if (voiceRecordingState.isActive) {
@@ -1250,6 +1299,9 @@ fun BroadcastChannelScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .focusRequester(replyField)
+                                    // one back ends a reply, not first the keyboard (iOS 0cfb9cd4)
+                                    .backKeyPassesKeyboard(replyBackDispatcher.takeIf { activeReply != null })
                                     .chatComposerFieldModifier()
                                     .onFocusChanged {
                                         composerFocused = it.isFocused
@@ -1269,7 +1321,8 @@ fun BroadcastChannelScreen(
                                 maxLines = 4,
                                 decorationBox = { inner ->
                                     RoomComposerFieldDecoration(
-                                        placeholder = stringResource(R.string.kpui_message_room_placeholder, channelName),
+                                        placeholder = if (activeReply != null) stringResource(R.string.s561_reply)
+                                        else stringResource(R.string.kpui_message_room_placeholder, channelName),
                                         showPlaceholder = composerText.isEmpty(),
                                         text = composerText,
                                         innerTextField = inner,
@@ -1318,141 +1371,9 @@ fun BroadcastChannelScreen(
             }
         }
     ) { padding ->
-        // Full height, NOT padded by the header and composer: the messages scroll on underneath
-        // both (iOS), and the list takes their heights as content padding instead.
-        Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-        ) {
-        if (loadedWindow == null) {
-            // Not read yet: nothing, rather than a flash of the empty state.
-        } else if (messages.isEmpty()) {
-            // A spinner until the room's indexer answers, its error with Try Again when it doesn't,
-            // else "No messages yet" (iOS 1c54aa68, audit 2026-12-10-5 M9).
-            com.kachat.app.ui.screens.publicchats.RoomEmptyHistory(channelName, padding, broadcastViewModel)
-        } else {
-            sendTarget?.let { recipient ->
-                val myAddress by walletViewModel.address.collectAsState()
-                val myBalanceSompi by walletViewModel.balanceSompi.collectAsState()
-                IosFullSheet(onDismissed = { sendTarget = null }, swipeToDismiss = false) { close ->
-                    SpendingAddressSendFlow(
-                        fromAddress = myAddress.orEmpty(),
-                        balanceSompi = myBalanceSompi,
-                        title = stringResource(R.string.chats_send_kaspa),
-                        viewModel = walletViewModel,
-                        onDone = close,
-                        prefillAddress = recipient,
-                    )
-                }
-            }
-            if (unsentReport) ContentReportFallback(onDismiss = { unsentReport = false })
-            senderSheetTarget?.let { target ->
-                val address = target.address
-                val sheetClipboard = LocalClipboardManager.current
-                val sheetContext = LocalContext.current
-                RoomSenderActionsSheet(
-                    address = address,
-                    displayName = addressDisplayName(address, contactAliases[address], senderKnsNames[address]),
-                    isOwnMessage = target.isOwnMessage,
-                    onDismiss = { senderSheetTarget = null },
-                    // Someone else's User Info over the room, as a group member's opens (owner, iOS
-                    // 5d9bb760 `viewProfile`): no contact is saved until something on it is (M6).
-                    // Your own avatar opens the Profile tab, as your own @ does everywhere.
-                    onViewProfile = {
-                        if (target.isOwnMessage) onOpenKaPostProfile(address)
-                        else navController.navigate("chat_info/$address")
-                    },
-                    // The send screen with their address filled in.
-                    onPayInKaspa = { sendTarget = address },
-                    onCopyAddress = {
-                        sheetClipboard.setText(AnnotatedString(address))
-                        // A room's toasts stay up 3 s (iOS PublicChatChannelView.showToast).
-                        com.kachat.app.util.showAddressCopiedToast(sheetContext, address, haptic = false)
-                    },
-                    // Per-room since 4.0: hides this sender in THIS room only.
-                    onHide = { broadcastViewModel.hideSender(address, channelName) },
-                    hideSubtitle = stringResource(R.string.kpui_hide_sender_room_subtitle),
-                    onReport = { reportRoomMessage(target.messageId, target.address, target.messageText) },
-                    onBlock = {
-                        broadcastViewModel.blockSender(address)
-                        IosToasts.show(com.kachat.app.util.tr(R.string.kpui_blocked_undo_toast), durationMs = IosToastDuration.LONG)
-                    },
-                )
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().closesQuickReactionBar().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                // iOS: the LazyVStack padded 8 top and bottom, inside the header's and the
-                // compose bar's insets.
-                contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding() + 8.dp,
-                    bottom = padding.calculateBottomPadding() + 8.dp,
-                )
-            ) {
-                // At the top of the room, above the oldest message the window reaches, exactly
-                // where iOS puts it (02a4f58).
-                if (messageWindow.hasMore) {
-                    item(key = "load_earlier") {
-                        // iOS: a plain button - caption semibold in the accent colour, the full
-                        // width, 8 above and below; while it loads, a small spinner and
-                        // "Loading…", and a tap does nothing.
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) {
-                                    if (!isLoadingEarlier) {
-                                        bottomSettleActive = false
-                                        keepInPlaceId = messages.firstOrNull()?.id
-                                        broadcastViewModel.loadEarlier(channelName)
-                                    }
-                                }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isLoadingEarlier) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(12.dp),
-                                    strokeWidth = 1.5.dp,
-                                    color = LocalAppColors.current.textSecondary,
-                                )
-                            }
-                            Text(
-                                if (isLoadingEarlier) stringResource(R.string.loading_ellipsis) else stringResource(R.string.pc_load_earlier_messages),
-                                color = KaspaTeal,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-                // Rows of one shape share a reuse pool (audit 2026-11-27 Smoothness S4).
-                itemsIndexed(messages, key = { _, message -> message.id }, contentType = { _, message -> ThreadRowKind.of(message.content) }) { index, message ->
-                    val showDateDivider = index == 0 || !ChatTimeFormat.isSameDay(messages[index - 1].blockTimestamp, message.blockTimestamp)
-                    if (showDateDivider) {
-                        // iOS dateDivider: caption2 semibold in secondary, padded 12 by 4 on
-                        // secondarySystemBackground in a 12-rounded box, 8 above and below.
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                ChatTimeFormat.roomDateDivider(message.blockTimestamp, stringResource(R.string.chat_day_today), stringResource(R.string.chat_day_yesterday)),
-                                color = LocalAppColors.current.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(roomSecondarySystemBackground())
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-                        }
-                        // The divider sits in the same list row as the message under it; iOS
-                        // spaces them 8 apart in its stack.
-                        Spacer(Modifier.height(8.dp))
-                    }
+        // A message's own row, without its day: the list's, and the one reply mode shows over the blurred list (iOS
+        // 0cfb9cd4).
+        val messageRow: @Composable (com.kachat.app.models.BroadcastMessageEntity) -> Unit = { message ->
                     // An edited message reads with its newest text; the stored row is untouched.
                     val editForRow = editsByTxIdState.roomEntry(message.id)
                     @Suppress("NAME_SHADOWING")
@@ -1461,6 +1382,13 @@ fun BroadcastChannelScreen(
                         else message.copy(content = com.kachat.app.util.MessageEdit.apply(editForRow.text, message.content))
                     }
                     val isMine = message.senderAddress == myAddress
+                    // Not over an edit, or to one still Sending or Failed: its id is only this phone's (iOS 0cfb9cd4).
+                    val replyToMessage: (() -> Unit)? = if (editingMessage == null &&
+                        !com.kachat.app.models.MessageEntity.isProvisionalId(message.id)) {
+                        { broadcastViewModel.startReplyTo(message) }
+                    } else null
+                    // the text's gestures are kept while it's drawn: they ask for it as it is then
+                    val latestReplyToMessage by rememberUpdatedState(replyToMessage)
                     // The long voice note this row stands for (it is the note's first part), or
                     // null for any other message (iOS 1b15521).
                     val voiceNote = messageWindow.voiceNotes[message.id]
@@ -1495,16 +1423,13 @@ fun BroadcastChannelScreen(
                         voiceContent == null && displayContent.length <= MESSAGE_TEXT_TRUNCATION_THRESHOLD && TextLinkify.isEntirelyLink(displayContent)
                     }
                     // Rooms follow KaPost's preview rules (owner's call, 2026-11-18; iOS b78fdb0
-                    // `PublicChatMessageRow.previews`): a link previews, by itself with no tap, only
-                    // when its sender has a .kachat name and it is the first link written as one, to
-                    // KaChat's own site or a popular site on the allowed list with no adult words.
-                    // Any other link stays plain text in the bubble, so an unknown server is never
-                    // contacted. The registry's identity cache is snapshot state: a sender's name
-                    // landing turns their previews on.
-                    val senderHasKachatName =
-                        com.kachat.app.services.kachatnames.KachatNamesRegistry.kachatName(message.senderAddress) != null
-                    val previewableLink = remember(displayContent, voiceContent, senderHasKachatName) {
-                        if (senderHasKachatName && voiceContent == null && displayContent.firstOrNull() != '{' &&
+                    // `PublicChatMessageRow.previews`): a link previews, by itself with no tap, whoever
+                    // sent it (owner, 2026-12-25, iOS f4e704f4: only with a username before), when it is
+                    // the first link written as one, to KaChat's own site or a popular site on the allowed
+                    // list with no adult words. Any other link stays plain text in the bubble, so an
+                    // unknown server is never contacted.
+                    val previewableLink = remember(displayContent, voiceContent) {
+                        if (voiceContent == null && displayContent.firstOrNull() != '{' &&
                             displayContent.length <= MESSAGE_TEXT_TRUNCATION_THRESHOLD) {
                             com.kachat.app.services.KaPostLinkPreviewPolicy.firstPreviewableLink(displayContent)
                         } else null
@@ -1557,7 +1482,7 @@ fun BroadcastChannelScreen(
                     // a half sheet of tiles before).
                     val hold = rememberMessageHold {
                         buildList<com.kachat.app.ui.components.FloatingActionItem> {
-                            add(MessageActions.reply(menuContext) { broadcastViewModel.startReplyTo(message) })
+                            if (replyToMessage != null) add(MessageActions.reply(menuContext, replyToMessage))
                             // Your own delivered text messages only - the same gate 1:1 and group chats use.
                             if (isMine && message.deliveryStatus == "sent" &&
                                 com.kachat.app.util.MessageEdit.isEditable(message.content)) {
@@ -1667,6 +1592,10 @@ fun BroadcastChannelScreen(
                         id = message.id, time = message.blockTimestamp, isOutgoing = isMine, body = message.content,
                         arrivals = arrivals,
                     ) {
+                    // slid to the right it's replied to, and away while reply mode shows it (iOS 0cfb9cd4 `.replySlide`)
+                    com.kachat.app.ui.components.ReplySlideRow(
+                        id = message.id, isAway = activeReply?.id == message.id, onReply = replyToMessage,
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1701,7 +1630,7 @@ fun BroadcastChannelScreen(
                                     val action = if (existing?.emoji == emoji) "remove" else "add"
                                     broadcastViewModel.sendReaction(channelName, message.id, emoji, action)
                                 },
-                                onReply = { broadcastViewModel.startReplyTo(message) },
+                                onReply = replyToMessage,
                                 emojis = quickReactionEmojis,
                             )
                             // iOS: caption semibold in the accent colour, flush with the bubble's
@@ -1875,7 +1804,7 @@ fun BroadcastChannelScreen(
                                         isOutgoing = isMine,
                                         autoFetch = true,
                                         // Reply among the card's choices, a tap's too (iOS 1e8a5e22, audit 2026-12-06 M9)
-                                        onReply = { broadcastViewModel.startReplyTo(message) },
+                                        onReply = replyToMessage,
                                     )
                                 } else {
                                     // A tap or a hold on a link lifts the message with Open Link and
@@ -1949,7 +1878,7 @@ fun BroadcastChannelScreen(
                                                                     open = { openLinkAnywhere(url) },
                                                                     copy = { clipboardManager.setText(AnnotatedString(url)) },
                                                                     // Reply, as 1:1 and groups have it (iOS 1e8a5e22, audit 2026-12-06 L15)
-                                                                    reply = { broadcastViewModel.startReplyTo(message) },
+                                                                    reply = latestReplyToMessage,
                                                                 )
                                                             )
                                                         },
@@ -1972,7 +1901,7 @@ fun BroadcastChannelScreen(
                                                                     open = { openLinkAnywhere(url) },
                                                                     copy = { clipboardManager.setText(AnnotatedString(url)) },
                                                                     // Reply, as 1:1 and groups have it (iOS 1e8a5e22, audit 2026-12-06 L15)
-                                                                    reply = { broadcastViewModel.startReplyTo(message) },
+                                                                    reply = latestReplyToMessage,
                                                                 )
                                                             )
                                                         },
@@ -2072,7 +2001,7 @@ fun BroadcastChannelScreen(
                             separateLinkPreviewUrl?.takeIf { internalLinkMatch == null }?.let { url ->
                                 // Only a link the room may preview ([previewableLink]), and it
                                 // loads by itself, with no tap.
-                                LinkPreviewCard(url = url, txId = message.id, kaspaExplorer = kaspaExplorer, onDoubleTap = { QuickReactionBarState.activeId = message.id }, isOutgoing = isMine, autoFetch = true, onReply = { broadcastViewModel.startReplyTo(message) })
+                                LinkPreviewCard(url = url, txId = message.id, kaspaExplorer = kaspaExplorer, onDoubleTap = { QuickReactionBarState.activeId = message.id }, isOutgoing = isMine, autoFetch = true, onReply = replyToMessage)
                             }
 
 
@@ -2119,12 +2048,151 @@ fun BroadcastChannelScreen(
                         }
                     }
                     }
+                    }
+        }
+
+        // Full height, NOT padded by the header and composer: the messages scroll on underneath
+        // both (iOS), and the list takes their heights as content padding instead.
+        Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+        ) {
+        if (loadedWindow == null) {
+            // Not read yet: nothing, rather than a flash of the empty state.
+        } else if (messages.isEmpty()) {
+            // A spinner until the room's indexer answers, its error with Try Again when it doesn't,
+            // else "No messages yet" (iOS 1c54aa68, audit 2026-12-10-5 M9).
+            com.kachat.app.ui.screens.publicchats.RoomEmptyHistory(channelName, padding, broadcastViewModel)
+        } else {
+            sendTarget?.let { recipient ->
+                val myAddress by walletViewModel.address.collectAsState()
+                val myBalanceSompi by walletViewModel.balanceSompi.collectAsState()
+                IosFullSheet(onDismissed = { sendTarget = null }, swipeToDismiss = false) { close ->
+                    SpendingAddressSendFlow(
+                        fromAddress = myAddress.orEmpty(),
+                        balanceSompi = myBalanceSompi,
+                        title = stringResource(R.string.chats_send_kaspa),
+                        viewModel = walletViewModel,
+                        onDone = close,
+                        prefillAddress = recipient,
+                    )
+                }
+            }
+            if (unsentReport) ContentReportFallback(onDismiss = { unsentReport = false })
+            senderSheetTarget?.let { target ->
+                val address = target.address
+                val sheetClipboard = LocalClipboardManager.current
+                val sheetContext = LocalContext.current
+                RoomSenderActionsSheet(
+                    address = address,
+                    displayName = addressDisplayName(address, contactAliases[address], senderKnsNames[address]),
+                    isOwnMessage = target.isOwnMessage,
+                    onDismiss = { senderSheetTarget = null },
+                    // Someone else's User Info over the room, as a group member's opens (owner, iOS
+                    // 5d9bb760 `viewProfile`): no contact is saved until something on it is (M6).
+                    // Your own avatar opens the Profile tab, as your own @ does everywhere.
+                    onViewProfile = {
+                        if (target.isOwnMessage) onOpenKaPostProfile(address)
+                        else navController.navigate("chat_info/$address")
+                    },
+                    // The send screen with their address filled in.
+                    onPayInKaspa = { sendTarget = address },
+                    onCopyAddress = {
+                        sheetClipboard.setText(AnnotatedString(address))
+                        // A room's toasts stay up 3 s (iOS PublicChatChannelView.showToast).
+                        com.kachat.app.util.showAddressCopiedToast(sheetContext, address, haptic = false)
+                    },
+                    // Per-room since 4.0: hides this sender in THIS room only.
+                    onHide = { broadcastViewModel.hideSender(address, channelName) },
+                    hideSubtitle = stringResource(R.string.kpui_hide_sender_room_subtitle),
+                    onReport = { reportRoomMessage(target.messageId, target.address, target.messageText) },
+                    onBlock = {
+                        broadcastViewModel.blockSender(address)
+                        IosToasts.show(com.kachat.app.util.tr(R.string.kpui_blocked_undo_toast), durationMs = IosToastDuration.LONG)
+                    },
+                )
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().replyModeBackdrop(activeReply != null).closesQuickReactionBar().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                // iOS: the LazyVStack padded 8 top and bottom, inside the header's and the
+                // compose bar's insets.
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                )
+            ) {
+                // At the top of the room, above the oldest message the window reaches, exactly
+                // where iOS puts it (02a4f58).
+                if (messageWindow.hasMore) {
+                    item(key = "load_earlier") {
+                        // iOS: a plain button - caption semibold in the accent colour, the full
+                        // width, 8 above and below; while it loads, a small spinner and
+                        // "Loading…", and a tap does nothing.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    if (!isLoadingEarlier) {
+                                        bottomSettleActive = false
+                                        keepInPlaceId = messages.firstOrNull()?.id
+                                        broadcastViewModel.loadEarlier(channelName)
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (isLoadingEarlier) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(12.dp),
+                                    strokeWidth = 1.5.dp,
+                                    color = LocalAppColors.current.textSecondary,
+                                )
+                            }
+                            Text(
+                                if (isLoadingEarlier) stringResource(R.string.loading_ellipsis) else stringResource(R.string.pc_load_earlier_messages),
+                                color = KaspaTeal,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                // Rows of one shape share a reuse pool (audit 2026-11-27 Smoothness S4).
+                itemsIndexed(messages, key = { _, message -> message.id }, contentType = { _, message -> ThreadRowKind.of(message.content) }) { index, message ->
+                    val showDateDivider = index == 0 || !ChatTimeFormat.isSameDay(messages[index - 1].blockTimestamp, message.blockTimestamp)
+                    if (showDateDivider) {
+                        // iOS dateDivider: caption2 semibold in secondary, padded 12 by 4 on
+                        // secondarySystemBackground in a 12-rounded box, 8 above and below.
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                ChatTimeFormat.roomDateDivider(message.blockTimestamp, stringResource(R.string.chat_day_today), stringResource(R.string.chat_day_yesterday)),
+                                color = LocalAppColors.current.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(roomSecondarySystemBackground())
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                        // The divider sits in the same list row as the message under it; iOS
+                        // spaces them 8 apart in its stack.
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    messageRow(message)
                 }
             }
         }
 
         // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
-        if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
+        if (activeReply == null && showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
             val scrollToLatestLabel = stringResource(R.string.scroll_to_latest)
             // iOS: a 36 disc of regularMaterial edged white at 18% with a soft shadow, holding
             // chevron.down 14 semibold in the label colour - 12 in from the trailing edge and 12
@@ -2145,6 +2213,15 @@ fun BroadcastChannelScreen(
                 RoomChevronDown()
             }
         }
+
+        // the message a reply is being written to, over the blurred list (iOS 0cfb9cd4 `.replyMode`)
+        com.kachat.app.ui.components.ReplyMode(
+            message = activeReply?.let { reply -> messageWindow.byId[reply.id] ?: reply },
+            id = { it.id }, date = { it.blockTimestamp },
+            // bidi controls stripped, as wherever a room's text is shown (iOS audit 2026-11-21 #22)
+            spoken = { strippingRoomBidiControls(BroadcastViewModel.replyPreviewText(it.content)) },
+            padding = padding, inset = 16.dp, onClose = closeReply,
+        ) { messageRow(it) }
 
         }
     }
@@ -2766,6 +2843,8 @@ private fun RoomVoiceNoteBubble(
                 progress = player.progress,
                 isMine = isMine,
                 modifier = Modifier
+                    // dragged to scrub, never to reply (iOS 0cfb9cd4)
+                    .keepsReplySlideOff()
                     .height(24.dp)
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -2864,7 +2943,7 @@ private data class RoomSenderSheetTarget(
  * What a tapped avatar offers in a room (iOS 4b37172c `PublicChatChannelView.senderChoices`, owner
  * 2026-12-05: the app's panel in the middle; a half sheet before, iOS 148a5331): View Profile (their
  * User Info; yours, the Profile tab: iOS 5d9bb760), Send Kaspa, Copy Address, Hide User, Report and
- * Block, each with a line saying what it does, Cancel last (a tap outside). The name and address are
+ * Block, each with a line saying what it does, Cancel last. The name and address are
  * its title. No Open Chat, as on iPhone. [onDismiss] runs before the choice's own callback.
  */
 @Composable
@@ -2924,7 +3003,6 @@ private fun RoomSenderActionsSheet(
                 )
             )
         }
-        // a tap outside is the last choice
         add(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
     com.kachat.app.ui.components.PanelQuestion(

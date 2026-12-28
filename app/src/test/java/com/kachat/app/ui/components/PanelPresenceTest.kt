@@ -108,4 +108,36 @@ class PanelPresenceTest {
         assertTrue(menu.isOpen)
         assertTrue(picked.isEmpty())
     }
+
+    @Test
+    fun `a question that has to be answered closes only from a choice`() {
+        val menu = PanelMenu()
+        menu.open(
+            listOf(item("Remove"), item("Cancel")), selected = null, frame = Rect.Zero, placement = PanelMenu.Placement.CARD,
+            question = PanelMenu.Question("Remove?", "", mustAnswer = true),
+        )
+        assertTrue(PanelPresence.mustAnswer)
+        assertFalse(menu.closeFromOutside())
+        assertTrue(menu.isOpen)
+        assertTrue(menu.pick(menu.items[1], nowMs = 1_000))
+        assertFalse(menu.isOpen)
+        assertFalse(PanelPresence.mustAnswer)
+        assertEquals(listOf("Cancel"), picked)
+    }
+
+    @Test
+    fun `a menu, with a note or without, still closes on a tap outside`() {
+        val plain = PanelMenu()
+        plain.openWith(item("A"))
+        assertFalse(PanelPresence.mustAnswer)
+        assertTrue(plain.closeFromOutside())
+        assertFalse(plain.isOpen)
+        val noted = PanelMenu()
+        noted.open(
+            listOf(item("Renew")), selected = null, frame = Rect.Zero, placement = PanelMenu.Placement.CARD,
+            question = PanelMenu.Question("alice.kachat", "Expires soon"),
+        )
+        assertTrue(noted.closeFromOutside())
+        assertFalse(noted.isOpen)
+    }
 }

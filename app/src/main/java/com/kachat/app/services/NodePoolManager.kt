@@ -351,6 +351,7 @@ class NodePoolManager @Inject constructor(
         registry.resetTo(seeds, "Seed")
         KaspadConnection.isNetworkOnline = { online.value }
         ForegroundBeat.isExpensivePath = { meteredNetwork.isMeteredFlow.value }
+        NetworkCongestion.nodeFeeEstimate = { feeEstimate() } // iOS f4e704f4
         scope.launch {
             // Load the persisted trusted-node setting BEFORE probing ever starts, rather than
             // racing a `collect` against `startProbing()`'s own coroutine - without this, on a

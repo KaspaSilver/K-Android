@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Verlängere ihn vor dem Ablauf. Das Datum steht bei jedem Namen.</string>
     <string name="kg_keep_title">Behalte ihn</string>
     <string name="kg_keep_transfer">Du kannst ihn übertragen, zum Verkauf anbieten oder ein Angebot annehmen.</string>
-    <string name="kg_names_help_body">Sichere dir einen .kachat-Namen, mach ihn zu deinem und behalte ihn.</string>
-    <string name="kg_names_help_title">.kachat-Namen-Anleitung</string>
+    <string name="kg_names_help_body">Sichere dir einen Benutzernamen, mach ihn zu deinem und behalte ihn.</string>
+    <string name="kg_names_help_title">Benutzernamen-Leitfaden</string>
     <string name="kg_next">Weiter</string>
     <string name="kg_previous">Zurück</string>
     <string name="kg_use_body">Lege ihn als primären Namen fest, dann erscheinst du überall in K so.</string>

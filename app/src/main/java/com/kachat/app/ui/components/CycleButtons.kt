@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.ui.screens.KachatFitText
+import com.kachat.app.ui.screens.toolbarGlass
 import com.kachat.app.ui.theme.KaspaTeal
+import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 
@@ -90,6 +92,8 @@ fun <T> CycleCapsuleButton(
     title: @Composable (T) -> String,
     hint: String,
     modifier: Modifier = Modifier,
+    /** On glass, its label in the main color, beside a profile's glass buttons (iOS 0cfb9cd4 `isGlass`, owner 2026-12-25). */
+    isGlass: Boolean = false,
 ) {
     val haptic = rememberHaptics()
     val label = title(selection)
@@ -100,8 +104,10 @@ fun <T> CycleCapsuleButton(
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(KaspaTeal.copy(alpha = 0.12f), CircleShape)
-            .border(1.5.dp, KaspaTeal, CircleShape)
+            .then(
+                if (isGlass) Modifier.toolbarGlass()
+                else Modifier.background(KaspaTeal.copy(alpha = 0.12f), CircleShape).border(1.5.dp, KaspaTeal, CircleShape)
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -110,7 +116,7 @@ fun <T> CycleCapsuleButton(
                 onClick = tap,
             )
             .clearAndSetSemantics { contentDescription = label }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = if (isGlass) 7.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -125,7 +131,7 @@ fun <T> CycleCapsuleButton(
         ) { shown ->
             KachatFitText(
                 title(shown),
-                color = KaspaTeal,
+                color = if (isGlass) LocalAppColors.current.textPrimary else KaspaTeal,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 minScale = 0.75f,

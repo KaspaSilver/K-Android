@@ -892,7 +892,7 @@ class KaPostsService @Inject constructor(
         val decoded: T = try {
             if (down) {
                 kotlinx.coroutines.withTimeoutOrNull(DOWN_READ_TIMEOUT_MS) { call(client) }
-                    ?: throw java.net.SocketTimeoutException("The KaPost indexer didn't answer")
+                    ?: throw java.net.SocketTimeoutException("The indexer isn't answering")
             } else {
                 call(client)
             }
@@ -1020,7 +1020,7 @@ class KaPostsService @Inject constructor(
         val code = body
             ?.let { Regex("\"code\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
         if (answered != null) return KaPostsApiException(answered, e, code)
-        return IllegalStateException("KaPost indexer error (HTTP ${e.code()})", e)
+        return IllegalStateException("Indexer error (HTTP ${e.code()})", e)
     }
 
     /** An indexer write: reports to [health], like every read. */

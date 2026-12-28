@@ -1,7 +1,7 @@
 package com.kachat.app.util
 
-// KaPlay's arcade (owner's call, 2026-11-23; iOS 518fdc8c `Services/ArcadeEngines.swift`): Snake
-// and 2048, native to K. Every game is seeded and deterministic, so a finished game's stamp (its
+// KaPlay's arcade (owner's call, 2026-11-23; iOS 518fdc8c `Services/ArcadeEngines.swift`): Snake,
+// 2048 and Blocks (2026-12-25, iOS 5f571d4d), native to K. Every game is seeded and deterministic, so a finished game's stamp (its
 // seed and its moves, `ArcadeStamp`) replays to the same score anywhere: the indexer checks a
 // score by playing it again (ARCADE.md). Nothing here knows about time or the screen: the screens
 // drive these engines and draw them.
@@ -9,7 +9,8 @@ package com.kachat.app.util
 /** The arcade's games. [raw] is the stamp's `game` and the challenge link's host. */
 enum class ArcadeGame(val raw: String) {
     SNAKE("snake"),
-    G2048("2048");
+    G2048("2048"),
+    BLOCKS("blocks");
 
     companion object {
         fun fromRaw(raw: String?): ArcadeGame? = entries.firstOrNull { it.raw == raw }
@@ -357,6 +358,255 @@ class Game2048Engine private constructor(
                 if (!game.move(direction)) return null
             }
             return Replay(game.score, game.isOver)
+        }
+    }
+}
+
+// MARK: - Blocks (ARCADE.md §4b)
+
+/**
+ * A board 10 wide and 18 high (iOS 5f571d4d). Pieces of four squares come one at a time from the
+ * top, dealt from shuffled bags of the seven shapes; a full row goes, and the game ends when a new
+ * piece has no room. Called Blocks, with K's own look.
+ *
+ * Time isn't part of it: the screen decides when a piece falls ([fall]), and the stamp keeps only
+ * where each piece went. The rules are on chain: they can't change.
+ */
+class BlocksEngine(seed: Long) {
+    data class Cell(val x: Int, val y: Int)
+
+    /** [x], [y]: the top left corner of the shape's box on the board; the box can hang over the side. */
+    data class Piece(val kind: Int, val rotation: Int, val x: Int, val y: Int) {
+        val cells: List<Cell> get() = SHAPES[kind][rotation].map { Cell(it.x + x, it.y + y) }
+    }
+
+    private val random = ArcadeRandom(seed)
+    private val bag = ArrayDeque<Int>()
+    private var board = IntArray(WIDTH * HEIGHT)
+    /** This piece's own moves so far, kept only when a straight drop doesn't lead to the same place. */
+    private val steps = StringBuilder()
+    private val written = StringBuilder()
+
+    /** Row by row: `cells[y * 10 + x]`, 0 for empty, else the shape's number + 1. */
+    val cells: List<Int> get() = board.toList()
+    // the piece falling is dealt before the one after it
+    var piece: Piece = start(deal())
+        private set
+    var nextKind: Int = deal()
+        private set
+    var score = 0
+        private set
+    var rows = 0
+        private set
+    var pieces = 0
+        private set
+    var isOver = false
+        private set
+    /** Where each piece went, as the stamp writes it. */
+    val moves: String get() = written.toString()
+
+    /** Every ten rows is a level: faster, and worth more. */
+    val level: Int get() = 1 + rows / 10
+
+    /** Nothing under it to fall into. */
+    val isResting: Boolean get() = !fits(moved(0, 1))
+
+    /** Where it would land straight down from here. */
+    val landing: Piece get() = dropped(piece)
+
+    fun shift(dx: Int): Boolean {
+        if (isOver || (dx != 1 && dx != -1) || !fits(moved(dx, 0))) return false
+        piece = moved(dx, 0)
+        steps.append(if (dx < 0) 'L' else 'R')
+        return true
+    }
+
+    /** A quarter turn clockwise, nudged aside when there's no room for it where it is. */
+    fun turn(): Boolean {
+        if (isOver) return false
+        for ((dx, dy) in NUDGES) {
+            val tried = moved(dx, dy).copy(rotation = (piece.rotation + 1) % 4)
+            if (fits(tried)) {
+                piece = tried
+                steps.append('C')
+                return true
+            }
+        }
+        return false
+    }
+
+    /** One row down, or fixed where it is when it can't: true when it was fixed. */
+    fun fall(): Boolean {
+        if (isOver) return false
+        if (fits(moved(0, 1))) {
+            piece = moved(0, 1)
+            steps.append('D')
+            return false
+        }
+        fix(record())
+        return true
+    }
+
+    /** Straight down, and fixed there. */
+    fun drop() {
+        if (isOver) return
+        while (fits(moved(0, 1))) {
+            piece = moved(0, 1)
+            steps.append('D')
+        }
+        fix(record())
+    }
+
+    // MARK: Inside
+
+    /** The next shape: from the bag, a new one shuffled when it's empty. */
+    private fun deal(): Int {
+        if (bag.isEmpty()) {
+            val fresh = IntArray(SHAPES.size) { it }
+            for (i in fresh.lastIndex downTo 1) {
+                val j = random.below(i + 1)
+                val held = fresh[i]
+                fresh[i] = fresh[j]
+                fresh[j] = held
+            }
+            for (kind in fresh) bag.addLast(kind)
+        }
+        return bag.removeFirst()
+    }
+
+    private fun moved(dx: Int, dy: Int): Piece = piece.copy(x = piece.x + dx, y = piece.y + dy)
+
+    private fun fits(piece: Piece): Boolean = SHAPES[piece.kind][piece.rotation].all { square ->
+        val x = square.x + piece.x
+        val y = square.y + piece.y
+        x in 0 until WIDTH && y in 0 until HEIGHT && board[y * WIDTH + x] == 0
+    }
+
+    private fun dropped(from: Piece): Piece {
+        var to = from
+        while (true) {
+            val below = to.copy(y = to.y + 1)
+            if (!fits(below)) return to
+            to = below
+        }
+    }
+
+    /** What the stamp keeps of this piece: one character when dropping it straight down from the
+     *  top, turned as it is, lands it in the same place; else its own moves in brackets. */
+    private fun record(): String {
+        val top = piece.copy(y = 0)
+        if (fits(top) && dropped(top) == piece) {
+            return DROP_ALPHABET[piece.rotation * WIDTH + piece.x + leftmost(piece.kind, piece.rotation)].toString()
+        }
+        return "($steps)"
+    }
+
+    private fun fix(record: String) {
+        written.append(record)
+        steps.setLength(0)
+        pieces += 1
+        for (cell in piece.cells) board[cell.y * WIDTH + cell.x] = piece.kind + 1
+        val kept = (0 until HEIGHT).filter { y -> (0 until WIDTH).any { x -> board[y * WIDTH + x] == 0 } }
+        val cleared = HEIGHT - kept.size
+        if (cleared > 0) {
+            // at the level it was cleared on
+            score += ROW_POINTS[cleared] * level
+            rows += cleared
+            val after = IntArray(WIDTH * HEIGHT)
+            kept.forEachIndexed { i, y -> board.copyInto(after, (cleared + i) * WIDTH, y * WIDTH, (y + 1) * WIDTH) }
+            board = after
+        }
+        piece = start(nextKind)
+        nextKind = deal()
+        if (!fits(piece) || written.length >= MOVES_LIMIT) isOver = true
+    }
+
+    /** Plays one straight drop as the stamp writes it; false when it can't be. */
+    private fun replayDrop(letter: Char): Boolean {
+        val place = DROP_ALPHABET.indexOf(letter)
+        if (place < 0) return false
+        val rotation = place / WIDTH
+        val top = Piece(piece.kind, rotation, place % WIDTH - leftmost(piece.kind, rotation), 0)
+        if (!fits(top)) return false
+        piece = dropped(top)
+        fix(letter.toString())
+        return true
+    }
+
+    /** Plays one piece's own moves as the stamp writes them; false when one isn't possible, or the
+     *  piece would be left hanging. */
+    private fun replaySteps(moves: String): Boolean {
+        for (letter in moves) {
+            val done = when (letter) {
+                'L' -> shift(-1)
+                'R' -> shift(1)
+                'C' -> turn()
+                // resting, a fall would fix it instead
+                'D' -> !isResting && !fall()
+                else -> false
+            }
+            if (!done) return false
+        }
+        if (!isResting) return false
+        fix("($moves)")
+        return true
+    }
+
+    data class Replay(val score: Int, val rows: Int, val pieces: Int)
+
+    companion object {
+        const val WIDTH = 10
+        const val HEIGHT = 18
+
+        /** The stamp has to fit in one transaction: a game this long ends with the piece that
+         *  reaches it. */
+        const val MOVES_LIMIT = 12_000
+
+        /** The four turns of each shape in its own box, each a quarter turn clockwise of the one
+         *  before. */
+        val SHAPES: List<List<List<Cell>>> = listOf(
+            4 to listOf(Cell(0, 1), Cell(1, 1), Cell(2, 1), Cell(3, 1)),
+            2 to listOf(Cell(0, 0), Cell(1, 0), Cell(0, 1), Cell(1, 1)),
+            3 to listOf(Cell(1, 0), Cell(0, 1), Cell(1, 1), Cell(2, 1)),
+            3 to listOf(Cell(1, 0), Cell(2, 0), Cell(0, 1), Cell(1, 1)),
+            3 to listOf(Cell(0, 0), Cell(1, 0), Cell(1, 1), Cell(2, 1)),
+            3 to listOf(Cell(0, 0), Cell(0, 1), Cell(1, 1), Cell(2, 1)),
+            3 to listOf(Cell(2, 0), Cell(0, 1), Cell(1, 1), Cell(2, 1)),
+        ).map { (box, first) ->
+            generateSequence(first) { turn -> turn.map { Cell(box - 1 - it.y, it.x) } }.take(4).toList()
+        }
+        private val START_X = intArrayOf(3, 4, 3, 3, 3, 3, 3)
+
+        /** Where a turn that doesn't fit is tried next, in this order. */
+        private val NUDGES = listOf(0 to 0, -1 to 0, 1 to 0, 0 to -1, -2 to 0, 2 to 0)
+
+        /** Points for 1, 2, 3 and 4 rows at once, times the level. */
+        private val ROW_POINTS = intArrayOf(0, 10, 30, 60, 100)
+
+        /** A straight drop in the stamp: one character for the turn and the leftmost column. */
+        private const val DROP_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd"
+
+        private fun start(kind: Int): Piece = Piece(kind, 0, START_X[kind], 0)
+
+        private fun leftmost(kind: Int, rotation: Int): Int = SHAPES[kind][rotation].minOf { it.x }
+
+        /** Replays a stamp: what the game really reaches, or null when a piece can't go where it
+         *  says, one comes after the end, or the game isn't over when they run out. */
+        fun replay(seed: Long, moves: String): Replay? {
+            val game = BlocksEngine(seed)
+            var at = 0
+            while (at < moves.length) {
+                if (game.isOver) return null
+                if (moves[at] == '(') {
+                    val end = moves.indexOf(')', at)
+                    if (end < 0 || !game.replaySteps(moves.substring(at + 1, end))) return null
+                    at = end + 1
+                } else {
+                    if (!game.replayDrop(moves[at])) return null
+                    at += 1
+                }
+            }
+            return if (game.isOver) Replay(game.score, game.rows, game.pieces) else null
         }
     }
 }

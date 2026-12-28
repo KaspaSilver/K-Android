@@ -259,7 +259,7 @@
     <string name="coming_soon">Em breve</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">O tour inicial completo: carteira, chats, pagamentos e mais.</string>
+    <string name="kg_welcome_body">Escolha seu idioma e sua moeda.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Taxa de rede</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1020,7 +1020,7 @@
     <string name="unsilence">Reativar notificações</string>
     <string name="silence">Silenciar</string>
     <string name="pin">Fixar</string>
-    <string name="shared_a_kachat_profile">Compartilhou um perfil do KaChat</string>
+    <string name="shared_a_kachat_profile">Compartilhou um perfil</string>
     <string name="chess_game">♟️ Partida de xadrez - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Partida de xadrez</string>
     <string name="you_reacted_to_your_message">Você reagiu à sua mensagem</string>
@@ -1199,9 +1199,9 @@
     <string name="search_again">Buscar novamente</string>
     <string name="skip_search_import_address_0">Pular a busca: importar no endereço nº 0</string>
     <string name="archive_not_encrypted">Este arquivo não é um arquivo criptografado do KaChat, então não pode ser importado.</string>
-    <string name="a_post_on_kapost">Uma publicação no KaPost</string>
-    <string name="tap_to_open_it_in_kapost">Toque para abrir no KaPost.</string>
-    <string name="shared_a_kapost">Compartilhou uma publicação do KaPost</string>
+    <string name="a_post_on_kapost">Uma publicação no K</string>
+    <string name="tap_to_open_it_in_kapost">Toque para abrir a publicação.</string>
+    <string name="shared_a_kapost">Compartilhou uma publicação</string>
     <string name="not_sent_you_switched_accounts">Não enviado: você trocou de conta antes do envio.</string>
     <string name="play_it_again">Jogar novamente</string>
     <string name="couldnt_look_up_name_try_again">Não foi possível buscar %1$s agora. Tente novamente em instantes.</string>

@@ -196,8 +196,6 @@ fun MainPageHeader(
     showStatus: Boolean = true,
     /** In place of the exact balance: the Wallet tab's own label (iOS `balanceToolbarView`). */
     balanceLabel: (@Composable () -> Unit)? = null,
-    /** Under the balance, above the title: the dock tabs' [AccountBackupBanner]. */
-    banner: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     /** Leading items on their own glass, after any back arrow (Wallet's Buy/Sell History clock, iOS 63daa3ed). */
     leadingActions: (@Composable RowScope.() -> Unit)? = null,
@@ -232,7 +230,6 @@ fun MainPageHeader(
             principal = { if (showStatus) (balanceLabel ?: { BalanceTopBarLabel() })() },
             trailing = { ToolbarGlassGroup(content = actions) },
         )
-        banner()
         Text(
             text = title,
             color = colors.textPrimary,

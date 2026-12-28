@@ -113,6 +113,35 @@ class TokenViewModel @Inject constructor(
     fun toggleListed(holding: TokenHolding, token: WalletToken = WalletToken.KUSDT) = wallet.toggleListed(holding, token)
     fun hideAllListed(token: WalletToken = WalletToken.KUSDT) = wallet.hideAllListed(token)
 
+    /** Address Actions > Hide Empty Used Addresses (iOS 0cfb9cd4 `hideEmptyUsed`). */
+    sealed interface HideEmptyUsed {
+        /** Which addresses hold the token couldn't be looked up: nothing was hidden. */
+        data object Unreachable : HideEmptyUsed
+        data class Done(val count: Int) : HideEmptyUsed
+    }
+
+    /** Every used address listed with none of the token, off this list alone. One that holds some by a look made now
+     *  stays; Manage Addresses keeps its own list, and Address Visibility brings any back. Null when the account changed
+     *  meanwhile. */
+    suspend fun hideEmptyUsed(token: WalletToken, account: () -> String?, isUsed: (TokenHolding) -> Boolean): HideEmptyUsed? {
+        val owner = account() ?: return null
+        val held = withContext(Dispatchers.IO) {
+            try {
+                wallet.freshHoldingIndices(token)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (account() != owner) return null
+        if (held == null) return HideEmptyUsed.Unreachable
+        val empty = emptyUsedIndices(listedHoldings(token), held, isUsed)
+        if (account() != owner) return null
+        if (empty.isNotEmpty()) wallet.setShownEmptyIndices(wallet.shownEmptyIndices(token) - empty, token)
+        return HideEmptyUsed.Done(empty.size)
+    }
+
     /** Generate New Address (kUSDT Actions): its number ("#5"), or null. */
     suspend fun generateFreshAddress(token: WalletToken = WalletToken.KUSDT): Int? = wallet.generateFreshAddress(token)
 
@@ -234,3 +263,8 @@ class TokenViewModel @Inject constructor(
     fun recordTokenPayment(contactAddress: String, token: WalletToken, txId: String, index: Int, amount: Long) =
         chatPayments.recordTokenPayment(contactAddress, token, txId, index, amount)
 }
+
+/** The listed regular addresses Hide Empty Used takes off Manage kUSDT (iOS 0cfb9cd4): used, with none of the token, and
+ *  not [held] by a look made just now. The Chatting Address is never one. Pure, for tests. */
+internal fun emptyUsedIndices(listed: List<TokenHolding>, held: Set<Int>, isUsed: (TokenHolding) -> Boolean): Set<Int> =
+    listed.filter { it.units == 0L && isUsed(it) }.mapNotNull { it.spendingIndex }.toSet() - held

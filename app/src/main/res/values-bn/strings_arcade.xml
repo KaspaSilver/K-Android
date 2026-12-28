@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">লিডারবোর্ডের সময়কাল বদলায়</string>
     <string name="arcade_board_unreachable">লিডারবোর্ড লোড করা যায়নি। আবার চেষ্টা করতে নিচে টানুন।</string>
     <string name="arcade_board_empty">এখনও কোনো স্কোর নেই। প্রথম হোন।</string>
-    <string name="arcade_posted">KaPost-এ পোস্ট হয়েছে</string>
+    <string name="arcade_posted">পোস্ট হয়েছে</string>
     <string name="arcade_game_over">গেম ওভার</string>
     <string name="arcade_play_again">আবার খেলুন</string>
-    <string name="arcade_posting">KaPost-এ পোস্ট হচ্ছে…</string>
-    <string name="arcade_shared">KaPost-এ শেয়ার হয়েছে</string>
+    <string name="arcade_posting">পোস্ট হচ্ছে…</string>
+    <string name="arcade_shared">পোস্ট হিসেবে শেয়ার হয়েছে</string>
     <string name="arcade_retry_stamp">আবার রেকর্ড করুন</string>
     <string name="arcade_stamping">Kaspa-তে স্কোর রেকর্ড হচ্ছে…</string>
     <string name="arcade_stamped">স্কোর Kaspa-তে রেকর্ড হয়েছে</string>

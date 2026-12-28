@@ -103,8 +103,6 @@ import com.kachat.app.services.kachatnames.nowMs
 @Composable
 fun KachatMarketScreen(
     onBack: (() -> Unit)?,
-    /** Under the balance on the cards: [AccountBackupBanner]. This tab has no title (iOS 953b255). */
-    banner: @Composable () -> Unit = {},
 ) {
     // Only where names are live: elsewhere the live model is never built, so it makes no network calls.
     val live: KachatLiveViewModel? = if (KachatLive.isEnabled) hiltViewModel() else null
@@ -249,7 +247,7 @@ fun KachatMarketScreen(
                 )
             } else {
                 // iOS's bar: the connection dot on glass leading, the balance as the principal
-                // item, and "?" on glass trailing; the backup strip under it (iOS 953b255). Names
+                // item, and "?" on glass trailing (iOS 953b255). Names
                 // being claimed show on the screen itself, under the search (iOS 5848fb0).
                 Column {
                 HubSectionTopBar(
@@ -274,7 +272,6 @@ fun KachatMarketScreen(
                         )
                     },
                 )
-                banner()
                 }
             }
         }
@@ -880,7 +877,7 @@ fun KachatSetupGuideScreen(onClose: () -> Unit) {
         containerColor = colors.background,
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.kn_kachat_names), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
+                title = { Text(stringResource(R.string.s561_usernames_guide), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
                 navigationIcon = {
                     SheetBarButton(stringResource(R.string.kg_close), onClick = onClose, modifier = Modifier.padding(start = 12.dp))
                 },

@@ -39,6 +39,10 @@ class RoomHistoryTest {
         assertFalse(RoomHistory.isPastGap(blockTime = 998L, edge = 1_000L))
         // nothing older on the indexer, or none known: everything shows
         assertTrue(RoomHistory.isPastGap(blockTime = 1L, edge = null))
+        // a message the Chats search found opened the room that far back (iOS 03fbc59c)
+        assertTrue(RoomHistory.isPastGap(blockTime = 500L, edge = 1_000L, foundFloor = 500L))
+        assertFalse(RoomHistory.isPastGap(blockTime = 499L, edge = 1_000L, foundFloor = 500L))
+        assertTrue(RoomHistory.isPastGap(blockTime = 999L, edge = 1_000L, foundFloor = 5_000L))
     }
 
     @Test

@@ -112,6 +112,19 @@ object DeletedMessageLog {
         ).use { it.moveToFirst() }
     }
 
+    /** Every message of this kind deleted here (iOS `DeletedMessageLog.all`): the Chats search leaves them out while it
+     *  reuses what it read. */
+    @Synchronized
+    fun all(context: Context, kind: Kind, wallet: String): Set<String> {
+        if (wallet.isEmpty()) return emptySet()
+        migrateIfNeeded(context, kind, wallet)
+        return db(context).query(
+            TABLE, arrayOf("txId"), "walletAddress = ? AND kind = ?", arrayOf(wallet.lowercase(), kind.raw), null, null, null
+        ).use { cursor ->
+            HashSet<String>(cursor.count).apply { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        }
+    }
+
     @Synchronized
     fun add(context: Context, txIds: Collection<String>, kind: Kind, wallet: String) {
         if (wallet.isEmpty()) return

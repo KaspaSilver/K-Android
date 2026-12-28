@@ -8,12 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -35,13 +33,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.kachat.app.R
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.authenticateWithDeviceCredential
 import com.kachat.app.util.rememberHaptics
 import com.kachat.app.viewmodels.WalletViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Backing up an account, in plain steps, and checking on it every six months (iOS d063b897
 // AccountBackupView.swift). The text is English only for now, as on iOS.
@@ -56,102 +62,180 @@ internal fun unlockAccountBackup(context: Context, biometricEnabled: Boolean, sh
 }
 
 /**
- * The strip at the top of Profile while an account isn't backed up (iOS `AccountBackupBanner`;
- * Profile only since iOS 518fdc8c, owner's call 2026-11-23: the dock's Profile icon carries a
- * yellow dot meanwhile, `ProfileDockIcon`). It stays until the backup steps are finished, and
- * turns red once the chatting address holds funds. [onOpenBackup] runs behind the seed phrase's
- * biometric gate.
+ * When K asks for the backup (iOS f4e704f4 `BackupReminderPresenter`, owner 2026-12-25; a strip on Profile, a yellow dot on
+ * the dock and Wallet's Backup Hygiene card before): an account made here whose words were never backed up, and the check
+ * six months after a finished backup.
+ */
+internal object BackupReminder {
+    /** Being asked, or about to be: the starter tips wait ([StarterTipsHost]). Main thread. */
+    var isAsking = false
+
+    /** The account that answered in this opening of K. Kept outside the screen, which Android makes again (a turned
+     *  tablet, another language): that is not K opened again. */
+    var answeredFor: String? = null
+
+    /** K left the screen, and wasn't only being made again for a new configuration. Kept here too: Android may have closed
+     *  the screen meanwhile. */
+    var wentToBackground = false
+
+    /** A screen K itself opened gave its answer (the photo picker, an older phone's screen lock): K stopped for it, but
+     *  wasn't left. Set by MainActivity before it resumes. */
+    var backFromOwnScreen = false
+
+    /** iOS: 1.2 s, then a look each second. */
+    const val SETTLE_MS = 1_200L
+    const val LOOK_MS = 1_000L
+
+    enum class Ask { BACKUP, CHECK }
+
+    /** What this account owes; null when nothing. */
+    fun owed(isPending: Boolean, isHygieneDue: Boolean): Ask? = when {
+        isPending -> Ask.BACKUP
+        isHygieneDue -> Ask.CHECK
+        else -> null
+    }
+
+    /** Asked once for each opening of K. Not while it's up, nor while the steps it opened are, left for a moment: not
+     *  again as they close (iOS 03fbc59c). */
+    fun mayStart(owed: Ask?, isUp: Boolean, stepsOpen: Boolean, answered: Boolean): Boolean =
+        owed != null && !isUp && !stepsOpen && !answered
+
+    /** K opened again, from the background. */
+    fun isReopened(wentToBackground: Boolean, backFromOwnScreen: Boolean): Boolean = wentToBackground && !backFromOwnScreen
+
+    /** The steps are open until another page is in front; a route not known yet says nothing. */
+    fun stepsStillOpen(stepsOpen: Boolean, route: String?): Boolean =
+        stepsOpen && (route == null || route == "account_backup" || route == "backup_hygiene")
+}
+
+/**
+ * Asks for the backup in a panel with two choices each time K opens (iOS f4e704f4 `BackupReminderPresenter`). Do Later puts
+ * it off only until K is opened again, from closed or from the background; nothing turns it off but doing it. It waits for
+ * the Welcome Guide ([isHeld]), a sheet or another panel to be out of the way ([screenIsFree], read live), and the starter
+ * tips wait for it. [onBackUp] runs behind the seed phrase's unlock, as from Settings.
  */
 @Composable
-internal fun AccountBackupBanner(viewModel: WalletViewModel, onOpenBackup: () -> Unit) {
-    val colors = LocalAppColors.current
+internal fun BackupReminderHost(
+    viewModel: WalletViewModel,
+    isHeld: Boolean,
+    currentRoute: String?,
+    screenIsFree: () -> Boolean,
+    onBackUp: () -> Unit,
+    onCheck: () -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val address by viewModel.address.collectAsState()
-    val pendingAddresses by viewModel.accountBackupStatus.pendingAddresses.collectAsState()
     val balanceSompi by viewModel.balanceSompi.collectAsState()
     val biometricEnabled by viewModel.biometricSeedPhraseEnabled.collectAsState()
-    val current = address
-    if (current == null || current !in pendingAddresses) return
-    val hasFunds = balanceSompi > 0L
-    val tint = if (hasFunds) colors.danger else colors.warning
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(tint.copy(alpha = 0.12f))
-            .clickable { unlockAccountBackup(context, biometricEnabled, onOpenBackup) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(Icons.Filled.GppMaybe, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                stringResource(R.string.backup_your_account_to_prevent_loss_of),
-                color = colors.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                if (hasFunds) stringResource(R.string.you_now_have_funds_that_arent_backed)
-                else stringResource(R.string.if_you_lose_this_phone_your_12),
-                color = if (hasFunds) colors.danger else colors.textSecondary,
-                fontSize = 11.sp,
-            )
+    var askBackup by remember { mutableStateOf(false) }
+    var askCheck by remember { mutableStateOf(false) }
+    var stepsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val task = remember { arrayOfNulls<Job>(1) }
+    val isFree by rememberUpdatedState(screenIsFree)
+    val heldNow by rememberUpdatedState(isHeld)
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+
+    fun owedNow(): BackupReminder.Ask? = viewModel.address.value.let {
+        BackupReminder.owed(viewModel.accountBackupStatus.isPending(it), viewModel.accountBackupStatus.isHygieneDue(it))
+    }
+    fun answered(): Boolean = BackupReminder.answeredFor.let { it != null && it == viewModel.address.value }
+    fun answer() { BackupReminder.answeredFor = viewModel.address.value }
+
+    /** Asks once for this opening of K, as soon as nothing is in the way. */
+    fun ask() {
+        if (!BackupReminder.mayStart(owedNow(), askBackup || askCheck, stepsOpen, answered())) return
+        task[0]?.cancel()
+        BackupReminder.isAsking = true
+        task[0] = scope.launch {
+            delay(BackupReminder.SETTLE_MS)
+            while (!answered()) {
+                val owed = owedNow() ?: break
+                if (!askBackup && !askCheck && !heldNow && !WelcomeGuideRun.isOnboardingRunPending &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    !com.kachat.app.ui.components.PanelPresence.isAnyUp && isFree()
+                ) {
+                    // refused when another panel came first: it's put away, and the next look asks again
+                    if (owed == BackupReminder.Ask.BACKUP) askBackup = true else askCheck = true
+                }
+                delay(BackupReminder.LOOK_MS)
+            }
+            BackupReminder.isAsking = false
         }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(20.dp),
+    }
+
+    LaunchedEffect(currentRoute) { stepsOpen = BackupReminder.stepsStillOpen(stepsOpen, currentRoute) }
+    // the guide closing asks again, one replayed from Help after Do Later too (iOS `onChange(of: isHeld)`)
+    val wasHeld = remember { booleanArrayOf(false) }
+    LaunchedEffect(isHeld, address == null) {
+        if (isHeld) {
+            wasHeld[0] = true
+        } else {
+            if (wasHeld[0]) BackupReminder.answeredFor = null
+            wasHeld[0] = false
+            ask()
+        }
+    }
+    DisposableEffect(lifecycle) {
+        var host: Context? = context
+        while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+        val activity = host as? android.app.Activity
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) BackupReminder.wentToBackground = true
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val reopened = BackupReminder.isReopened(BackupReminder.wentToBackground, BackupReminder.backFromOwnScreen)
+                BackupReminder.wentToBackground = false
+                BackupReminder.backFromOwnScreen = false
+                if (reopened) {
+                    BackupReminder.answeredFor = null
+                    if (!heldNow) ask()
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            task[0]?.cancel()
+            BackupReminder.isAsking = false
+        }
+    }
+
+    val doLater = FloatingActionItem(stringResource(R.string.s561_do_later), Icons.Filled.Schedule) { answer() }
+    if (askBackup) {
+        PanelQuestion(
+            question = PanelMenu.Question(
+                stringResource(R.string.settings_back_up_account),
+                stringResource(R.string.if_you_lose_this_phone_your_12),
+                warning = if (balanceSompi > 0L) stringResource(R.string.you_now_have_funds_that_arent_backed) else "",
+            ),
+            choices = listOf(
+                FloatingActionItem(stringResource(R.string.s561_back_up_now), Icons.Filled.VerifiedUser) {
+                    answer()
+                    unlockAccountBackup(context, biometricEnabled) {
+                        stepsOpen = true
+                        onBackUp()
+                    }
+                },
+                doLater,
+            ),
+            onDone = { askBackup = false },
         )
     }
-}
-
-/** Wallet's card every six months after a finished backup (iOS bfe9f022). */
-@Composable
-internal fun BackupHygieneCard(onClick: () -> Unit) {
-    BackupCardFrame(tint = KaspaTeal, icon = Icons.Filled.VerifiedUser, onClick = onClick) {
-        Text(
-            stringResource(R.string.backup_hygiene),
-            color = LocalAppColors.current.textPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun BackupCardFrame(
-    tint: Color,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(tint.copy(alpha = 0.1f))
-            // iOS strokes 1pt on the edge and clips it to the shape: half shows.
-            .border(0.5.dp, tint.copy(alpha = 0.5f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(tint.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-        }
-        Box(Modifier.weight(1f)) { content() }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = LocalAppColors.current.textSecondary,
-            modifier = Modifier.size(20.dp),
+    if (askCheck) {
+        PanelQuestion(
+            question = PanelMenu.Question(
+                stringResource(R.string.backup_hygiene),
+                stringResource(R.string.lets_ensure_your_account_is_backed_up),
+            ),
+            choices = listOf(
+                FloatingActionItem(stringResource(R.string.s561_check_now), Icons.Filled.VerifiedUser) {
+                    answer()
+                    stepsOpen = true
+                    onCheck()
+                },
+                doLater,
+            ),
+            onDone = { askCheck = false },
         )
     }
 }
@@ -574,7 +658,7 @@ private fun BackupCheckbox(title: String, checked: Boolean, onChange: (Boolean) 
  * Checks the written backup still works: five words of the seed phrase, asked in random order on
  * the app's own keyboard, then the passphrase if the account has one, since the words alone
  * wouldn't bring it back. Can't Complete This goes through the backup steps again. Either one
- * starts the six months over; closing leaves the card up.
+ * starts the six months over; closing leaves it owed, and K asks again the next time it opens.
  */
 @Composable
 fun BackupHygieneScreen(viewModel: WalletViewModel, onClose: () -> Unit) {

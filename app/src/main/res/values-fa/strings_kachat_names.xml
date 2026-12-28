@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">پیش از انقضا تمدیدش کنید. تاریخ روی هر نام نشان داده می‌شود.</string>
     <string name="kg_keep_title">نگهش دارید</string>
     <string name="kg_keep_transfer">می‌توانید آن را منتقل کنید، برای فروش بگذارید یا پیشنهادی را بپذیرید.</string>
-    <string name="kg_names_help_body">یک نام .kachat ثبت کنید، نام خودتان کنید و نگهش دارید.</string>
-    <string name="kg_names_help_title">راهنمای نام‌های .kachat</string>
+    <string name="kg_names_help_body">یک نام کاربری ثبت کنید، آن را مال خود کنید و نگهش دارید.</string>
+    <string name="kg_names_help_title">راهنمای نام‌های کاربری</string>
     <string name="kg_next">بعدی</string>
     <string name="kg_previous">قبلی</string>
     <string name="kg_use_body">آن را نام اصلی کنید تا در همه جای K با آن دیده شوید.</string>

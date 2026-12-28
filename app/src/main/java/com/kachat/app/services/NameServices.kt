@@ -84,22 +84,6 @@ class NameServicesClient @Inject constructor(
     // live.
     private val kachatRegistry: dagger.Lazy<KachatNamesRegistry>,
 ) {
-    /** The .kachat names each of [addresses] holds (active or in grace), where the registry is
-     *  live; empty elsewhere. */
-    suspend fun kachatNames(addresses: List<String>): Map<String, List<OwnedServiceName>> {
-        if (!NameServiceTLD.KACHAT.isLive || addresses.isEmpty()) return emptyMap()
-        val registry = kachatRegistry.get()
-        registry.refreshIfStale()
-        val result = mutableMapOf<String, List<OwnedServiceName>>()
-        for (address in addresses) {
-            val key = KachatNamesRegistry.keyOf(address) ?: continue
-            val held = runCatching { registry.heldNames(key) }.getOrNull().orEmpty()
-            if (held.isEmpty()) continue
-            result[address] = held.map { OwnedServiceName(name = it.name, display = com.kachat.app.models.KachatNameLabel.display(it.name), tld = NameServiceTLD.KACHAT, isProvisional = false) }
-        }
-        return result
-    }
-
     /** Whether [address] holds a .kachat name (grace and lapsed included). Account discovery asks
      *  this so an address that holds only a name, and no KAS, is still found. */
     suspend fun ownsAnyName(address: String): Boolean {

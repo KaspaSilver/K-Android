@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">Эта комната снова использует индексатор приложения.</string>
     <string name="c54_room_indexer_updated">Индексатор для #%1$s обновлён.</string>
     <string name="c54_room_could_not_reach">Не удалось подключиться: %1$s</string>
-    <string name="c54_tap_open_your_chat">Нажмите, чтобы открыть ваш чат.</string>
-    <string name="c54_tap_start_chat_on_k">Нажмите, чтобы начать чат в K.</string>
+    <string name="c54_tap_open_your_chat">Нажмите, чтобы открыть профиль</string>
+    <string name="c54_tap_start_chat_on_k">Нажмите, чтобы открыть профиль</string>
     <string name="c54_stop_recording">Остановить запись</string>
     <string name="c54_send_voice_message">Отправить голосовое сообщение</string>
 </resources>

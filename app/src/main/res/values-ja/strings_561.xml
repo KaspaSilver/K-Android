@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">ギフトが返却されました</string>
+    <string name="s561_is_yours_again">%1$sはあなたのもとに戻りました。</string>
+    <string name="s561_invite_canceled">あなたの招待はキャンセルされました</string>
+    <string name="s561_invite_nobody">あなたの招待は開けられませんでした</string>
+    <string name="s561_invite_back_to_pot">そのKaspaは共有プールに戻りました。</string>
+    <string name="s561_blocks">ブロック</string>
+    <string name="s561_blocks_about">積み上がって上に届く前に、列をそろえて消しましょう。スコアはKaspaに記録されます。</string>
+    <string name="s561_blocks_how">盤面をタップで回転、ドラッグで移動、下にスワイプで落とします。</string>
+    <string name="s561_rows">ライン</string>
+    <string name="s561_level">レベル</string>
+    <string name="s561_next_piece">次のピース</string>
+    <string name="s561_turn_piece">ピースを回転</string>
+    <string name="s561_drop_piece">ピースを落とす</string>
+    <string name="s561_back_up_now">今すぐバックアップ</string>
+    <string name="s561_check_now">今すぐ確認</string>
+    <string name="s561_do_later">あとで</string>
+    <string name="s561_get_kaspa">Kaspaを入手</string>
+    <string name="s561_no_results">検索結果なし</string>
+    <string name="s561_what_is_this">これは何ですか？</string>
+    <string name="s561_what_is_chatting_address">チャットアドレスとは？</string>
+    <string name="s561_chatting_address_1">チャットに使うアドレスです。メッセージや投稿はここから送られるので、相手にはあなただと分かります。</string>
+    <string name="s561_chatting_address_2">メッセージは1通ごとにKaspaのトランザクションで、少額のネットワーク手数料がかかります。テキストは約%1$s、写真やボイスメモはもう少しかかります。</string>
+    <string name="s561_chatting_address_3">始めるには%1$sで十分です。数百通のメッセージを送れます。</string>
+    <string name="s561_chatting_address_4">ここにはチャットに必要な分だけを置き、残りはウォレットの他のアドレスに置いてください。</string>
+    <string name="s561_add_bot">ボットを追加</string>
+    <string name="s561_add_bot_hint">価格アラート、ウォレットの追跡、Kaspaに関する質問への回答。</string>
+    <string name="s561_add_bot_footer">ボットはそれぞれ専用のチャットで応答します。いつでも削除でき、ここから再追加できます。</string>
+    <string name="s561_no_bots">まだボットはありません</string>
+    <string name="s561_no_bots_note">追加すると、価格アラートを受け取ったり、ウォレットやマイニングアドレスを追跡したり、Kaspaについて質問したりできます。</string>
+    <string name="s561_bot_delete_note">このチャットのすべてのメッセージを、この端末から完全に削除します。ボットはいつでも再追加できますが、メッセージは戻りません。</string>
+    <string name="s561_bot_removed">%1$sを削除しました。「ボットを追加」からいつでも再追加できます。</string>
+    <string name="s561_to_vault_current">金庫の現在のアドレスへ</string>
+    <string name="s561_move_it">移動する</string>
+    <string name="s561_move_where">このKaspaをどこへ送りますか？</string>
+    <string name="s561_move_note">ほかの人がここに送ったものです。あなたの出金ではなく、自由に移動できます。</string>
+    <string name="s561_tap_to_view_profile">タップしてプロフィールを表示</string>
+    <string name="s561_guide_help_note">言語と通貨を選びます。</string>
+    <string name="s561_usernames_guide">ユーザー名ガイド</string>
+    <string name="s561_usernames_guide_note">ユーザー名を取得して自分のものにし、維持しましょう。</string>
+    <string name="s561_back_up_first">先にバックアップするには、そのアカウントにサインインして「今すぐバックアップ」をタップしてください。</string>
+    <string name="s561_posting">投稿しています…</string>
+    <string name="s561_posted">投稿しました</string>
+    <string name="s561_shared_as_post">投稿としてシェア済み</string>
+    <string name="s561_share_as_post">投稿としてシェア</string>
+    <string name="s561_search_posts">投稿を検索</string>
+    <string name="s561_profile">プロフィール</string>
+    <string name="s561_shared_profile">プロフィールを共有しました</string>
+    <string name="s561_shared_post">投稿を共有しました</string>
+    <string name="s561_post_on_k">K の投稿</string>
+    <string name="s561_tap_open_post">タップして投稿を開きます。</string>
+    <string name="s561_bad_indexer_url">インデクサーのURLが無効です</string>
+    <string name="s561_bad_indexer_response">インデクサーから予期しない応答</string>
+    <string name="s561_arcade_blurb">チェス、スネーク、2048、ブロック。スコアはチェーンに記録。</string>
+    <string name="s561_posts">投稿</string>
+    <string name="s561_received">%1$s を受け取りました</string>
+    <string name="s561_received_on">%1$sを受け取り（%2$s）</string>
+    <string name="s561_received_tip">チップを受け取りました</string>
+    <string name="s561_network_fee">ネットワーク手数料</string>
+    <string name="s561_advanced">詳細設定</string>
+    <string name="s561_reply">返信</string>
+    <string name="s561_message">メッセージ</string>
+    <string name="s561_open">開く</string>
+    <string name="s561_add">追加</string>
+    <string name="s561_swipe_to_dismiss">上にスワイプして閉じる</string>
+    <string name="kp_54c45c033f5e" formatted="false">ブロック</string>
+    <string name="kp_5f3045b4158f" formatted="false">投稿としてシェア</string>
+    <string name="kp_20c00d704e69" formatted="false">投稿しています…</string>
+    <string name="kp_301777fff418" formatted="false">投稿しました</string>
+    <string name="kp_ec5b633ada09" formatted="false">投稿としてシェア済み</string>
+    <string name="kp_97aa58238690" formatted="false">積み上がって上に届く前に、列をそろえて消しましょう。スコアはKaspaに記録されます。</string>
+    <string name="kp_8c4d43874df2" formatted="false">盤面をタップで回転、ドラッグで移動、下にスワイプで落とします。</string>
+    <string name="kp_52d0b35277ee" formatted="false">ライン</string>
+    <string name="kp_95446af8b2e5" formatted="false">次のピース</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">ピースを回転</string>
+    <string name="kp_0f592a2e8634" formatted="false">ピースを落とす</string>
+    <string name="kp_f4f00acdfc11" formatted="false">レベル</string>
+</resources>

@@ -49,5 +49,7 @@ object PendingRoutes {
         // the gifts' follow belonged to the account leaving: woken, it finds it gone and ends (iOS 7d3fc478 `stopFollowing`,
         // audit 2026-12-07-4 L1)
         com.kachat.app.services.covenants.GiftLinkWatch.stopFollowing()
+        // Kaspa received, the old account's (iOS f4e704f4 `ReceivedBanner.clear`)
+        com.kachat.app.ui.components.ReceivedBanner.clear()
     }
 }

@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">Renew before it expires. It shows when, on each name.</string>
     <string name="kg_keep_title">Keep it</string>
     <string name="kg_keep_transfer">You can transfer it, list it for sale, or accept an offer for it.</string>
-    <string name="kg_names_help_body">Claim a .kachat name, make it your name, and keep it.</string>
-    <string name="kg_names_help_title">.kachat Names Guide</string>
+    <string name="kg_names_help_body">Claim a username, make it yours, and keep it.</string>
+    <string name="kg_names_help_title">Usernames Guide</string>
     <string name="kg_next">Next</string>
     <string name="kg_previous">Previous</string>
     <string name="kg_use_body">Set it as your primary name and it\'s how you appear everywhere in K.</string>

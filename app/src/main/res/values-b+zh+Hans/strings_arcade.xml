@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">切换排行榜的时间范围</string>
     <string name="arcade_board_unreachable">无法加载排行榜。下拉即可重试。</string>
     <string name="arcade_board_empty">还没有分数。来做第一个吧。</string>
-    <string name="arcade_posted">已发布到 KaPost</string>
+    <string name="arcade_posted">已发布</string>
     <string name="arcade_game_over">游戏结束</string>
     <string name="arcade_play_again">再玩一次</string>
-    <string name="arcade_posting">正在发布到 KaPost…</string>
-    <string name="arcade_shared">已分享到 KaPost</string>
+    <string name="arcade_posting">正在发布…</string>
+    <string name="arcade_shared">已分享为帖子</string>
     <string name="arcade_retry_stamp">重试记录</string>
     <string name="arcade_stamping">正在将分数记录到 Kaspa…</string>
     <string name="arcade_stamped">分数已记录到 Kaspa</string>

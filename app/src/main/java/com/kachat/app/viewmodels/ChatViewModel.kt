@@ -431,22 +431,55 @@ class ChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /**
-     * Every bot that can be messaged on this network, always, with its chat when there is one
-     * (iOS 709ab132 `botEntries`): the bots' rows in the Chats list (one list since iOS db9dc228). A
-     * bot is its own row, never one of the chats.
+     * The bots in Chats, each with its chat when there is one (iOS 709ab132 `botEntries`): none until they're added (iOS
+     * 1e5ef6ca [com.kachat.app.services.AddedBots]), on a network where they can be messaged. A bot is its own row, never
+     * one of the chats.
      */
-    val botEntries: StateFlow<List<BotEntry>> = conversations.map { all ->
-        com.kachat.app.models.KaChatBot.available.map { bot ->
-            val key = bot.address.lowercase()
-            BotEntry(bot, all.firstOrNull { it.contact.id.lowercase() == key })
-        }
+    val botEntries: StateFlow<List<BotEntry>> = combine(
+        conversations, com.kachat.app.services.AddedBots.revision, walletManager.activeAddressFlow,
+    ) { all, _, address ->
+        val wallet = address?.takeIf { it.isNotBlank() } ?: return@combine emptyList<BotEntry>()
+        chatRepository.seedAddedBots(wallet)
+        noteBotsWithMessages(all, wallet)
+        botEntriesOf(all, wallet)
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000),
-        com.kachat.app.models.KaChatBot.available.map { BotEntry(it, null) },
+        runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?.let { botEntriesOf(emptyList(), it) }.orEmpty(),
     )
 
-    /** One bot in the Chats list, with its chat when there is one (iOS `BotEntry`). */
-    data class BotEntry(val bot: com.kachat.app.models.KaChatBot, val conversation: Conversation?)
+    private fun botEntriesOf(all: List<Conversation>, wallet: String): List<BotEntry> {
+        val added = com.kachat.app.services.AddedBots.saved(appContext, wallet).orEmpty()
+        return com.kachat.app.models.KaChatBot.available.mapNotNull { bot ->
+            val key = bot.address.lowercase()
+            val addedAt = added[key] ?: return@mapNotNull null
+            BotEntry(bot, all.firstOrNull { it.contact.id.lowercase() == key }, addedAt)
+        }
+    }
+
+    /** Bots with messages are added, for good (iOS 1e5ef6ca `AddedBots.note`): Message Retention can clear a chat later.
+     *  Only [wallet]'s own chats count: the list may still hold the last account's for a moment. */
+    private suspend fun noteBotsWithMessages(all: List<Conversation>, wallet: String) {
+        val written = all.filter {
+            it.lastMessage != null && com.kachat.app.models.KaChatBot.isBot(it.contact.id) &&
+                it.contact.walletAddress.equals(wallet, ignoreCase = true)
+        }.map { it.contact.id }
+        if (written.isEmpty()) return
+        val added = com.kachat.app.services.AddedBots.saved(appContext, wallet).orEmpty()
+        for (address in com.kachat.app.services.AddedBots.Rules.missing(added, written, isDeleted = emptySet())) {
+            // the account may have changed since: a deletion is asked about in the one signed in
+            if (runCatching { walletManager.getAddress() }.getOrNull()?.equals(wallet, ignoreCase = true) != true) return
+            if (chatRepository.hasDeletionTombstone(address)) continue
+            com.kachat.app.services.AddedBots.add(appContext, wallet, address)
+        }
+    }
+
+    /** One bot in the Chats list, with its chat when there is one, and when it was added (ms; 0 when it isn't known): where
+     *  one nothing has been said to yet sits in the list (iOS `BotEntry`, `AddedBots.date`). */
+    data class BotEntry(val bot: com.kachat.app.models.KaChatBot, val conversation: Conversation?, val addedAtMs: Long = 0L)
+
+    /** Add Bot's Add: [bot] is in Chats from now on, its chat started and accepted ([openBotChat]), with nothing opened. */
+    fun addBot(bot: com.kachat.app.models.KaChatBot, name: String, onAdded: () -> Unit = {}) = openBotChat(bot, name) { onAdded() }
 
     /** Opens (or starts) the chat with [bot] - accepted, named [name] - then [onReady] with its
      *  address, for the caller to navigate to (iOS `KaChatBot.startChat`). */
@@ -521,7 +554,13 @@ class ChatViewModel @Inject constructor(
     /** Starting a chat - Private or not - accepts it; Private also never tags it. */
     fun startChat(contactId: String, isPrivate: Boolean) {
         viewModelScope.launch {
-            if (isPrivate) chatRepository.setPrivateChat(contactId, true) else chatRepository.acceptChat(contactId)
+            if (isPrivate) {
+                // a deleted chat started again is a chat again (iOS 03fbc59c, audit 2026-12-26 M2)
+                chatRepository.liftDeletion(contactId, startingNow = com.kachat.app.models.KaChatBot.isBot(contactId))
+                chatRepository.setPrivateChat(contactId, true)
+            } else {
+                chatRepository.acceptChat(contactId)
+            }
         }
     }
 
@@ -1979,19 +2018,11 @@ class ChatViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** The 1:1 chats one of whose messages matches the Chats search (iOS ChatListView). */
-    suspend fun contactIdsWithMessageMatching(query: String): Set<String> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptySet()
-        return runCatching { chatRepository.contactIdsWithMessageContaining(q) }
-            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptySet() }
-    }
-
     /**
      * The groups a chat-list search matches, as iOS's Select All counts them
      * (ChatListView.displayedGroups): the group's name, any member's name you gave them or their
-     * address, or any of its messages (up to 4 KB each). Broader than the circles row, which
-     * matches the name alone - so Select All while searching picks the same groups on both.
+     * address. Its messages are found on their own, under the chats (iOS 0cfb9cd4
+     * [MessageSearchViewModel]).
      */
     suspend fun groupIdsMatchingSearch(groups: List<com.kachat.app.models.GroupEntity>, query: String): Set<String> {
         val q = query.trim()
@@ -2002,8 +2033,7 @@ class ChatViewModel @Inject constructor(
                 groupRepository.membersOf(group).any { member ->
                     aliases[member.address]?.contains(q, ignoreCase = true) == true ||
                         member.address.contains(q, ignoreCase = true)
-                } ||
-                groupRepository.anyMessageContains(group.groupId, q)
+                }
         }.map { it.groupId }.toSet()
     }
 
@@ -2149,13 +2179,15 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    // The group message currently being replied to (long-press menu on its bubble to set this),
-    // shown as a banner above the compose field — taken as the reply sends ([takeGroupReply]).
+    // The group message currently being replied to (its bubble slid, or Reply in its menu), shown
+    // over the blurred chat (iOS 0cfb9cd4) — taken as the reply sends ([takeGroupReply]).
     // Mirrors [_replyingTo]'s shape for 1:1 chats.
     private val _groupReplyingTo = MutableStateFlow<com.kachat.app.repository.GroupMessage?>(null)
     val groupReplyingTo: StateFlow<com.kachat.app.repository.GroupMessage?> = _groupReplyingTo.asStateFlow()
 
     fun startGroupReplyTo(message: com.kachat.app.repository.GroupMessage) {
+        // Its id is only this phone's until it's sent: nobody else could find what it quotes (iOS 0cfb9cd4).
+        if (com.kachat.app.models.MessageEntity.isProvisionalId(message.txId)) return
         _groupReplyingTo.value = message
     }
 
@@ -2752,13 +2784,15 @@ class ChatViewModel @Inject constructor(
      * failure it flips to "failed" in place and stays visible with a Retry option —
      * matches iOS ChatService+Conversations' optimistic send flow.
      */
-    // The message currently being replied to (double-tap on its bubble to set this), shown as a
-    // banner above the compose field — taken as the reply sends ([takeReply]).
+    // The message currently being replied to (its bubble slid, or Reply in its menu), shown over
+    // the blurred chat (iOS 0cfb9cd4) — taken as the reply sends ([takeReply]).
     private val _replyingTo = MutableStateFlow<MessageEntity?>(null)
     val replyingTo: StateFlow<MessageEntity?> = _replyingTo.asStateFlow()
 
     /** The reply belongs to [message]'s chat (its contactId): only that chat shows and sends it. */
     fun startReplyTo(message: MessageEntity) {
+        // Its id is only this phone's until it's sent: nobody else could find what it quotes (iOS 0cfb9cd4).
+        if (MessageEntity.isProvisionalId(message.id)) return
         _replyingTo.value = message
     }
 
@@ -4206,6 +4240,10 @@ class ChatViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             walletManager.activeAddressFlow.drop(1).collect { resetThreadHistoryForAccountSwitch() }
+        }
+        // a Failed copy of a message that went out leaves the held older pages too (iOS f4e704f4)
+        viewModelScope.launch {
+            chatRepository.droppedFailedTwins.collect { dropFromOlderPages(it) }
         }
     }
 

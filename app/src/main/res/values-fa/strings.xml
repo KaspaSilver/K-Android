@@ -277,7 +277,7 @@
     <string name="coming_soon">به‌زودی</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">معرفی کامل شروع کار: کیف پول، گفتگوها، پرداخت‌ها و بیشتر.</string>
+    <string name="kg_welcome_body">زبان و ارز خود را انتخاب کنید.</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">کارمزد شبکه</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1027,7 +1027,7 @@
     <string name="unsilence">لغو بی‌صدا</string>
     <string name="silence">بی‌صدا</string>
     <string name="pin">سنجاق</string>
-    <string name="shared_a_kachat_profile">یک نمایه KaChat به اشتراک گذاشت</string>
+    <string name="shared_a_kachat_profile">یک نمایه را به اشتراک گذاشت</string>
     <string name="chess_game">♟️ بازی شطرنج - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ بازی شطرنج</string>
     <string name="you_reacted_to_your_message">به پیام خودتان واکنش نشان دادید</string>
@@ -1203,9 +1203,9 @@
     <string name="search_again">جست‌وجوی دوباره</string>
     <string name="skip_search_import_address_0">رد شدن از جست‌وجو: وارد کردن روی آدرس شماره ۰</string>
     <string name="archive_not_encrypted">این فایل یک بایگانی رمزگذاری‌شده KaChat نیست، بنابراین نمی‌توان آن را وارد کرد.</string>
-    <string name="a_post_on_kapost">یک پست در KaPost</string>
-    <string name="tap_to_open_it_in_kapost">برای باز کردن در KaPost ضربه بزنید.</string>
-    <string name="shared_a_kapost">یک پست KaPost را به اشتراک گذاشت</string>
+    <string name="a_post_on_kapost">یک پست در K</string>
+    <string name="tap_to_open_it_in_kapost">برای باز کردن پست ضربه بزنید.</string>
+    <string name="shared_a_kapost">یک پست را به اشتراک گذاشت</string>
     <string name="not_sent_you_switched_accounts">ارسال نشد: پیش از ارسال حساب را عوض کردید.</string>
     <string name="play_it_again">دوباره بازی کن</string>
     <string name="couldnt_look_up_name_try_again">در حال حاضر جست‌وجوی %1$s ممکن نیست. کمی بعد دوباره تلاش کنید.</string>

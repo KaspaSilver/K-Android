@@ -40,7 +40,7 @@ object KaPlayRoutes {
     /** Pushed pages that keep the dock (everything but the boards and the player's card). */
     val DOCKED_ROUTES: Set<String> = setOf(
         HOME, MODE, TOURNAMENT, BOTS, BOT,
-        // the arcade games' homes (Snake, 2048)
+        // the arcade games' homes (Snake, 2048, Blocks)
         com.kachat.app.ui.screens.arcade.ArcadeRoutes.HOME,
     )
 
@@ -129,6 +129,6 @@ fun NavGraphBuilder.kaPlayGraph(navController: NavController, dockInset: Dp) {
             onDone = { navController.popBackStack() },
         )
     }
-    // KaPlay > Snake / 2048 (iOS 518fdc8c ArcadeGameHomeView).
+    // KaPlay > Snake / 2048 / Blocks (iOS 518fdc8c ArcadeGameHomeView).
     arcadeGraph(navController, dockInset)
 }

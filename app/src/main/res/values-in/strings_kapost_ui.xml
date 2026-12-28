@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">Postingan Anda akan muncul di sini.</string>
     <string name="kpui_search">Cari</string>
     <string name="kpui_people">Orang</string>
-    <string name="kpui_search_kapost">Cari KaPost</string>
+    <string name="kpui_search_kapost">Cari postingan</string>
     <string name="kpui_search_intro">Cari postingan berdasarkan isinya, dan orang berdasarkan nama atau domainnya. Hanya orang yang pernah memposting yang muncul.</string>
     <string name="kpui_nothing_found_yet">Belum ada yang ditemukan</string>
     <string name="kpui_searched_every">Mencari semua postingan yang tersedia.</string>

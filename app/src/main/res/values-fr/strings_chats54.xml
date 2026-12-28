@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">Ce salon utilise de nouveau l\'indexeur de l\'app.</string>
     <string name="c54_room_indexer_updated">Indexeur mis à jour pour #%1$s.</string>
     <string name="c54_room_could_not_reach">Impossible de le joindre : %1$s</string>
-    <string name="c54_tap_open_your_chat">Touchez pour ouvrir votre discussion.</string>
-    <string name="c54_tap_start_chat_on_k">Touchez pour démarrer une discussion sur K.</string>
+    <string name="c54_tap_open_your_chat">Touchez pour voir le profil</string>
+    <string name="c54_tap_start_chat_on_k">Touchez pour voir le profil</string>
     <string name="c54_stop_recording">Arrêter l\'enregistrement</string>
     <string name="c54_send_voice_message">Envoyer le message vocal</string>
 </resources>

@@ -59,6 +59,9 @@ object StarterTipsRules {
     /** The tabs settle first: a launch's routes, a notification's screen (iOS: 3 s). */
     const val SETTLE_MS: Long = 3_000L
 
+    /** Looks for the backup question's answer (iOS: 0.7 s). */
+    const val BACKUP_ASKED_GAP_MS: Long = 700L
+
     /** Between the username tip put away and the public chats one (iOS: 0.6 s). */
     const val NEXT_TIP_MS: Long = 600L
 
@@ -318,6 +321,8 @@ fun StarterTipsHost(
         if (vm.wallet() != null && !vm.isDue(StarterTip.USERNAME) && !vm.isDue(StarterTip.PUBLIC_CHATS)) return
         task[0] = scope.launch {
             delay(StarterTipsRules.SETTLE_MS)
+            // the backup is asked for first (iOS f4e704f4 `BackupReminderPresenter.isAsking`)
+            while (BackupReminder.isAsking) delay(StarterTipsRules.BACKUP_ASKED_GAP_MS)
             // read live, never the value this started from (a guide owed meanwhile holds it)
             if (!isActive || heldNow || StarterTips.heldThisLaunch || WelcomeGuideRun.isOnboardingRunPending) return@launch
             // K in front (iOS `applicationState == .active`)
@@ -399,8 +404,6 @@ fun StarterTipsHost(
                 },
             ),
             onDone = { showUsername = false },
-            // only a choice closes it (iOS 70a67c46, owner 2026-12-22)
-            tapOutsideCloses = false,
         )
     }
     if (showPublicChats) {
@@ -420,8 +423,6 @@ fun StarterTipsHost(
                 FloatingActionItem(stringResource(R.string.not_now), Icons.Default.Close) { vm.markShown(StarterTip.PUBLIC_CHATS) },
             ),
             onDone = { showPublicChats = false },
-            // only a choice closes it (iOS 70a67c46, owner 2026-12-22)
-            tapOutsideCloses = false,
         )
     }
 }

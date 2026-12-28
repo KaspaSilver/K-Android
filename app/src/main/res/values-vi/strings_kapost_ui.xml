@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">Các bài đăng của bạn sẽ hiện ở đây.</string>
     <string name="kpui_search">Tìm kiếm</string>
     <string name="kpui_people">Con người</string>
-    <string name="kpui_search_kapost">Tìm trên KaPost</string>
+    <string name="kpui_search_kapost">Tìm bài đăng</string>
     <string name="kpui_search_intro">Tìm bài đăng theo nội dung, và tìm người theo tên hoặc tên miền. Chỉ những người đã đăng bài mới hiện ra.</string>
     <string name="kpui_nothing_found_yet">Chưa tìm thấy gì</string>
     <string name="kpui_searched_every">Đã tìm trong mọi bài đăng hiện có.</string>

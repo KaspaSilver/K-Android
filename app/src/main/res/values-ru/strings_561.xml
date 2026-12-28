@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1 (iPhone 5f571d4d to 03fbc59c), from iPhone's own translations -->
+<resources>
+    <string name="s561_gift_was_returned">Ваш подарок возвращён</string>
+    <string name="s561_is_yours_again">%1$s снова ваши.</string>
+    <string name="s561_invite_canceled">Ваше приглашение отменено</string>
+    <string name="s561_invite_nobody">Никто не открыл ваше приглашение</string>
+    <string name="s561_invite_back_to_pot">Его Kaspa вернулись в общую копилку.</string>
+    <string name="s561_blocks">Блоки</string>
+    <string name="s561_blocks_about">Заполняйте ряды, чтобы убирать их, пока блоки не дошли до верха. Счёт записывается в Kaspa.</string>
+    <string name="s561_blocks_how">Коснитесь поля, чтобы повернуть фигуру, тяните, чтобы сдвинуть, смахните вниз, чтобы сбросить.</string>
+    <string name="s561_rows">Ряды</string>
+    <string name="s561_level">Уровень</string>
+    <string name="s561_next_piece">Следующая фигура</string>
+    <string name="s561_turn_piece">Повернуть фигуру</string>
+    <string name="s561_drop_piece">Сбросить фигуру</string>
+    <string name="s561_back_up_now">Сделать сейчас</string>
+    <string name="s561_check_now">Проверить сейчас</string>
+    <string name="s561_do_later">Позже</string>
+    <string name="s561_get_kaspa">Как получить Kaspa</string>
+    <string name="s561_no_results">Нет результатов</string>
+    <string name="s561_what_is_this">Что это?</string>
+    <string name="s561_what_is_chatting_address">Что такое адрес для чата?</string>
+    <string name="s561_chatting_address_1">Это адрес, с которого вы общаетесь. Ваши сообщения и посты отправляются с него, поэтому люди знают, что это вы.</string>
+    <string name="s561_chatting_address_2">Каждое сообщение — это транзакция Kaspa с небольшой комиссией сети: около %1$s за текст, больше за фото и голосовые.</string>
+    <string name="s561_chatting_address_3">Для начала вполне хватит %1$s. Этого достаточно на сотни сообщений.</string>
+    <string name="s561_chatting_address_4">Держите здесь только то, что нужно для общения, а остальное — на других своих адресах в кошельке.</string>
+    <string name="s561_add_bot">Добавить бота</string>
+    <string name="s561_add_bot_hint">Оповещения о цене, отслеживание кошельков и ответы о Kaspa.</string>
+    <string name="s561_add_bot_footer">Каждый бот отвечает в своём чате. Удалите любого когда угодно и добавьте снова здесь.</string>
+    <string name="s561_no_bots">Ботов пока нет</string>
+    <string name="s561_no_bots_note">Добавьте бота, чтобы получать оповещения о цене, следить за кошельком или адресом майнинга или спрашивать о Kaspa.</string>
+    <string name="s561_bot_delete_note">Это навсегда удалит с этого устройства все сообщения в этом чате. Бота можно добавить снова в любое время, а его сообщения вернуть нельзя.</string>
+    <string name="s561_bot_removed">Удалено: %1$s. Добавить снова можно в любое время через «Добавить бота».</string>
+    <string name="s561_to_vault_current">На текущий адрес хранилища</string>
+    <string name="s561_move_it">Переместить</string>
+    <string name="s561_move_where">Куда отправить эти Kaspa?</string>
+    <string name="s561_move_note">Это прислал сюда кто-то другой. Это не ваш вывод, и вы можете это переместить.</string>
+    <string name="s561_tap_to_view_profile">Нажмите, чтобы открыть профиль</string>
+    <string name="s561_guide_help_note">Выберите язык и валюту.</string>
+    <string name="s561_usernames_guide">Руководство по именам пользователей</string>
+    <string name="s561_usernames_guide_note">Займите имя пользователя, сделайте его своим и сохраните.</string>
+    <string name="s561_back_up_first">Чтобы сначала сделать резервную копию, войдите в него и нажмите «Сделать сейчас».</string>
+    <string name="s561_posting">Публикация…</string>
+    <string name="s561_posted">Опубликовано</string>
+    <string name="s561_shared_as_post">Опубликовано в посте</string>
+    <string name="s561_share_as_post">Поделиться в посте</string>
+    <string name="s561_search_posts">Поиск по постам</string>
+    <string name="s561_profile">Профиль</string>
+    <string name="s561_shared_profile">Поделился профилем</string>
+    <string name="s561_shared_post">Поделился публикацией</string>
+    <string name="s561_post_on_k">Публикация в K</string>
+    <string name="s561_tap_open_post">Нажмите, чтобы открыть публикацию.</string>
+    <string name="s561_bad_indexer_url">Неверный URL индексатора</string>
+    <string name="s561_bad_indexer_response">Неожиданный ответ индексатора</string>
+    <string name="s561_arcade_blurb">Шахматы, Змейка, 2048 и Блоки, счёт в блокчейне.</string>
+    <string name="s561_posts">Посты</string>
+    <string name="s561_received">Получено: %1$s</string>
+    <string name="s561_received_on">Получено %1$s (%2$s)</string>
+    <string name="s561_received_tip">Получены чаевые</string>
+    <string name="s561_network_fee">Комиссия сети</string>
+    <string name="s561_advanced">Дополнительно</string>
+    <string name="s561_reply">Ответить</string>
+    <string name="s561_message">Сообщение</string>
+    <string name="s561_open">Открыть</string>
+    <string name="s561_add">Добавить</string>
+    <string name="s561_swipe_to_dismiss">Смахните вверх, чтобы закрыть</string>
+    <string name="kp_54c45c033f5e" formatted="false">Блоки</string>
+    <string name="kp_5f3045b4158f" formatted="false">Поделиться в посте</string>
+    <string name="kp_20c00d704e69" formatted="false">Публикация…</string>
+    <string name="kp_301777fff418" formatted="false">Опубликовано</string>
+    <string name="kp_ec5b633ada09" formatted="false">Опубликовано в посте</string>
+    <string name="kp_97aa58238690" formatted="false">Заполняйте ряды, чтобы убирать их, пока блоки не дошли до верха. Счёт записывается в Kaspa.</string>
+    <string name="kp_8c4d43874df2" formatted="false">Коснитесь поля, чтобы повернуть фигуру, тяните, чтобы сдвинуть, смахните вниз, чтобы сбросить.</string>
+    <string name="kp_52d0b35277ee" formatted="false">Ряды</string>
+    <string name="kp_95446af8b2e5" formatted="false">Следующая фигура</string>
+    <string name="kp_9ef8a9da9b7f" formatted="false">Повернуть фигуру</string>
+    <string name="kp_0f592a2e8634" formatted="false">Сбросить фигуру</string>
+    <string name="kp_f4f00acdfc11" formatted="false">Уровень</string>
+</resources>

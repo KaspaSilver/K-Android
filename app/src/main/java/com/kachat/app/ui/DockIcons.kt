@@ -36,12 +36,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * The dock's icons (iOS 518fdc8c `MainTabView.dockTabView`): Kaspa Hub is the Kaspa mark, Profile your own
- * picture (`DockAvatar`, the person glyph until you have one) with a yellow dot while the account's
- * backup is owed (`ProfileDockIcon`), and every other tab its symbol.
+ * picture (`DockAvatar`, the person glyph until you have one), and every other tab its symbol. No backup dot since
+ * iOS f4e704f4 (owner 2026-12-25): the backup reminder asks.
  *
- * Each dot and the avatar collect their own state inside their own small composables, so a color
- * change, a backup finished or a picture landing redraws that icon alone, never the dock or the
- * shell around it - and only when what it shows really changed (iOS audit 2026-11-24 #25, #29).
+ * The avatar collects its own state inside its own small composable, so a picture landing redraws that icon alone,
+ * never the dock or the shell around it - and only when what it shows really changed (iOS audit 2026-11-24 #25, #29).
  */
 @Composable
 internal fun DockTabIcon(
@@ -53,15 +52,7 @@ internal fun DockTabIcon(
 ) {
     val tint = if (selected) KaspaTeal else LocalAppColors.current.textPrimary
     when (tab) {
-        AppTab.PROFILE -> Box {
-            DockProfilePicture(walletViewModel = walletViewModel, label = label, tint = tint)
-            ProfileBackupDot(walletViewModel, Modifier.align(Alignment.TopEnd))
-        }
-        // a wallet-only account's: where the backup is asked for, as Profile's (iOS 5.6 `DockDotIcon`)
-        AppTab.SETTINGS -> Box {
-            Icon(rememberVectorPainter(tab.dockIcon), contentDescription = label, tint = tint, modifier = Modifier.size(DOCK_SYMBOL_SIZE))
-            ProfileBackupDot(walletViewModel, Modifier.align(Alignment.TopEnd))
-        }
+        AppTab.PROFILE -> DockProfilePicture(walletViewModel = walletViewModel, label = label, tint = tint)
         else -> Icon(
             painter = if (tab == AppTab.HUB) hubPainter else rememberVectorPainter(tab.dockIcon),
             contentDescription = label,
@@ -75,11 +66,8 @@ internal fun DockTabIcon(
 /** A Material symbol on the dock. */
 private val DOCK_SYMBOL_SIZE = 28.dp
 
-/** iOS `systemYellow`: the backup dot. */
-private val BackupDotYellow = Color(0xFFFFCC00)
-
 /**
- * A status dot on a dock icon's top right (iOS `DockDotIcon`): 9 across, ringed 1.5 in
+ * A status dot on an icon's top right (iOS `DockDotIcon`): 9 across, ringed 1.5 in
  * black (white in Light, iOS 63daa3ed) so it stands off the symbol under it.
  */
 @Composable
@@ -127,15 +115,6 @@ fun ProfileSettingsButton(onClick: () -> Unit) {
 private fun ConnectionDot(modifier: Modifier) {
     val dotColorHex by hiltViewModel<com.kachat.app.viewmodels.ConnectionViewModel>().dotColorHex.collectAsState()
     DockDot(Color(dotColorHex), modifier)
-}
-
-/** The yellow dot on Profile while the account is owed its backup (iOS `ProfileDockIcon`). */
-@Composable
-private fun ProfileBackupDot(walletViewModel: WalletViewModel, modifier: Modifier) {
-    val address by walletViewModel.address.collectAsState()
-    val pending by walletViewModel.accountBackupStatus.pendingAddresses.collectAsState()
-    val owed = address?.let { it in pending } == true
-    if (owed) DockDot(BackupDotYellow, modifier)
 }
 
 /**

@@ -214,7 +214,6 @@
     <string name="kp_9cb2e112972e" formatted="false">已发送，但 Kaspa 尚未确认。</string>
     <string name="kp_09ca55ca52d2" formatted="false">分享</string>
     <string name="kp_d042790fe991" formatted="false">分享此代码</string>
-    <string name="kp_1f3254d6ce59" formatted="false">分享到 KaPost</string>
     <string name="kp_4401b9c3edce" formatted="false">有人战胜了 %s，只用了 %d 步。你能用更少的步数做到吗？</string>
     <string name="kp_c923aafae8bc" formatted="false">有人向你发起挑战：战胜 %s。</string>
     <string name="kp_9a3ea0598e7f" formatted="false">出了点问题。请重试。</string>

@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">이 방은 다시 앱의 인덱서를 따릅니다.</string>
     <string name="c54_room_indexer_updated">#%1$s의 인덱서를 업데이트했습니다.</string>
     <string name="c54_room_could_not_reach">연결할 수 없습니다: %1$s</string>
-    <string name="c54_tap_open_your_chat">탭하여 채팅을 엽니다.</string>
-    <string name="c54_tap_start_chat_on_k">탭하여 K에서 채팅을 시작합니다.</string>
+    <string name="c54_tap_open_your_chat">탭하여 프로필 보기</string>
+    <string name="c54_tap_start_chat_on_k">탭하여 프로필 보기</string>
     <string name="c54_stop_recording">녹음 중지</string>
     <string name="c54_send_voice_message">음성 메시지 보내기</string>
 </resources>

@@ -42,7 +42,7 @@ class KaPostApiProvider @Inject constructor(
     /** The KaPost indexer's answers, capped (iOS audit 2026-11-21 #19 `KaPostsAPIClient.maxResponseBytes`):
      *  a page of 100 posts is well under 1 MB. */
     private val indexerClient: OkHttpClient = okHttpClient.newBuilder()
-        .capResponseBodies("The KaPost indexer") { MAX_INDEXER_RESPONSE_BYTES }
+        .capResponseBodies("The indexer") { MAX_INDEXER_RESPONSE_BYTES }
         // Each answer's Date header: a scheduled post's edit cutoff uses the indexer's clock when
         // it runs ahead (iOS 46bde0ad `noteIndexerClock`, audit 2026-12-01-2 L15).
         .addInterceptor { chain ->

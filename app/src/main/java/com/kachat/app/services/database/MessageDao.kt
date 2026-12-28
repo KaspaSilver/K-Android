@@ -94,12 +94,14 @@ interface MessageDao {
         limit: Int,
     ): List<MessageEntity>
 
-    /** Each decrypted message's text with its chat, for this wallet - what the Chats search reads
-     *  (iOS matches a chat by any of its messages); only the two columns it needs, and none over
-     *  [maxBytes] UTF-8 bytes, left in the database: the search never matches them (a photo's or
-     *  voice note's base64), and reading every one on each keystroke loaded tens of MB. */
-    @Query("SELECT contactId, plaintextBody FROM messages WHERE walletAddress = :walletAddress AND plaintextBody IS NOT NULL AND length(CAST(plaintextBody AS BLOB)) <= :maxBytes")
-    suspend fun getShortMessageBodiesForWallet(walletAddress: String, maxBytes: Int): List<ContactMessageBody>
+    /** Every message with words, newest first, for the Chats search (iOS 0cfb9cd4 `searchableMessages`): only the
+     *  columns it needs, no handshakes, and none over [maxBytes] UTF-8 bytes - a photo's or voice note's base64 is left
+     *  in the database, never loaded (iOS audit 2026-12-26 M5). */
+    @Query(
+        "SELECT id, contactId, type, direction, plaintextBody, blockTimestamp FROM messages WHERE walletAddress = :walletAddress " +
+            "AND type != 'handshake' AND plaintextBody IS NOT NULL AND length(CAST(plaintextBody AS BLOB)) <= :maxBytes ORDER BY blockTimestamp DESC"
+    )
+    suspend fun getSearchableMessages(walletAddress: String, maxBytes: Int): List<SearchableMessageRow>
 
     /** Rows that may be a payment-pool envelope stored as a bubble by a build that did not know
      *  its type yet (a `token_payment_notice` before kUSDT): [ChatRepository.repairStoredPoolEnvelopes]. */
@@ -461,6 +463,25 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE id = :id AND walletAddress = :walletAddress")
     suspend fun deleteById(id: String, walletAddress: String)
 
+    /** One delivered message of ours with exactly [body], sent from [from] through [until]: what settles a Failed one
+     *  (iOS f4e704f4, [com.kachat.app.repository.FailedTwins]). */
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE contactId = :contactId AND walletAddress = :walletAddress
+          AND direction = 'sent' AND type = 'comm' AND deliveryStatus = 'sent'
+          AND id NOT LIKE 'pending\_%' ESCAPE '\'
+          AND blockTimestamp BETWEEN :from AND :until
+          AND plaintextBody = :body
+        LIMIT 1
+        """
+    )
+    suspend fun getSentCopy(contactId: String, walletAddress: String, body: String, from: Long, until: Long): MessageEntity?
+
+    /** Deletes a row only while it is still Failed: one just taken by Retry stays (iOS f4e704f4). */
+    @Query("DELETE FROM messages WHERE id = :id AND walletAddress = :walletAddress AND deliveryStatus = 'failed'")
+    suspend fun deleteIfFailed(id: String, walletAddress: String): Int
+
     /** "Wipe and re-sync incoming messages" — sent messages, contacts, and the wallet itself are untouched. */
     @Query("DELETE FROM messages WHERE walletAddress = :walletAddress AND direction = 'received'")
     suspend fun deleteReceivedForWallet(walletAddress: String)
@@ -611,10 +632,14 @@ object MessageRowCap {
             "amountSompi, blockTimestamp, isRead, syncedAt, deliveryStatus"
 }
 
-/** Row of [MessageDao.getMessageBodiesForWallet]. */
-data class ContactMessageBody(
+/** Row of [MessageDao.getSearchableMessages]. */
+data class SearchableMessageRow(
+    val id: String,
     val contactId: String,
+    val type: String,
+    val direction: String,
     val plaintextBody: String?,
+    val blockTimestamp: Long,
 )
 
 /** Row of [MessageDao.getPhotoUnlockTimes]. */

@@ -82,7 +82,7 @@ import com.kachat.app.util.tr
 internal fun ColdStorageRemoveButton(menu: PanelMenu, title: String, note: String, onRemove: () -> Unit) {
     val remove = stringResource(R.string.remove)
     val cancel = stringResource(R.string.cancel)
-    PanelMenuDots(menu, Modifier.cardCorner(), look = PanelDotsLook.TRASH, question = PanelMenu.Question(title, note)) {
+    PanelMenuDots(menu, Modifier.cardCorner(), look = PanelDotsLook.TRASH, question = PanelMenu.Question(title, note, mustAnswer = true)) {
         listOf(
             FloatingActionItem(remove, Icons.Filled.Delete, isDestructive = true, action = onRemove),
             FloatingActionItem(cancel, Icons.Filled.Close),

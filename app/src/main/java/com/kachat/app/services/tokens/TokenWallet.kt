@@ -1352,7 +1352,7 @@ class TokenWallet @Inject constructor(
             tokens.flatMap { holdings(it) }.mapNotNull { it.spendingIndex }.toSet()
         }
         val index = walletManager.checkedFreshRegularIndex(WalletManager.FreshSlotPurpose.KUSDT_GENERATE, excluding = taken) {
-            walletService.get().spendingAddressUsedState(it)
+            walletService.get().freshAddressUsedState(it) // iOS f4e704f4
         } ?: return null
         if (currentAccount() != owner) return null
         kotlinx.coroutines.withContext(Dispatchers.Default) {

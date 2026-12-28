@@ -4,8 +4,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Which web links in a KaPost may draw a preview card (owner's call, 2026-11-18, iOS b78fdb0
- * `KaPostLinkPreviewPolicy`). Only a poster with a `.kachat` name gets previews at all, and then only
- * for popular, mainstream sites on this list, so a preview never fetches from an unknown server or
+ * `KaPostLinkPreviewPolicy`): only popular, mainstream sites on this list, whoever posted it (a username
+ * isn't needed since 2026-12-25, iOS f4e704f4), so a preview never fetches from an unknown server or
  * shows adult content. Anything else stays a plain link. A host matches itself and its subdomains
  * (www., m., mobile.). The same list holds for every hop: a redirect is followed only to an allowed
  * https page ([allowsRedirect]), and a preview's image loads only from the site or a known image
@@ -13,8 +13,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *
  * Every endpoint a preview fetches is on [allowedDomains] itself, so there is no list of extra
  * endpoints: YouTube's oEmbed (`https://www.youtube.com/oembed`) is youtube.com; Instagram and
- * Facebook are scraped at the link itself, only with Meta's crawler User-Agent; X has no special
- * endpoint. A new special endpoint may only be the platform's own domain, listed here explicitly.
+ * Facebook are scraped at the link itself, only with Meta's crawler User-Agent; X's
+ * (`https://publish.x.com/oembed`, `https://jf.x.com/images/post/`) are x.com. A new special
+ * endpoint may only be the platform's own domain, listed here explicitly.
  */
 object KaPostLinkPreviewPolicy {
     val allowedDomains: Set<String> = setOf(
@@ -104,7 +105,7 @@ object KaPostLinkPreviewPolicy {
      * The first explicit link in [text] if it may draw a card: a KaChat site link
      * ([com.kachat.app.ui.screens.KaChatSiteLink]) or a link [allows] takes; else null. As iOS, only
      * the first explicit link is looked at (posts' `textParts`, rooms' `firstExplicitHTTPLink` +
-     * `previews`). Callers decide first whether the poster or sender has a `.kachat` name.
+     * `previews`), whoever wrote it (iOS f4e704f4).
      */
     fun firstPreviewableLink(text: String): String? {
         val url = firstLink(text)?.url ?: return null

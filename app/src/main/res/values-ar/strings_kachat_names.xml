@@ -24,8 +24,8 @@
     <string name="kg_keep_renew">جدّده قبل أن ينتهي. يظهر الموعد على كل اسم.</string>
     <string name="kg_keep_title">احتفظ به</string>
     <string name="kg_keep_transfer">يمكنك نقله أو عرضه للبيع أو قبول عرض عليه.</string>
-    <string name="kg_names_help_body">احجز اسم .kachat واجعله اسمك واحتفظ به.</string>
-    <string name="kg_names_help_title">دليل أسماء .kachat</string>
+    <string name="kg_names_help_body">احجز اسم مستخدم واجعله لك واحتفظ به.</string>
+    <string name="kg_names_help_title">دليل أسماء المستخدم</string>
     <string name="kg_next">التالي</string>
     <string name="kg_previous">السابق</string>
     <string name="kg_use_body">عيّنه اسمًا أساسيًا وسيظهر به اسمك في كل مكان في K.</string>

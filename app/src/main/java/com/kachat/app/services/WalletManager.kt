@@ -500,8 +500,8 @@ class WalletManager @Inject constructor(
         // created before this feature existed used.
         val sourceFamily: String? = null,
         // Index on the identity chain this account's chatting address is derived at. 0 for every
-        // create and every plain import; nonzero only when the user picked a different address in
-        // the import wizard's "Change Chatting Address" step. Same Gson zero-default behavior as
+        // create and every plain import; nonzero only when import found the account there, or
+        // an older build's Welcome Guide picked it. Same Gson zero-default behavior as
         // the two spending indices above.
         val chattingAddressIndex: Int = 0,
         // [PassphraseForm.stored]: how the BIP39 seed is made from [passphrase] (audit XP-013).
@@ -2062,14 +2062,6 @@ class WalletManager @Inject constructor(
     private fun activePassphraseForm(): PassphraseForm =
         getActiveAccount()?.let { passphraseFormOf(it) } ?: PassphraseForm.NFKD
 
-    /** The active account's identity derivation family (KASPA_STANDARD for every account that
-     *  was saved before families were stored). */
-    fun activeSourceFamily(): WalletSourceFamily =
-        WalletSourceFamily.fromRaw(getActiveAccount()?.sourceFamily)
-
-    /** The identity-chain index the active account's chatting address is derived at (0 = default). */
-    fun activeChattingAddressIndex(): Int = getActiveAccount()?.chattingAddressIndex ?: 0
-
     /**
      * Returns the primary Kaspa address for the active wallet.
      */
@@ -3039,7 +3031,7 @@ class WalletManager @Inject constructor(
         }
     }
 
-    // --- Chatting-address scanning + switching (import wizard) --------------------------------
+    // --- Import: every wallet type's addresses --------------------------------------------------
 
     /**
      * Every wallet type's addresses for these words, before there's an account: each family over
@@ -3077,111 +3069,6 @@ class WalletManager @Inject constructor(
     fun importAddressesAtZero(mnemonic: List<String>, passphrase: String): List<com.kachat.app.models.ImportAccountCandidate> =
         importCandidates(mnemonic, passphrase) { 0..0 }
 
-    fun deriveChattingAddresses(indices: IntRange): List<Pair<Int, String>> {
-        val account = getActiveAccount() ?: return emptyList()
-        val family = WalletSourceFamily.fromRaw(account.sourceFamily)
-        val baseNode = try {
-            identityBaseNode(account.mnemonic.split(" "), account.passphrase ?: "", family, passphraseFormOf(account))
-        } catch (e: Exception) {
-            return emptyList()
-        }
-        return indices.mapNotNull { index ->
-            if (index < 0) return@mapNotNull null
-            val privateKey = identityPrivateKeyBytes(baseNode, index, family) ?: return@mapNotNull null
-            index to addressFromPrivateKeyBytes(privateKey)
-        }
-    }
-
-    /**
-     * Switches the active account's identity to the chatting address at [index] on its own source
-     * family's identity chain, and returns the new address.
-     *
-     * This is a CLEAN identity selection, not a migration: nothing is moved or deleted. The old
-     * address's conversation history stays on-chain and in its own address-scoped storage (every
-     * ChatRepository query is scoped by [activeAddressFlow]); switching simply parks it there. The
-     * account entry is rewritten in place — same seed, same passphrase, same family, now living at
-     * a different address — and the stale old entry is dropped so the saved-accounts list doesn't
-     * keep a dead index-0 row forever (matches iOS's `setChattingAddress`). The spending-chain
-     * indices carry over unchanged: the spending chain is pinned to m/44'/111111'/1' and is
-     * therefore identical for both identities of this seed.
-     *
-     * Making the new address active goes through [setActiveAccount], the same account-switch
-     * machinery every account switch uses, so [activeAddressFlow] re-emits and every scoped
-     * consumer (chat repository, push registration, balance/spending refresh) re-scopes itself.
-     */
-    fun switchChattingAddress(index: Int): String {
-        require(index >= 0) { "Invalid chatting address index" }
-        val account = getActiveAccount() ?: throw IllegalStateException("No active account")
-        if (index == account.chattingAddressIndex) return account.address
-        val family = WalletSourceFamily.fromRaw(account.sourceFamily)
-        val mnemonic = account.mnemonic.split(" ")
-        val newAddress = deriveIdentityAddress(mnemonic, account.passphrase ?: "", family, index, passphraseFormOf(account))
-        val switched = account.copy(address = newAddress, chattingAddressIndex = index)
-        // Drop both the old entry and any pre-existing entry for the new address, then insert the
-        // switched account at the top — the same "remove, re-insert at 0" shape importWallet uses.
-        val saved = updateAccounts { accounts ->
-            val kept = accounts.filter { it.address != account.address && it.address != newAddress }
-            listOf(switched) + kept
-        }
-        // Never made active without its record: the stored list couldn't be read.
-        if (!saved) throw IllegalStateException("The saved accounts couldn't be read, so the chatting address wasn't changed.")
-        movePreviousChattingAddresses(from = account.address, to = newAddress)
-        // Audit 2026-12-05 M2: where the old key is, for gifts it made ([chattingPrivateKey])
-        sharedPrefs.edit().putInt(chattingIndexKey(account.address), account.chattingAddressIndex).apply()
-        // the spending chain's state is kept under the chatting address: carried over (the caller then runs a Discover),
-        // so a restore's addresses don't vanish from Wallet and handed-out slots aren't handed out again (iOS 1c54aa68
-        // `carrySpendingState`, audit 2026-12-10-2 M3)
-        carrySpendingState(from = account.address, to = newAddress)
-        setActiveAccount(newAddress)
-        return newAddress
-    }
-
-    /**
-     * The Welcome Guide's Chatting Address pick moves the account to another address of the same words. The spending
-     * chain is the words' own, but its state is kept under the chatting address, so it is carried over: names, hidden,
-     * handed-out, waiting and auto-hidden slots, the Receive pointer, the retired quantum pointer and the derived
-     * addresses. Copied, never moved or deleted: what the new address already has is kept, index sets are merged, the
-     * Receive pointers take the larger (iOS 1c54aa68 `carrySpendingState`). The chain's bounds are the account record's
-     * own here, and moved with it.
-     */
-    private fun carrySpendingState(from: String, to: String) {
-        if (from == to) return
-        val editor = sharedPrefs.edit()
-        for (prefix in listOf("receive_waiting_", "receive_handed_out_", "spending_auto_hidden_")) {
-            val old = runCatching { sharedPrefs.getStringSet(prefix + from, null) }.getOrNull() ?: continue
-            val new = runCatching { sharedPrefs.getStringSet(prefix + to, null) }.getOrNull().orEmpty()
-            editor.putStringSet(prefix + to, old + new)
-        }
-        for (prefix in listOf("receive_index_", "receive_retired_quantum_", "receive_quantum_index_")) {
-            val old = runCatching { sharedPrefs.getInt(prefix + from, -1) }.getOrDefault(-1)
-            val new = runCatching { sharedPrefs.getInt(prefix + to, -1) }.getOrDefault(-1)
-            if (old >= 0 && (new < 0 || (prefix == "receive_retired_quantum_" && old > new))) editor.putInt(prefix + to, old)
-        }
-        if (runCatching { sharedPrefs.getBoolean(emptyUsedCleanupKey(from), false) }.getOrDefault(false)) {
-            editor.putBoolean(emptyUsedCleanupKey(to), true)
-        }
-        editor.apply()
-        runCatching {
-            val hidden = getAllHiddenSpendingAddresses()
-            val have = hidden.filter { it.walletAddress == to }.map { it.index }.toSet()
-            val carried = hidden.filter { it.walletAddress == from && it.index !in have }.map { it.copy(walletAddress = to) }
-            if (carried.isNotEmpty()) saveHiddenSpendingAddresses(hidden + carried)
-        }
-        runCatching {
-            val labels = getAllSpendingAddressLabels()
-            val have = labels.filter { it.walletAddress == to }.map { it.index }.toSet()
-            val carried = labels.filter { it.walletAddress == from && it.index !in have }.map { it.copy(walletAddress = to) }
-            if (carried.isNotEmpty()) saveSpendingAddressLabels(labels + carried)
-        }
-        runCatching {
-            val cached = getAllCachedSpendingAddresses()
-            val have = cached.filter { it.walletAddress == to }.map { it.index }.toSet()
-            val carried = cached.filter { it.walletAddress == from && it.index !in have }.associate { it.index to it.address }
-            cacheSpendingAddresses(to, carried)
-        }
-        noteSpendingListChanged()
-    }
-
     // Previous chatting addresses (iOS 4f8e14bb)
 
     private fun previousChattingKey(address: String) = "previous_chatting_addresses_$address"
@@ -3195,7 +3082,8 @@ class WalletManager @Inject constructor(
         }
     }
 
-    /** The chatting addresses this account used before its current one. Their messages, contacts
+    /** The chatting addresses this account used before its current one (an older build's Welcome Guide could change it;
+     *  removed in iOS f4e704f4). Their messages, contacts
      *  and the rest stay on the phone, under those addresses, until the account is removed. One
      *  since added as an account of its own is left out: from then on that data is that account's. */
     private fun previousChattingAddresses(ofAccount: String): List<String> {
@@ -3251,20 +3139,6 @@ class WalletManager @Inject constructor(
             }
         }
         return null
-    }
-
-    /** [from] is now behind [to]: its list moves over with it, under both networks' encodings.
-     *  Coming back to an old address takes it off. */
-    private fun movePreviousChattingAddresses(from: String, to: String) {
-        val addresses = (previousChattingAddresses(from) + from)
-            .filter { !com.kachat.app.util.KaspaNetwork.isSameAccount(it, to) }
-        val editor = sharedPrefs.edit()
-        for (variant in com.kachat.app.util.KaspaNetwork.accountAddressVariants(from)) editor.remove(previousChattingKey(variant))
-        for (variant in com.kachat.app.util.KaspaNetwork.accountAddressVariants(to)) {
-            if (addresses.isEmpty()) editor.remove(previousChattingKey(variant))
-            else editor.putString(previousChattingKey(variant), gson.toJson(addresses))
-        }
-        editor.apply()
     }
 
     /** The alias I watch for incoming deterministic-alias messages from this contact. Throws

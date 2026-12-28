@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">منشوراتك ستظهر هنا.</string>
     <string name="kpui_search">بحث</string>
     <string name="kpui_people">الأشخاص</string>
-    <string name="kpui_search_kapost">البحث في KaPost</string>
+    <string name="kpui_search_kapost">البحث في المنشورات</string>
     <string name="kpui_search_intro">ابحث عن المنشورات بما تقوله، وعن الأشخاص باسمهم أو نطاقهم. يظهر فقط من نشروا.</string>
     <string name="kpui_nothing_found_yet">لم يُعثر على شيء بعد</string>
     <string name="kpui_searched_every">تم البحث في كل المنشورات المتاحة.</string>

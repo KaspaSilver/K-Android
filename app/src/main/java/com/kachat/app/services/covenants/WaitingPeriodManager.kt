@@ -2222,10 +2222,10 @@ class WaitingPeriodManager @Inject constructor(
             val sweep = walletManager.spendingSweepAccount() ?: return@withContext null
             var reserved: String? = null
             for (attempt in 0 until WalletManager.MAX_USED_FRESH_QUANTUM_SKIPS) {
-                val probed = walletManager.verifyFreshQuantumIndexForRequest(sweep) { walletService.get().spendingAddressUsedState(it) } ?: break
+                val probed = walletManager.verifyFreshQuantumIndexForRequest(sweep) { walletService.get().freshAddressUsedState(it) } ?: break
                 val slot = walletManager.allocateFreshQuantumIndices(1, sweep).firstOrNull() ?: break
                 if (slot.first == probed) { reserved = slot.second; break }
-                val used = walletService.get().spendingAddressUsedState(slot.second) ?: break
+                val used = walletService.get().freshAddressUsedState(slot.second) ?: break
                 if (!used) { reserved = slot.second; break }
             }
             reserved

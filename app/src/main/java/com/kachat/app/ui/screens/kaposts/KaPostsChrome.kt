@@ -1,5 +1,7 @@
 package com.kachat.app.ui.screens
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -8,31 +10,25 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.kachat.app.R
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.ui.theme.IosSymbols
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
-import com.kachat.app.viewmodels.WalletViewModel
 
 /** A KaPost page's title, fixed above its scrolling content like the feed's (iOS
- *  `kaPostsFixedTitle`). The backup strip sits above the title (iOS e5a9b11); [onOpenBackup]
- *  opens the backup steps. */
+ *  `kaPostsFixedTitle`). */
 @Composable
 fun KaPostsFixedTitle(
     title: String,
-    onOpenBackup: (() -> Unit)? = null,
     /** Something beside the title (Profile's account chip, iOS 8cb4c88e). */
     accessory: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
-    if (onOpenBackup != null) {
-        val walletViewModel: WalletViewModel = hiltViewModel()
-        AccountBackupBanner(viewModel = walletViewModel, onOpenBackup = onOpenBackup)
-    }
     androidx.compose.foundation.layout.Row(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
@@ -87,3 +83,35 @@ fun RepostActionsSheet(
 @Composable
 internal fun ConnectionDotButton(onClick: () -> Unit, modifier: Modifier = Modifier, ownGlass: Boolean) =
     KaPostsConnectionDotButton(onClick = onClick, modifier = modifier, ownGlass = ownGlass)
+
+/**
+ * A slide back is never a tap (iOS f4e704f4, owner 2026-12-25). Android's own back gesture takes the finger from the app, but
+ * one that starts just past the edge is left to it, and a finger that stays on the row it slid along counts as a tap there.
+ * This only watches: lifting after a sideways slide is taken before the row, its quoted post or its card sees it. A finger
+ * held first (Repost's menu, slid along to a choice) and one something else is following are left alone.
+ */
+fun Modifier.sidewaysSlideIsNoTap(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var isSlide = false
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                if (isSlide) change.consume()
+                break
+            }
+            val moved = change.position - down.position
+            if (!isSlide && isSidewaysSlide(moved.x, moved.y, viewConfiguration.touchSlop)) {
+                if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
+                isSlide = true
+            }
+            // something under the finger is following it (a row that scrolls sideways): its own to end
+            val after = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+            if (after.isConsumed) break
+        }
+    }
+}
+
+/** Past the [slop] and more sideways than up or down. Pure. */
+internal fun isSidewaysSlide(dx: Float, dy: Float, slop: Float): Boolean =
+    kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy)

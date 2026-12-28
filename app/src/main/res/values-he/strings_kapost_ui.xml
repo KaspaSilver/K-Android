@@ -121,7 +121,7 @@
     <string name="kpui_posts_empty">הפוסטים שלך יופיעו כאן.</string>
     <string name="kpui_search">חיפוש</string>
     <string name="kpui_people">אנשים</string>
-    <string name="kpui_search_kapost">חפש ב-KaPost</string>
+    <string name="kpui_search_kapost">חיפוש בפוסטים</string>
     <string name="kpui_search_intro">מצא פוסטים לפי מה שהם אומרים, ואנשים לפי השם או הדומיין שלהם. רק אנשים שפרסמו מופיעים.</string>
     <string name="kpui_nothing_found_yet">עדיין לא נמצא דבר</string>
     <string name="kpui_searched_every">נסרקו כל הפוסטים הזמינים.</string>

@@ -20,8 +20,8 @@
     <string name="c54_room_follows_app_indexer">Ruang ini kembali mengikuti pengindeks aplikasi.</string>
     <string name="c54_room_indexer_updated">Indexer diperbarui untuk #%1$s.</string>
     <string name="c54_room_could_not_reach">Tidak dapat dihubungi: %1$s</string>
-    <string name="c54_tap_open_your_chat">Ketuk untuk membuka obrolan Anda.</string>
-    <string name="c54_tap_start_chat_on_k">Ketuk untuk memulai obrolan di K.</string>
+    <string name="c54_tap_open_your_chat">Ketuk untuk melihat profil</string>
+    <string name="c54_tap_start_chat_on_k">Ketuk untuk melihat profil</string>
     <string name="c54_stop_recording">Hentikan Rekaman</string>
     <string name="c54_send_voice_message">Kirim Pesan Suara</string>
 </resources>

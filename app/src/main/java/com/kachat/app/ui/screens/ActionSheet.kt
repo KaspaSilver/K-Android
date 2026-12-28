@@ -663,7 +663,7 @@ data class SenderSheetTarget(val address: String, val isOwnMessage: Boolean)
 /**
  * What a tapped avatar offers in a group thread (iOS 4b37172c `GroupChatDetailView.senderChoices`,
  * owner 2026-12-05: the app's panel in the middle; a half sheet before): each choice with a line
- * saying what it does, Cancel last (a tap outside). The name and address are its title. One panel
+ * saying what it does, Cancel last. The name and address are its title. One panel
  * serves every row; the parent shows it for whichever sender was tapped.
  *
  * [onDismiss] runs before the choice's own callback.
@@ -737,7 +737,6 @@ fun SenderActionsSheet(
                 )
             )
         }
-        // a tap outside is the last choice
         add(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
     com.kachat.app.ui.components.PanelQuestion(
@@ -883,7 +882,6 @@ fun TransactionActionsPanel(
                 )
             )
         }
-        // a tap outside is the last choice
         add(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
     com.kachat.app.ui.components.PanelQuestion(
@@ -1203,7 +1201,7 @@ fun DeleteAccountSheet(
             )
             if (onBackUp == null) {
                 Text(
-                    stringResource(R.string.to_back_it_up_first_sign_in),
+                    stringResource(R.string.s561_back_up_first),
                     color = colors.textSecondary,
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center,

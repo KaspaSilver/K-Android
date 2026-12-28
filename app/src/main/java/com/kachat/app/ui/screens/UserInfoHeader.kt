@@ -10,31 +10,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -50,14 +42,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -150,7 +139,7 @@ internal fun UserInfoProfileHeader(
             }
             Spacer(Modifier.weight(1f).width(12.dp))
             if (!isBot && postsOn) {
-                UserInfoHeaderButton(
+                GlassChipButton(
                     title = stringResource(R.string.kaposts_see_all_posts),
                     icon = Icons.Outlined.Newspaper,
                     // iOS .accessibilityHint
@@ -175,7 +164,7 @@ internal fun UserInfoProfileHeader(
                 }
             }
             if (bio != null && bio.isNotBlank()) {
-                Box(Modifier.padding(top = 2.dp)) { UserInfoBioText(bio) }
+                ProfileBioText(bio, Modifier.padding(top = 2.dp))
                 linktree?.let { link ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -201,13 +190,13 @@ internal fun UserInfoProfileHeader(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (!isSelf) {
-                        UserInfoHeaderButton(
+                        GlassChipButton(
                             title = stringResource(if (savedContact) R.string.ab_edit_address else R.string.userinfo_add_as_contact),
                             icon = if (savedContact) ContactsFilledIcon else ContactsIcon,
                             onClick = onEditContact,
                         )
                     }
-                    UserInfoHeaderButton(
+                    GlassChipButton(
                         title = stringResource(R.string.share),
                         icon = Icons.Outlined.IosShare,
                         accessibilityLabel = stringResource(R.string.share_this_profile),
@@ -319,87 +308,6 @@ private fun UserInfoFollowCount(count: Int?, label: String, enabled: Boolean, on
     ) {
         Text("${count ?: 0}", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(label, color = colors.textSecondary, fontSize = 15.sp)
-    }
-}
-
-/** Profile's teal capsule (iOS `KaPostsView.profileHeaderButtonLabel`, as KaPosts'
- *  `KaPostsProfileHeaderButton`). */
-@Composable
-private fun UserInfoHeaderButton(
-    title: String,
-    icon: ImageVector,
-    onClickLabel: String? = null,
-    accessibilityLabel: String? = null,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(KaspaTeal.copy(alpha = 0.15f))
-            .then(if (accessibilityLabel != null) Modifier.semantics { contentDescription = accessibilityLabel } else Modifier)
-            .clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(title, color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Profile's bio (iOS `ExpandableBioText`, as KaPosts' own): three lines, then "more" opens the
- *  whole of it in a sheet. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UserInfoBioText(bio: String) {
-    val colors = LocalAppColors.current
-    var isTruncated by remember(bio) { mutableStateOf(false) }
-    var showFullBio by remember { mutableStateOf(false) }
-    Column {
-        Text(
-            bio,
-            color = colors.textSecondary,
-            fontSize = 14.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { isTruncated = it.hasVisualOverflow },
-        )
-        if (isTruncated) {
-            Text(
-                stringResource(R.string.kpui_more),
-                color = KaspaTeal,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(top = 2.dp).clickable { showFullBio = true },
-            )
-        }
-    }
-    if (showFullBio) {
-        com.kachat.app.ui.theme.IosSheetColors {
-            val sheetColors = LocalAppColors.current
-            ModalBottomSheet(
-                scrimColor = com.kachat.app.ui.theme.IosSheetScrim,
-                shape = com.kachat.app.ui.theme.IosSheetShape,
-                tonalElevation = com.kachat.app.ui.theme.IosSheetTonalElevation,
-                windowInsets = WindowInsets.statusBars,
-                onDismissRequest = { showFullBio = false },
-                containerColor = sheetColors.background,
-            ) {
-                Column(Modifier.navigationBarsPadding()) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                        Text(stringResource(R.string.bio), color = sheetColors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            bio,
-                            color = sheetColors.textPrimary,
-                            fontSize = 15.sp,
-                            modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 420.dp),
-                        )
-                        Spacer(Modifier.height(24.dp))
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -15,11 +15,11 @@
     <string name="arcade_hint_period">دوره‌ی جدول امتیازات را عوض می‌کند</string>
     <string name="arcade_board_unreachable">بارگیری جدول امتیازات ممکن نشد. برای تلاش دوباره به پایین بکشید.</string>
     <string name="arcade_board_empty">هنوز امتیازی ثبت نشده. اولین نفر باشید.</string>
-    <string name="arcade_posted">در KaPost منتشر شد</string>
+    <string name="arcade_posted">منتشر شد</string>
     <string name="arcade_game_over">بازی تمام شد</string>
     <string name="arcade_play_again">بازی دوباره</string>
-    <string name="arcade_posting">در حال انتشار در KaPost…</string>
-    <string name="arcade_shared">در KaPost هم‌رسانی شد</string>
+    <string name="arcade_posting">در حال انتشار…</string>
+    <string name="arcade_shared">به‌صورت پست هم‌رسانی شد</string>
     <string name="arcade_retry_stamp">تلاش دوباره برای ثبت</string>
     <string name="arcade_stamping">در حال ثبت امتیاز روی Kaspa…</string>
     <string name="arcade_stamped">امتیاز روی Kaspa ثبت شد</string>

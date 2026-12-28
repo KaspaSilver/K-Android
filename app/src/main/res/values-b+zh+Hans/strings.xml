@@ -259,7 +259,7 @@
     <string name="coming_soon">即将推出</string>
     <!-- .kachat marketplace and KaChat Stats (iOS b064468, f38cac2, 98354d3, 982966d, b8dd56f) -->
     <!-- .kachat setup guide (iOS b000310, 66b152f) -->
-    <string name="kg_welcome_body">完整的新手导览：钱包、聊天、付款等。</string>
+    <string name="kg_welcome_body">选择你的语言和货币。</string>
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">网络费用</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
@@ -1018,7 +1018,7 @@
     <string name="unsilence">取消静音</string>
     <string name="silence">静音</string>
     <string name="pin">置顶</string>
-    <string name="shared_a_kachat_profile">分享了一个 KaChat 资料</string>
+    <string name="shared_a_kachat_profile">分享了一个个人资料</string>
     <string name="chess_game">♟️ 国际象棋对局 - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ 国际象棋对局</string>
     <string name="you_reacted_to_your_message">你回应了自己的消息</string>
@@ -1197,9 +1197,9 @@
     <string name="search_again">重新搜索</string>
     <string name="skip_search_import_address_0">跳过搜索：导入到地址 #0</string>
     <string name="archive_not_encrypted">此文件不是加密的 KaChat 存档，因此无法导入。</string>
-    <string name="a_post_on_kapost">KaPost 上的帖子</string>
-    <string name="tap_to_open_it_in_kapost">轻点以在 KaPost 中打开。</string>
-    <string name="shared_a_kapost">分享了一条 KaPost 帖子</string>
+    <string name="a_post_on_kapost">K 上的帖子</string>
+    <string name="tap_to_open_it_in_kapost">轻点以打开帖子。</string>
+    <string name="shared_a_kapost">分享了一条帖子</string>
     <string name="not_sent_you_switched_accounts">未发送：发送前你切换了账户。</string>
     <string name="play_it_again">再走一次</string>
     <string name="couldnt_look_up_name_try_again">目前无法查询 %1$s。请稍后再试。</string>

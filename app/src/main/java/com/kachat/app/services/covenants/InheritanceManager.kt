@@ -1622,7 +1622,18 @@ class InheritanceManager @Inject constructor(
             val foundUsed = HashSet<Int>()
             for (candidate in free.filter { it !in saved.used }.shuffled().take(8)) {
                 val address = InheritanceData.fund(root, candidate)?.address ?: continue
-                val used = network.history(address, 1)?.isNotEmpty()
+                var used = network.history(address, 1)?.isNotEmpty()
+                if (used != true) {
+                    // the history can be behind: a node says whether it holds anything now (iOS f4e704f4 `freshAddressUsedState`)
+                    val holds = try {
+                        network.coins(listOf(address), allowRestFallback = false).isNotEmpty()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
+                    if (holds) used = true
+                }
                 if (owner != account) throw signedOut()
                 if (used == false) { pick = candidate; break }
                 if (used == null) break
