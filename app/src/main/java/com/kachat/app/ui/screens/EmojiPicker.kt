@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,9 +63,8 @@ fun ComposerEmojiButton(onSelect: (String) -> Unit) {
                 indication = null,
             ) { showPicker = true },
     ) {
-        // Material's glyph fills about 20 of its 24.
         Icon(
-            Icons.Outlined.EmojiEmotions,
+            com.kachat.app.ui.theme.IosSymbols.FaceSmilingFill,
             contentDescription = stringResource(R.string.emoji_picker),
             tint = LocalAppColors.current.textSecondary,
             modifier = Modifier.size(24.dp),

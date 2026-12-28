@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa בכתובות אחרות</string>
+    <string name="s561_move">העברה לחשבון הזה</string>
+    <string name="s561_stays_hint">נשאר ב״נהל כתובות״.</string>
+    <string name="s561_moving">מועברים</string>
+    <string name="s561_import_one">למילים האלה יש גם %1$s בכתובת אחת נוספת, כנראה מהארנק שהשתמשת בו קודם. אפשר להעביר אותו לחשבון הזה אחרי הייבוא.</string>
+    <string name="s561_import_many">למילים האלה יש גם %1$s ב-%2$d כתובות נוספות, כנראה מהארנק שהשתמשת בו קודם. אפשר להעביר אותו לחשבון הזה אחרי הייבוא.</string>
+    <string name="s561_found_one">למילים שלך יש גם %1$s בכתובת אחת נוספת, כנראה מהארנק שהשתמשת בו קודם.</string>
+    <string name="s561_found_many">למילים שלך יש גם %1$s ב-%2$d כתובות נוספות, כנראה מהארנק שהשתמשת בו קודם.</string>
+    <string name="s561_ecdsa">למילים האלה יש גם %1$s בכתובות ECDSA, סוג ש-K לא יכול להשתמש בו. כדי להביא אותו לכאן, שלחו אותו מהארנק הקודם לכתובת ב-K.</string>
+    <string name="s561_discovered">נמצא Kaspa בכתובות של ארנק אחר.</string>
+    <string name="s561_account_changed">החשבון השתנה, ולכן שום דבר לא נשלח.</string>
+    <string name="s561_nothing_left">לא נשאר Kaspa להעביר בכתובות האלה.</string>
+    <string name="s561_no_fresh">לא ניתן היה להשיג כתובת חדשה. נסו שוב בעוד רגע.</string>
+    <string name="s561_changed">ה-Kaspa בכתובות האלה השתנה. לא נשלח דבר. נסו שוב כדי לראות מה יש שם עכשיו.</string>
+    <string name="s561_ties">ההעברה מקשרת את הכתובות האלה זו לזו בבלוקצ׳יין, וכל אחד יכול לראות זאת.</string>
+    <string name="s561_stays">%1$s נשאר במקומו: ההעברה עולה יותר מהשווי שלו, או שעדיין אי אפשר להוציא אותו.</string>
+    <string name="s561_lands">יופיע ב״נהל כתובות״ ברגע שיגיע.</string>
+    <string name="s561_change_address">כתובת עודף מס׳ %1$d</string>
+    <string name="s561_receive_address">כתובת קבלה מס׳ %1$d</string>
+    <string name="s561_more_addresses">עוד %1$d כתובות</string>
+</resources>

@@ -209,12 +209,12 @@ internal fun ColdCoinControlScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 16.dp),
         ) {
             when (coinListContent(isLoading, utxos.isNotEmpty(), loadError)) {
                 CoinListContent.LOADING -> item {
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface).padding(vertical = 12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.surface).padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary)
@@ -224,7 +224,7 @@ internal fun ColdCoinControlScreen(
                     UtxoLoadFailureRow(
                         detail = loadError.orEmpty(),
                         retry = { loadScope.launch { loadUtxos() } },
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.surface),
                     )
                 }
                 CoinListContent.EMPTY -> item {
@@ -232,7 +232,7 @@ internal fun ColdCoinControlScreen(
                         stringResource(R.string.no_utxos_found_at_address),
                         color = colors.textSecondary,
                         fontSize = 17.sp,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.surface).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
                 CoinListContent.COINS -> {
@@ -252,8 +252,8 @@ internal fun ColdCoinControlScreen(
                         val first = index == 0
                         val last = index == utxos.lastIndex
                         val shape = RoundedCornerShape(
-                            topStart = if (first) 10.dp else 0.dp, topEnd = if (first) 10.dp else 0.dp,
-                            bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp,
+                            topStart = if (first) 26.dp else 0.dp, topEnd = if (first) 26.dp else 0.dp,
+                            bottomStart = if (last) 26.dp else 0.dp, bottomEnd = if (last) 26.dp else 0.dp,
                         )
                         Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface)) {
                             Row(
@@ -267,7 +267,7 @@ internal fun ColdCoinControlScreen(
                                             ?.let { selectedKeys = it }
                                     }
                                     .alpha(if (unavailableReason != null || (!isSelected && atCap)) 0.5f else 1f)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -298,7 +298,7 @@ internal fun ColdCoinControlScreen(
                                     }
                                 }
                             }
-                            if (!last) HorizontalDivider(color = colors.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 50.dp))
+                            if (!last) HorizontalDivider(color = colors.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 50.dp, end = 16.dp))
                         }
                     }
                     // iOS's section footer, word for word (it is not translated there either).

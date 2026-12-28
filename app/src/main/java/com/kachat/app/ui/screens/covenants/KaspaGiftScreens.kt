@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -296,7 +295,7 @@ internal fun GiftLinkQr(url: String, label: String, note: String) {
 private val KaspaGiftState.icon: ImageVector
     get() = when (this) {
         is KaspaGiftState.Opened -> Icons.Filled.Check
-        is KaspaGiftState.Returned -> Icons.AutoMirrored.Filled.Undo
+        is KaspaGiftState.Returned -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
         KaspaGiftState.Unknown, KaspaGiftState.Empty, is KaspaGiftState.Waiting -> com.kachat.app.ui.theme.IosSymbols.GiftFill
     }
 
@@ -544,7 +543,7 @@ private fun KaspaGiftDetail(address: String, manager: KaspaGiftManager, walletVi
             title = stringResource(R.string.done),
             isEnabled = !isBusy,
             secondaryTitle = if (canTakeBack) stringResource(R.string.covuibb_take_it_back) else null,
-            secondaryIcon = Icons.AutoMirrored.Filled.Undo,
+            secondaryIcon = com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward,
             onSecondary = if (canTakeBack) ({ asksTakeBack = true }) else null,
             action = onClose,
         )
@@ -552,7 +551,7 @@ private fun KaspaGiftDetail(address: String, manager: KaspaGiftManager, walletVi
     PanelQuestion(
         question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), com.kachat.app.services.accountString(R.string.covuibb_take_back_note)) else null,
         choices = listOf(
-            FloatingActionItem(stringResource(R.string.covuibb_take_it_back), Icons.AutoMirrored.Filled.Undo) { takeBack() },
+            FloatingActionItem(stringResource(R.string.covuibb_take_it_back), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward) { takeBack() },
             FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
         ),
         onDone = { asksTakeBack = false },
@@ -835,7 +834,7 @@ internal fun KaspaGiftLinkContent(
     PanelQuestion(
         question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), com.kachat.app.services.accountString(R.string.covuibb_take_back_note)) else null,
         choices = listOf(
-            FloatingActionItem(stringResource(R.string.covuibb_take_it_back), Icons.AutoMirrored.Filled.Undo) { openIt() },
+            FloatingActionItem(stringResource(R.string.covuibb_take_it_back), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward) { openIt() },
             FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
         ),
         onDone = { asksTakeBack = false },

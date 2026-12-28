@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">اتاق</string>
+    <string name="s561_add_photo">افزودن\nعکس</string>
+    <string name="s561_share_hide_footer">اشتراک‌گذاری دعوت‌نامه‌ای با پیوند این اتاق را کپی می‌کند تا در یک گفتگو یا پست جای‌گذاری کنید. پنهان کردن برای هر اتاق جداست: کسی که اینجا پنهان شده در هر اتاق دیگر همچنان دیده می‌شود.</string>
+</resources>

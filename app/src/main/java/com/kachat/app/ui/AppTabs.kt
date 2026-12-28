@@ -9,8 +9,6 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CurrencyExchange
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PieChart
@@ -22,7 +20,6 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PieChart
@@ -57,7 +54,7 @@ enum class AppTab(
     val dockIcon: ImageVector,
     val hubIcon: ImageVector,
 ) {
-    CHATS("chats", "chats", R.string.tab_chats, Icons.Default.Forum, Icons.Outlined.Forum),
+    CHATS("chats", "chats", R.string.tab_chats, com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill, com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight),
     // iOS "wallet.bifold" (KaPay's Wallet tab): drawn to the same shape (owner, 2026-12-07)
     WALLET("wallet", "wallet", R.string.wallet_title, com.kachat.app.ui.theme.IosSymbols.WalletBifoldFill, com.kachat.app.ui.theme.IosSymbols.WalletBifold),
     // "Contacts" (iOS bc3e1ff3); the route keeps its old name.
@@ -94,7 +91,7 @@ enum class AppTab(
     // Trestly (iOS 62f2b6ae `.trestly`, owner 2026-12-17): Trestly's own kUSDT website in K's browser, one of your addresses
     // connected. K's only way to it since the native kUSDT swap, card buying and ChangeNOW left (App Review 3.1.5(iii)).
     // Not where Trestly may not operate ([DockLayout.offeredHere]). iOS "dollarsign.arrow.circlepath".
-    TRESTLY("trestly", "trestly", R.string.connection_trestly, Icons.Filled.CurrencyExchange, Icons.Filled.CurrencyExchange),
+    TRESTLY("trestly", "trestly", R.string.connection_trestly, com.kachat.app.ui.theme.IosSymbols.DollarsignArrowCirclepath, com.kachat.app.ui.theme.IosSymbols.DollarsignArrowCirclepath),
     // Every notification, as a tab: a wallet-only account's dock (iOS 5.6 `.notifications`, owner 2026-12-16). Behind
     // Profile's bell otherwise. iOS "bell".
     NOTIFICATIONS("notifications", "notifications_tab", R.string.notifications, Icons.Filled.Notifications, Icons.Outlined.Notifications);

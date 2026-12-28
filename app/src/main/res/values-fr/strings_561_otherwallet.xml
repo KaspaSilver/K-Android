@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa sur d\'autres adresses</string>
+    <string name="s561_move">Déplacer vers ce compte</string>
+    <string name="s561_stays_hint">Il reste dans Gérer les adresses.</string>
+    <string name="s561_moving">Vous déplacez</string>
+    <string name="s561_import_one">Ces mots contiennent aussi %1$s sur 1 autre adresse, sans doute du portefeuille que vous utilisiez avant. Vous pourrez le déplacer vers ce compte après l\'importation.</string>
+    <string name="s561_import_many">Ces mots contiennent aussi %1$s sur %2$d autres adresses, sans doute du portefeuille que vous utilisiez avant. Vous pourrez le déplacer vers ce compte après l\'importation.</string>
+    <string name="s561_found_one">Vos mots contiennent aussi %1$s sur 1 autre adresse, sans doute du portefeuille que vous utilisiez avant.</string>
+    <string name="s561_found_many">Vos mots contiennent aussi %1$s sur %2$d autres adresses, sans doute du portefeuille que vous utilisiez avant.</string>
+    <string name="s561_ecdsa">Ces mots contiennent aussi %1$s sur des adresses ECDSA, un type que K ne peut pas utiliser. Pour l\'amener ici, envoyez-le depuis votre ancien portefeuille vers une adresse de K.</string>
+    <string name="s561_discovered">Du Kaspa a été trouvé sur les adresses d\'un autre portefeuille.</string>
+    <string name="s561_account_changed">Le compte a changé, rien n\'a donc été envoyé.</string>
+    <string name="s561_nothing_left">Il n\'y a plus de Kaspa à déplacer sur ces adresses.</string>
+    <string name="s561_no_fresh">Impossible d\'obtenir une nouvelle adresse. Réessayez dans un instant.</string>
+    <string name="s561_changed">Le Kaspa de ces adresses a changé. Rien n\'a été envoyé. Réessayez pour voir ce qu\'il y a maintenant.</string>
+    <string name="s561_ties">Le déplacer relie ces adresses entre elles sur la blockchain, à la vue de tous.</string>
+    <string name="s561_stays">%1$s reste où il est : le déplacer coûte plus qu\'il ne vaut, ou il ne peut pas encore être dépensé.</string>
+    <string name="s561_lands">Il apparaîtra dans Gérer les adresses dès son arrivée.</string>
+    <string name="s561_change_address">Adresse de monnaie n° %1$d</string>
+    <string name="s561_receive_address">Adresse de réception n° %1$d</string>
+    <string name="s561_more_addresses">%1$d autres adresses</string>
+</resources>

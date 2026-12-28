@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.LockOpen
@@ -533,7 +532,7 @@ private fun ExplorerTransactionView(viewModel: ExplorerViewModel, tx: ExplorerTr
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(15.dp))
+                                        Icon(com.kachat.app.ui.theme.IosSymbols.DocOnDoc, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(15.dp))
                                         Text(
                                             stringResource(if (showsText) R.string.ex56_copy_text else R.string.ex_copy_payload),
                                             color = KaspaTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -615,7 +614,7 @@ private fun ExplorerBlockView(viewModel: ExplorerViewModel, block: ExplorerBlock
             val colors = LocalAppColors.current
             Box(Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(KaspaTeal), contentAlignment = Alignment.Center) {
                 // black on the accent, in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
-                Icon(ExplorerSymbols.CubeFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(30.dp))
+                Icon(ExplorerSymbols.CubeTransparentFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(30.dp))
             }
             Text(ExplorerFormat.grouped(block.blueScore), color = colors.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Rounded, style = Tabular)
             Text(stringResource(R.string.ex_blue_score), color = colors.textSecondary, fontSize = 15.sp)
@@ -989,7 +988,7 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
             }
             ExplorerKeyExposureTag(viewModel, info.address, info.transactions, info.nextPageBefore)
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExplorerActionChip(stringResource(R.string.copy), Icons.Filled.ContentCopy) {
+                ExplorerActionChip(stringResource(R.string.copy), com.kachat.app.ui.theme.IosSymbols.DocOnDoc) {
                     clipboard.setText(AnnotatedString(info.address))
                     haptic(IosHaptic.SUCCESS)
                     IosToasts.show(copied)
@@ -1151,7 +1150,7 @@ internal fun ExplorerBlockRow(block: ExplorerBlock, modifier: Modifier = Modifie
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(KaspaTeal), contentAlignment = Alignment.Center) {
-            Icon(ExplorerSymbols.CubeFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+            Icon(ExplorerSymbols.CubeTransparentFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(ExplorerFormat.grouped(block.blueScore), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)

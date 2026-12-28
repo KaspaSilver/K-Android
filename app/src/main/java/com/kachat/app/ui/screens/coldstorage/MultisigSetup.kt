@@ -29,8 +29,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -366,14 +364,14 @@ fun MultisigSetupView(group: MultisigGroup? = null, onDismiss: () -> Unit, onAdd
                             start(SetupRoute.SEVERAL, SetupStep.KEYS)
                         }
                     }
-                    ActionSheetRow(Icons.Filled.Layers, stringResource(R.string.msigbb_one_kassigner_several_seeds), stringResource(R.string.msigbb_one_kassigner_several_seeds_note)) {
+                    ActionSheetRow(com.kachat.app.ui.theme.IosSymbols.SquareStack3dUpFill, stringResource(R.string.msigbb_one_kassigner_several_seeds), stringResource(R.string.msigbb_one_kassigner_several_seeds_note)) {
                         start(SetupRoute.DEVICE, SetupStep.DEVICE)
                     }
                     ActionSheetRow(Icons.Filled.Groups, stringResource(R.string.msigbb_several_kassigners), stringResource(R.string.msigbb_several_kassigners_note)) {
                         // never over keys already collected (iOS 7d1617b9, audit 2026-12-04 L15)
                         if (draft != null) asksStartOver = true else startSeveral()
                     }
-                    ActionSheetRow(Icons.Filled.MoveToInbox, stringResource(R.string.msigbb_someone_else), stringResource(R.string.msigbb_someone_else_note)) {
+                    ActionSheetRow(com.kachat.app.ui.theme.IosSymbols.TrayAndArrowDownFill, stringResource(R.string.msigbb_someone_else), stringResource(R.string.msigbb_someone_else_note)) {
                         sharedKey = manager.newestOwnKey
                         start(SetupRoute.JOIN, SetupStep.JOIN)
                     }

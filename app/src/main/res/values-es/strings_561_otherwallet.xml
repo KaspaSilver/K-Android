@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa en otras direcciones</string>
+    <string name="s561_move">Mover a esta cuenta</string>
+    <string name="s561_stays_hint">Se queda en Administrar direcciones.</string>
+    <string name="s561_moving">Vas a mover</string>
+    <string name="s561_import_one">Estas palabras también tienen %1$s en otra dirección, probablemente de la billetera que usabas antes. Podrás moverlo a esta cuenta después de importar.</string>
+    <string name="s561_import_many">Estas palabras también tienen %1$s en otras %2$d direcciones, probablemente de la billetera que usabas antes. Podrás moverlo a esta cuenta después de importar.</string>
+    <string name="s561_found_one">Tus palabras también tienen %1$s en otra dirección, probablemente de la billetera que usabas antes.</string>
+    <string name="s561_found_many">Tus palabras también tienen %1$s en otras %2$d direcciones, probablemente de la billetera que usabas antes.</string>
+    <string name="s561_ecdsa">Estas palabras también tienen %1$s en direcciones ECDSA, un tipo que K no puede usar. Para traerlo aquí, envíalo desde la billetera que usabas antes a una dirección de K.</string>
+    <string name="s561_discovered">Se encontró Kaspa en direcciones de otra billetera.</string>
+    <string name="s561_account_changed">La cuenta cambió, así que no se envió nada.</string>
+    <string name="s561_nothing_left">Ya no queda Kaspa que mover en esas direcciones.</string>
+    <string name="s561_no_fresh">No se pudo obtener una dirección nueva. Inténtalo de nuevo en un momento.</string>
+    <string name="s561_changed">El Kaspa de esas direcciones cambió. No se envió nada. Inténtalo de nuevo para ver lo que hay ahora.</string>
+    <string name="s561_ties">Al moverlo, estas direcciones quedan vinculadas entre sí en la cadena, a la vista de cualquiera.</string>
+    <string name="s561_stays">%1$s se queda donde está: moverlo cuesta más de lo que vale o aún no se puede gastar.</string>
+    <string name="s561_lands">Aparecerá en Administrar direcciones cuando llegue.</string>
+    <string name="s561_change_address">Dirección de cambio n.º %1$d</string>
+    <string name="s561_receive_address">Dirección de recepción n.º %1$d</string>
+    <string name="s561_more_addresses">%1$d direcciones más</string>
+</resources>

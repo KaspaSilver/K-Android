@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Diğer Adreslerdeki Kaspa</string>
+    <string name="s561_move">Bu Hesaba Taşı</string>
+    <string name="s561_stays_hint">Adresleri Yönet\'te kalır.</string>
+    <string name="s561_moving">Taşıyorsunuz</string>
+    <string name="s561_import_one">Bu kelimeler 1 başka adreste de %1$s tutuyor; büyük olasılıkla daha önce kullandığınız cüzdandan. İçe aktardıktan sonra bu hesaba taşıyabilirsiniz.</string>
+    <string name="s561_import_many">Bu kelimeler %2$d başka adreste de %1$s tutuyor; büyük olasılıkla daha önce kullandığınız cüzdandan. İçe aktardıktan sonra bu hesaba taşıyabilirsiniz.</string>
+    <string name="s561_found_one">Kelimeleriniz 1 başka adreste de %1$s tutuyor; büyük olasılıkla daha önce kullandığınız cüzdandan.</string>
+    <string name="s561_found_many">Kelimeleriniz %2$d başka adreste de %1$s tutuyor; büyük olasılıkla daha önce kullandığınız cüzdandan.</string>
+    <string name="s561_ecdsa">Bu kelimeler K\'nin kullanamadığı bir tür olan ECDSA adreslerinde de %1$s tutuyor. Buraya getirmek için daha önce kullandığınız cüzdandan K\'deki bir adrese gönderin.</string>
+    <string name="s561_discovered">Başka bir cüzdanın adreslerinde Kaspa bulundu.</string>
+    <string name="s561_account_changed">Hesap değişti, bu yüzden hiçbir şey gönderilmedi.</string>
+    <string name="s561_nothing_left">Bu adreslerde taşınacak Kaspa kalmadı.</string>
+    <string name="s561_no_fresh">Yeni bir adres alınamadı. Birazdan tekrar deneyin.</string>
+    <string name="s561_changed">Bu adreslerdeki Kaspa değişti. Hiçbir şey gönderilmedi. Şu anda ne olduğunu görmek için tekrar deneyin.</string>
+    <string name="s561_ties">Taşımak bu adresleri zincirde birbirine bağlar ve bunu herkes görebilir.</string>
+    <string name="s561_stays">%1$s olduğu yerde kalıyor: taşımak değerinden fazlaya mal oluyor ya da henüz harcanamıyor.</string>
+    <string name="s561_lands">Ulaştığında Adresleri Yönet\'te görünür.</string>
+    <string name="s561_change_address">Para Üstü Adresi #%1$d</string>
+    <string name="s561_receive_address">Alma Adresi #%1$d</string>
+    <string name="s561_more_addresses">%1$d adres daha</string>
+</resources>

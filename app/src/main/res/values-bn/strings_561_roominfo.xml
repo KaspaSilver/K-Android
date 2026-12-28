@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">রুম</string>
+    <string name="s561_add_photo">ছবি\nযোগ করুন</string>
+    <string name="s561_share_hide_footer">শেয়ার করলে এই রুমের লিংকসহ একটি আমন্ত্রণ কপি হয়, যা চ্যাট বা পোস্টে পেস্ট করা যায়। লুকানো প্রতিটি রুমের জন্য আলাদা: এখানে লুকানো কেউ অন্য সব রুমে তবুও দেখা যায়।</string>
+</resources>

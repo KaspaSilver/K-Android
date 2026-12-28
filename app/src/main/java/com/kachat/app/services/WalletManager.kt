@@ -1852,6 +1852,8 @@ class WalletManager @Inject constructor(
         for (variant in owned.flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }) {
             runCatching { com.kachat.app.services.kachatnames.KachatNamesActions.deleteAllCommitSalts(context, variant) }
             runCatching { com.kachat.app.services.kachatnames.KachatNameReminders.removeAllFor(context, variant) }
+            // Kaspa found on another wallet's addresses, and an owed look for it (iOS 79dc29e8)
+            runCatching { OtherWalletFinder.removeAll(context, variant) }
             // its quantum-safe chat keys, which chats were quantum-safe, and whether its key record went out (iOS 5.6)
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore.removeAll(variant) }
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeLedger.removeAll(variant) }

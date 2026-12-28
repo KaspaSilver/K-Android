@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import com.kachat.app.ui.theme.mirrorInRtl
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
@@ -223,7 +222,7 @@ private fun ChessWhereYouAreRow(mine: ChessTournament, onClick: () -> Unit) {
         // iOS: hourglass / play.fill in title3, in a 32-wide slot, 12 from the text.
         Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
             Icon(
-                if (mine.status == ChessTournament.Status.OPEN) Icons.Default.HourglassEmpty else Icons.Default.PlayArrow,
+                if (mine.status == ChessTournament.Status.OPEN) com.kachat.app.ui.theme.IosSymbols.Hourglass else Icons.Default.PlayArrow,
                 contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp),
             )
         }

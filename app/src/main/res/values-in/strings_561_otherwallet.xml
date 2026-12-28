@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa di Alamat Lain</string>
+    <string name="s561_move">Pindahkan ke Akun Ini</string>
+    <string name="s561_stays_hint">Tetap ada di Kelola Alamat.</string>
+    <string name="s561_moving">Anda memindahkan</string>
+    <string name="s561_import_one">Kata-kata ini juga menyimpan %1$s di 1 alamat lain, kemungkinan dari dompet yang Anda pakai sebelumnya. Anda bisa memindahkannya ke akun ini setelah mengimpor.</string>
+    <string name="s561_import_many">Kata-kata ini juga menyimpan %1$s di %2$d alamat lain, kemungkinan dari dompet yang Anda pakai sebelumnya. Anda bisa memindahkannya ke akun ini setelah mengimpor.</string>
+    <string name="s561_found_one">Kata-kata Anda juga menyimpan %1$s di 1 alamat lain, kemungkinan dari dompet yang Anda pakai sebelumnya.</string>
+    <string name="s561_found_many">Kata-kata Anda juga menyimpan %1$s di %2$d alamat lain, kemungkinan dari dompet yang Anda pakai sebelumnya.</string>
+    <string name="s561_ecdsa">Kata-kata ini juga menyimpan %1$s di alamat ECDSA, jenis yang tidak bisa dipakai K. Untuk membawanya ke sini, kirim dari dompet yang Anda pakai sebelumnya ke alamat di K.</string>
+    <string name="s561_discovered">Kaspa ditemukan di alamat dompet lain.</string>
+    <string name="s561_account_changed">Akun berubah, jadi tidak ada yang dikirim.</string>
+    <string name="s561_nothing_left">Tidak ada lagi Kaspa untuk dipindahkan di alamat-alamat itu.</string>
+    <string name="s561_no_fresh">Tidak bisa mendapatkan alamat baru. Coba lagi sebentar lagi.</string>
+    <string name="s561_changed">Kaspa di alamat-alamat itu berubah. Tidak ada yang dikirim. Coba lagi untuk melihat isinya sekarang.</string>
+    <string name="s561_ties">Memindahkannya menautkan alamat-alamat ini satu sama lain di blockchain, dan siapa pun bisa melihatnya.</string>
+    <string name="s561_stays">%1$s tetap di tempatnya: memindahkannya lebih mahal daripada nilainya, atau belum bisa dibelanjakan.</string>
+    <string name="s561_lands">Muncul di Kelola Alamat setelah tiba.</string>
+    <string name="s561_change_address">Alamat Kembalian #%1$d</string>
+    <string name="s561_receive_address">Alamat Terima #%1$d</string>
+    <string name="s561_more_addresses">%1$d alamat lainnya</string>
+</resources>

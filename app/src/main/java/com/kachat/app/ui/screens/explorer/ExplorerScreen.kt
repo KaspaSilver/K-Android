@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Hive
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inbox
@@ -897,7 +897,7 @@ private fun StatsGrid(stats: ExplorerNetworkStats, lastDayFee: Long?, onOpen: (E
         TileRow(
             {
                 ExplorerStatTile(
-                    Icons.Filled.Gavel, stringResource(R.string.kp_block_reward), ExplorerFormat.rewardKAS(stats.blockReward),
+                    ExplorerSymbols.HammerFill, stringResource(R.string.kp_block_reward), ExplorerFormat.rewardKAS(stats.blockReward),
                     stringResource(R.string.ex_reward_detail, ExplorerFormat.daysUntil(context, stats.nextRewardDrop, System.currentTimeMillis())),
                     it, showsChevron = true,
                 ) { onOpen(ExplorerChartMetric.BLOCK_REWARD) }
@@ -929,14 +929,14 @@ private fun SupplyCard(stats: ExplorerNetworkStats) {
     ExplorerCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Hive, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Hive, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp).explorerRedacted(KaspaTeal, image = true))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.ex_circulating_supply),
                     color = colors.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).explorerRedacted(),
+                    modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start).explorerRedacted(),
                 )
                 Text(
                     String.format(Locale.US, "%.2f%%", mined * 100),
@@ -989,7 +989,7 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
                 Image(
                     painterResource(R.drawable.k_logo),
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp).clip(CircleShape),
+                    modifier = Modifier.size(22.dp).clip(CircleShape).explorerRedacted(image = true),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -998,7 +998,7 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    modifier = Modifier.weight(1f).explorerRedacted(),
+                    modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start).explorerRedacted(),
                 )
                 CycleCapsuleButton(
                     options = periods,
@@ -1010,8 +1010,11 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
             }
             if (activity.isDemo) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Brush, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp))
-                    Text(stringResource(R.string.ex_demo_numbers), color = colors.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.Brush, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).explorerRedacted(colors.warning, image = true))
+                    Text(
+                        stringResource(R.string.ex_demo_numbers), color = colors.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.explorerRedacted(colors.warning),
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.Bottom) {
@@ -1036,7 +1039,7 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
                                 if (change >= 0) Icons.Filled.NorthEast else Icons.Filled.SouthEast,
                                 contentDescription = null,
                                 tint = KaspaTeal,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(15.dp).explorerRedacted(KaspaTeal, image = true),
                             )
                             Text(
                                 String.format(Locale.US, "%.1f%%", kotlin.math.abs(change)),
@@ -1044,9 +1047,10 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = Tabular,
+                                modifier = Modifier.explorerRedacted(KaspaTeal),
                             )
                         }
-                        Text(stringResource(comparison), color = colors.textSecondary, fontSize = 12.sp)
+                        Text(stringResource(comparison), color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.explorerRedacted())
                     }
                 }
             }
@@ -1095,9 +1099,9 @@ private fun ActivityBars(period: ExplorerKPeriod, bars: List<Int>) {
             }
         }
         Row {
-            Text(stringResource(period.chartStart), color = colors.textSecondary, fontSize = 11.sp)
+            Text(stringResource(period.chartStart), color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.explorerRedacted())
             Spacer(Modifier.weight(1f))
-            Text(stringResource(period.chartEnd), color = colors.textSecondary, fontSize = 11.sp)
+            Text(stringResource(period.chartEnd), color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.explorerRedacted())
         }
     }
 }
@@ -1113,7 +1117,7 @@ private fun ActivityKinds(activity: ExplorerKActivity) {
                 ExplorerKindBadge(kind, 26.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row {
-                        Text(stringResource(kind.plural), color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f).explorerRedacted())
+                        Text(stringResource(kind.plural), color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start).explorerRedacted())
                         Text(
                             ExplorerFormat.grouped(count.toLong()),
                             color = colors.textPrimary,
@@ -1142,10 +1146,10 @@ private fun ActivityKinds(activity: ExplorerKActivity) {
 private fun FooterStat(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, title: String) {
     val colors = LocalAppColors.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp).explorerRedacted(KaspaTeal, image = true))
         Column {
-            Text(value, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)
-            Text(title, color = colors.textSecondary, fontSize = 11.sp)
+            Text(value, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular, modifier = Modifier.explorerRedacted())
+            Text(title, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.explorerRedacted())
         }
     }
 }

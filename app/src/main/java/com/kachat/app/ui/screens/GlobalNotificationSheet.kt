@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.ArrowCircleDown
 import androidx.compose.material.icons.outlined.Campaign
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Sensors
@@ -254,7 +253,7 @@ private fun sourceIcon(source: String): ImageVector = when (source) {
     // at (iOS `.kachat`)
     GlobalNotificationCenterStore.SOURCE_KACHAT -> Icons.Outlined.AlternateEmail
     "kaposts" -> Icons.Outlined.Campaign
-    "group" -> Icons.Outlined.Groups
+    "group" -> com.kachat.app.ui.theme.IosSymbols.Person3
     else -> Icons.Outlined.Sensors
 }
 

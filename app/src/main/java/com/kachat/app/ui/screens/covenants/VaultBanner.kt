@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -156,7 +155,7 @@ fun VaultHoldDropBanner(manager: WaitingPeriodManager, isForeground: Boolean) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(38.dp).background(HoldOrange, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // beside each other when both fit, else one under the other, never cut off (2026-12-17)

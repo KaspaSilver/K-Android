@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -57,8 +58,14 @@ internal fun DockTabIcon(
             painter = if (tab == AppTab.HUB) hubPainter else rememberVectorPainter(tab.dockIcon),
             contentDescription = label,
             tint = tint,
-            // the Kaspa mark at iOS's 24-point dock size
-            modifier = Modifier.size(if (tab == AppTab.HUB) 25.dp else DOCK_SYMBOL_SIZE),
+            // the Kaspa mark at iOS's 24-point dock size; the two bubbles and the wallet are wider symbols on the
+            // iPhone (32 and 27 points across), drawn past the box so every label keeps its line
+            modifier = when (tab) {
+                AppTab.HUB -> Modifier.size(25.dp)
+                AppTab.CHATS -> Modifier.size(DOCK_SYMBOL_SIZE).requiredSize(33.dp)
+                AppTab.WALLET -> Modifier.size(DOCK_SYMBOL_SIZE).requiredSize(38.dp)
+                else -> Modifier.size(DOCK_SYMBOL_SIZE)
+            },
         )
     }
 }
@@ -95,7 +102,8 @@ fun ProfileSettingsButton(onClick: () -> Unit) {
     Box {
         com.kachat.app.ui.screens.ToolbarGlassGroup {
             com.kachat.app.ui.screens.ToolbarIconButton(
-                AppTab.SETTINGS.dockIcon,
+                AppTab.SETTINGS.hubIcon, // the outlined gear, as iOS's toolbar "gearshape"
+                iconSize = 27.dp,
                 contentDescription = androidx.compose.ui.res.stringResource(AppTab.SETTINGS.labelRes),
                 onClick = {
                     haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)

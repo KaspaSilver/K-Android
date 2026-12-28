@@ -233,7 +233,8 @@ internal fun PublicRoomChatsRow(
             // From the text's start (16 + 50 + 12) to 16 short of the edge, as the chat rows.
             HorizontalDivider(
                 modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                color = colors.textTertiary.copy(alpha = 0.5f),
+                color = colors.divider,
+                thickness = 0.5.dp,
             )
         }
     }

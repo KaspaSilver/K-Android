@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -46,12 +45,10 @@ import androidx.compose.material.icons.filled.DoNotTouch
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode
@@ -338,7 +335,7 @@ fun GiftRequestsScreen(
     PanelQuestion(
         question = if (asksTakeOut) PanelMenu.Question(stringResource(R.string.grui_b4_take_out_title), stringResource(R.string.grui_b4_take_out_note)) else null,
         choices = listOf(
-            FloatingActionItem(stringResource(R.string.grui_b4_take_it_out), Icons.AutoMirrored.Filled.Undo) { takeOut() },
+            FloatingActionItem(stringResource(R.string.grui_b4_take_it_out), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward) { takeOut() },
             FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
         ),
         onDone = { asksTakeOut = false },
@@ -513,7 +510,7 @@ private fun GiftRequestPotCard(
         Text(stringResource(R.string.grui_b4_pot_note), color = colors.textSecondary, fontSize = 12.sp)
         if (turnAt != null && turnAt > now && isTaking) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).offset(y = 1.dp))
+                Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).offset(y = 1.dp))
                 Text(
                     stringResource(R.string.rq8_next_request_in, GiftAskText.clock(GiftAskText.secondsUntil(turnAt, now))),
                     color = colors.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -526,7 +523,7 @@ private fun GiftRequestPotCard(
             val canTakeOut = (potSompi ?: 0L) > 0L
             GiftPill(
                 stringResource(if (isTakingOut) R.string.grui_b4_taking_out else R.string.covuibb_take_out),
-                Icons.AutoMirrored.Filled.Undo, isFilled = false,
+                com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, isFilled = false,
                 modifier = Modifier.weight(1f).alpha(if (canTakeOut) 1f else 0.45f),
                 onClick = onTakeOut,
             )
@@ -880,7 +877,7 @@ internal fun GiftAskContent(
                         if (at != null && at > now) {
                             val clock = GiftAskText.clock(GiftAskText.secondsUntil(at, now))
                             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).offset(y = 1.dp))
+                                Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).offset(y = 1.dp))
                                 Text(
                                     // "busy right now": a pot is several coins now (iOS cbf88b2d)
                                     stringResource(if (phase == AskPhase.SENDING) R.string.grui_b4_goes_out_in else R.string.rq8_link_busy, clock),
@@ -1015,7 +1012,7 @@ fun GiftRequestChatCard(
                 GiftCardLine(
                     GiftRequestCountdown.clock(card.at, now)?.let { stringResource(R.string.g1e8_request_in, it) }
                         ?: stringResource(R.string.g1e8_sending_request),
-                    Icons.Filled.HourglassEmpty, ink, bold = true,
+                    com.kachat.app.ui.theme.IosSymbols.Hourglass, ink, bold = true,
                 )
             }
             com.kachat.app.services.covenants.GiftRequestChat.Card.Later ->

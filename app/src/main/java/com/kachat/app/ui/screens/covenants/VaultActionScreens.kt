@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.CheckBox
@@ -33,9 +32,10 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
@@ -116,10 +116,12 @@ internal fun vs(@StringRes id: Int, @Suppress("UNUSED_PARAMETER") english: Strin
 internal fun VaultPlan.Icon.vector(): ImageVector = when (this) {
     VaultPlan.Icon.WALLET -> com.kachat.app.ui.theme.IosSymbols.WalletPassFill
     VaultPlan.Icon.VAULT -> com.kachat.app.ui.theme.IosSymbols.LockShieldFill // iOS "lock.shield.fill"
-    VaultPlan.Icon.HOURGLASS -> Icons.Filled.HourglassEmpty
+    VaultPlan.Icon.HOURGLASS -> com.kachat.app.ui.theme.IosSymbols.Hourglass
     VaultPlan.Icon.PERSON -> Icons.Filled.Person
     VaultPlan.Icon.TRUSTED -> com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill // iOS "person.badge.shield.checkmark.fill"
-    VaultPlan.Icon.RESET -> Icons.AutoMirrored.Filled.Undo
+    VaultPlan.Icon.RESET -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
+    VaultPlan.Icon.SHIELD -> Icons.Filled.Shield
+    VaultPlan.Icon.MORE -> Icons.Filled.MoreHoriz
 }
 
 /** A plan's title, in the app's language. */
@@ -137,6 +139,7 @@ internal fun VaultPlan.Headline.text(): String = when (this) {
     VaultPlan.Headline.SEND_ALL_TO_TRUSTED -> vs(R.string.vault56_send_all_trusted, "Send Everything to Trusted Address")
     VaultPlan.Headline.SEND_TO_TRUSTED -> vs(R.string.vault56_send_to_trusted, "Send to Trusted Address")
     VaultPlan.Headline.MOVE_FROM_SAFE -> vs(R.string.vault56_move_from_safe, "Move from Safe Address")
+    VaultPlan.Headline.MOVE_FROM_OTHER_WALLET -> vs(R.string.s561_moving, "You're moving")
 }
 
 /** A plan's transactions going out, one after another (iOS `VaultRun`). They go on whatever becomes of the screen. */
@@ -1051,7 +1054,7 @@ internal fun VaultResetScreen(manager: WaitingPeriodManager, explorer: KaspaExpl
                             }
                         }
                         Column(Modifier.fillMaxWidth().sendKaspaGlass(18.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            ResetPoint(Icons.AutoMirrored.Filled.Undo, vs(R.string.vault56_reset_point_back, "The Kaspa used for your backup comes back to you, about 10 KAS."))
+                            ResetPoint(com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, vs(R.string.vault56_reset_point_back, "The Kaspa used for your backup comes back to you, about 10 KAS."))
                             ResetPoint(Icons.Filled.Key, vs(R.string.vault56_reset_point_new, "Then you write down a new Recovery Phrase and pick a Trusted Address for your next vault."))
                         }
                         VaultLossWarning(showsTick = isClear, understands = understands, onUnderstands = { understands = it })

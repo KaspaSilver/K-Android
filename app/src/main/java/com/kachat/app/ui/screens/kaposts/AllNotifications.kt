@@ -139,7 +139,7 @@ fun AllNotificationsBell(onClick: () -> Unit, viewModel: AllNotificationsViewMod
     val label = stringResource(R.string.notifications)
     Box(modifier = Modifier.semantics { contentDescription = if (count > 0) "$label, $count" else label }) {
         ToolbarGlassGroup {
-            ToolbarIconButton(Icons.Outlined.Notifications, null, onClick = onClick, iconSize = 22.dp)
+            ToolbarIconButton(Icons.Outlined.Notifications, null, onClick = onClick, iconSize = 27.dp)
         }
         if (count > 0) {
             Box(
@@ -179,7 +179,6 @@ fun AllNotificationsSheet(
      *  sheet otherwise. */
     inDock: Boolean = false,
 ) {
-    val colors = LocalAppColors.current
     /** The follower whose User Info is up over the bell. */
     var followerInfo by remember { mutableStateOf<String?>(null) }
     val walletEntries by allViewModel.walletCenter.entries.collectAsState()
@@ -206,6 +205,8 @@ fun AllNotificationsSheet(
     }
 
     val sheetBody: @Composable (close: () -> Unit) -> Unit = { close ->
+        // the sheet's own colours, not the page's under it
+        val colors = LocalAppColors.current
         if (!inDock) androidx.activity.compose.BackHandler { close() }
         /** Closes the sheet, then runs [then] (iOS: the sheet closes first, then the route). */
         fun closeThen(then: () -> Unit) {
@@ -260,7 +261,7 @@ fun AllNotificationsSheet(
                     }
                 },
                 trailing = {
-                    if (!inDock) SheetBarButton(stringResource(R.string.done), onClick = close)
+                    if (!inDock) SheetBarButton(stringResource(R.string.done), onClick = close, emphasized = true)
                 },
             )
             Text(
@@ -329,7 +330,7 @@ internal fun KaPostsWalletNotificationRow(entry: GlobalNotificationCenterStore.E
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
     ) {
         Box(
             modifier = Modifier.size(38.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.15f)),
@@ -357,7 +358,7 @@ internal fun KaPostsWalletNotificationRow(entry: GlobalNotificationCenterStore.E
                 Text(entry.body, color = colors.textSecondary, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                remember(entry.timestampMs) { relativePostTime(entry.timestampMs) },
+                remember(entry.timestampMs) { com.kachat.app.util.RelativeTime.text(entry.timestampMs) },
                 color = colors.textSecondary,
                 fontSize = 12.sp,
             )

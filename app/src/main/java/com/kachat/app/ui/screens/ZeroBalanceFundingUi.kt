@@ -290,7 +290,7 @@ fun ChatFundingBanner(modifier: Modifier = Modifier) {
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)
             .clip(shape)
             .background(colors.surface)
-            .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
+            .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),

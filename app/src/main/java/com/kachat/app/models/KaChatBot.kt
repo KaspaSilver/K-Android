@@ -2,10 +2,7 @@ package com.kachat.app.models
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LiveHelp
-import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kachat.app.R
 
@@ -46,7 +43,7 @@ data class KaChatBot(
                 id = "block-rewards",
                 nameRes = R.string.bot_block_rewards_name,
                 summaryRes = R.string.bot_block_rewards_summary,
-                icon = Icons.Outlined.ViewInAr,
+                icon = com.kachat.app.ui.screens.explorer.ExplorerSymbols.CubeTransparent,
                 address = "kaspa:qram07v34rnfwthwc7vssvgapxtdy9mheg8mz0v0yudqtm8z94sv5upwasd8q",
             ),
             KaChatBot(
@@ -60,14 +57,14 @@ data class KaChatBot(
                 id = "price",
                 nameRes = R.string.bot_price_name,
                 summaryRes = R.string.bot_price_summary,
-                icon = Icons.AutoMirrored.Outlined.ShowChart,
+                icon = com.kachat.app.ui.theme.IosSymbols.ChartLineUptrend,
                 address = "kaspa:qzk2jrk7wq3zdw2n0260v87fglky82cg5u3pwy73wpktk3u864yecm5djll40",
             ),
             KaChatBot(
                 id = "kaspa-answers",
                 nameRes = R.string.bot_kaspa_answers_name,
                 summaryRes = R.string.bot_kaspa_answers_summary,
-                icon = Icons.AutoMirrored.Outlined.LiveHelp,
+                icon = com.kachat.app.ui.theme.IosSymbols.QuestionmarkBubble,
                 address = "kaspa:qqj0vdfxv66xad0j382jeur2jpdpsjej2qzqzwaxtw66h2f3zg0djndh8ypq8",
             ),
         )

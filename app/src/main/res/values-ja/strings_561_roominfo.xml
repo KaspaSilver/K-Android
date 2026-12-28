@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">ルーム</string>
+    <string name="s561_add_photo">写真を\n追加</string>
+    <string name="s561_share_hide_footer">共有すると、このルームへのリンク付きの招待がコピーされ、チャットや投稿に貼り付けられます。非表示はルームごとの設定で、ここで非表示にした人も他のルームでは表示されます。</string>
+</resources>

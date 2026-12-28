@@ -60,11 +60,9 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -155,7 +153,7 @@ fun Modifier.sendKaspaGlass(cornerRadius: Dp): Modifier {
     return this
         .clip(shape)
         .background(LocalAppColors.current.surface)
-        .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
+        .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, shape)
 }
 
 // MARK: - Recipient
@@ -496,7 +494,7 @@ fun KaspaAmountEntry(
                         }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
-                    Icon(Icons.Default.SwapVert, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.ArrowUpArrowDown, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                     Text(
                         fiatAmountState.conversionLabelText(priceInCurrency, currencyCode)
                             ?: if (fiatAmountState.isFiatMode) KaspaUnit.symbol else currencyCode.uppercase(),
@@ -904,7 +902,7 @@ private fun UtxoSelectionCard(summary: String, onClick: () -> Unit) {
                 .clip(CircleShape)
                 .background(KaspaTeal.copy(alpha = 0.15f)),
         ) {
-            Icon(Icons.Filled.Layers, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+            Icon(com.kachat.app.ui.theme.IosSymbols.SquareStack3dUpFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.utxo_selection), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -926,36 +924,12 @@ private fun UtxoSelectionCard(summary: String, onClick: () -> Unit) {
  *  segment on a raised thumb. */
 @Composable
 private fun SendFeeTierPicker(selected: FeeTier?, onSelect: (FeeTier) -> Unit) {
-    val colors = LocalAppColors.current
-    val thumb = if (colors.isDark) Color(0xFF636366) else Color.White
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.textPrimary.copy(alpha = 0.08f))
-            .padding(2.dp)
-    ) {
-        FeeTier.entries.forEach { tier ->
-            val isSelected = tier == selected
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (isSelected) thumb else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelect(tier) }
-                    .padding(vertical = 6.dp),
-            ) {
-                Text(
-                    feeTierLabel(tier),
-                    color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    com.kachat.app.ui.screens.chess.ChessSegmentedPicker(
+        titles = FeeTier.entries.map { feeTierLabel(it) },
+        selected = FeeTier.entries.indexOf(selected),
+        onSelect = { onSelect(FeeTier.entries[it]) },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
@@ -2484,7 +2458,7 @@ fun KaspaKeypadAmountEntry(
                         }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
-                    Icon(Icons.Default.SwapVert, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.ArrowUpArrowDown, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                     Text(
                         fiatAmountState.conversionLabelText(priceInCurrency, currencyCode)
                             ?: if (fiatAmountState.isFiatMode) KaspaUnit.symbol else currencyCode.uppercase(),

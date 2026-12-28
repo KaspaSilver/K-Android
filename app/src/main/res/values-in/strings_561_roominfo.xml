@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Ruang</string>
+    <string name="s561_add_photo">Tambah\nFoto</string>
+    <string name="s561_share_hide_footer">Berbagi menyalin undangan berisi tautan ke ruang ini, siap ditempel di chat atau postingan. Menyembunyikan berlaku per ruang: orang yang disembunyikan di sini tetap muncul di ruang lainnya.</string>
+</resources>

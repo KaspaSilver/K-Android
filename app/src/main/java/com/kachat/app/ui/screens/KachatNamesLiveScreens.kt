@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -182,7 +181,7 @@ object KachatLive {
         "sale", "offer_accepted" -> Icons.Outlined.ShoppingCart
         "extend" -> KachatSymbols.CalendarBadgePlus
         "renew" -> Icons.Default.Refresh
-        "release" -> Icons.AutoMirrored.Filled.Undo
+        "release" -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
         "reclaim" -> Icons.Default.Recycling
         // registry v5's import from the old registry (iOS dd836cb `arrow.down.doc`)
         "import" -> Icons.Outlined.FileDownload
@@ -871,20 +870,7 @@ private fun KachatButton(
 /** iOS's segmented Picker (the same control the offer mockup draws). */
 @Composable
 private fun KachatSegmented(titles: List<String>, selected: Int, inset: Boolean = true, onSelect: (Int) -> Unit) {
-    val colors = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(if (inset) 8.dp else 0.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceVariant).padding(2.dp)) {
-        titles.forEachIndexed { index, title ->
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
-                    .background(if (index == selected) colors.surface else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = if (index == selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-            }
-        }
-    }
+    com.kachat.app.ui.screens.chess.ChessSegmentedPicker(titles, selected, onSelect, Modifier.fillMaxWidth().padding(if (inset) 8.dp else 0.dp))
 }
 
 /** "1 year" / "2 years", or on a short clock (testnet) "10m" / "20m" (iOS 49c0baa `KachatYearsText`). */
@@ -1616,7 +1602,7 @@ fun KachatClaimsButton(vm: KachatLiveViewModel) {
                 .semantics { contentDescription = label },
         ) {
             Box {
-                Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = KaspaTeal)
+                Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = KaspaTeal)
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-8).dp)
                         .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
@@ -1843,7 +1829,7 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
             stringResource(R.string.kn_cancel_commit_title), KaspaUnit.label(stringResource(R.string.kn_cancel_commit_body)),
         ) else null,
         choices = listOf(
-            FloatingActionItem(stringResource(R.string.kn_cancel_commit), Icons.AutoMirrored.Filled.Undo, isDestructive = true) { authorizeCancel() },
+            FloatingActionItem(stringResource(R.string.kn_cancel_commit), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, isDestructive = true) { authorizeCancel() },
             FloatingActionItem(stringResource(R.string.kn_keep), Icons.Filled.Close, startsGroup = true),
         ),
         onDone = { confirmCancel = false },
@@ -2456,7 +2442,7 @@ private fun KachatOfferActionButtons(state: KachatOfferState, onAction: (KachatO
                 }
             }
             state.isBuyer -> {
-                KachatOfferActionLink(stringResource(R.string.kn_withdraw), Icons.AutoMirrored.Filled.Undo, prominent = !state.canRefund) {
+                KachatOfferActionLink(stringResource(R.string.kn_withdraw), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, prominent = !state.canRefund) {
                     onAction(KachatOfferAction.Kind.WITHDRAW)
                 }
                 if (state.canRefund) {
@@ -2893,7 +2879,7 @@ fun KachatTxSheet(
             if (combinesCoins && plan != null && txId == null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
-                        Icons.Default.Layers, contentDescription = null,
+                        com.kachat.app.ui.theme.IosSymbols.SquareStack3dUp, contentDescription = null,
                         tint = colors.textSecondary, modifier = Modifier.size(15.dp).padding(top = 1.dp)
                     )
                     Text(stringResource(R.string.kn_combines_coins_on_swipe), color = colors.textSecondary, fontSize = 13.sp)
@@ -3781,7 +3767,7 @@ fun KachatLiveNameDetailScreen(
                             // a live countdown (iOS fde757f).
                             val ends = kachatClampedSum(info.expiresAt, vm.graceMs)
                             Row(verticalAlignment = Alignment.Top) {
-                                Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).padding(top = 1.dp))
+                                Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).padding(top = 1.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(stringResource(R.string.kn_grace_period_ends, KachatLive.day(ends)), color = colors.warning, fontSize = 12.sp)
@@ -3840,7 +3826,7 @@ fun KachatLiveNameDetailScreen(
                                     manageFrame[0] = Rect(at.x, at.y, at.x + it.size.width, at.y + it.size.height)
                                     manageMenu.follow(manageFrame[0])
                                 },
-                                Icons.Default.Tune, prominent = status == Status.ACTIVE, large = true,
+                                com.kachat.app.ui.theme.IosSymbols.SliderHorizontal3, prominent = status == Status.ACTIVE, large = true,
                             ) {
                                 if (!manageMenu.isOpen) {
                                     manageHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)

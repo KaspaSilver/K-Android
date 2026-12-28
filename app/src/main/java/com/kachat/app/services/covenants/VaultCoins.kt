@@ -279,10 +279,14 @@ class VaultPlan(
     enum class Headline {
         DELETE_FOR_GOOD, RESET, CREATE, BACK_UP, BACK_UP_AGAIN, CANCEL_SEND, SPEED_UP, PUT_BACK, SWEEP, SEND_ALL_TO_TRUSTED, SEND_TO_TRUSTED,
         MOVE_FROM_SAFE,
+
+        /** Kaspa another wallet left on the same words ([com.kachat.app.services.OtherWalletFinder], iOS 79dc29e8). */
+        MOVE_FROM_OTHER_WALLET,
     }
 
-    /** [RESET]: an Inheritance Vault's Reset Address (iOS `arrow.uturn.backward`). */
-    enum class Icon { WALLET, VAULT, HOURGLASS, PERSON, TRUSTED, RESET }
+    /** [RESET]: an Inheritance Vault's Reset Address (iOS `arrow.uturn.backward`). [SHIELD]: a quantum-protected address (iOS
+     *  `shield.fill`). [MORE]: a long list's tail (iOS `ellipsis`). */
+    enum class Icon { WALLET, VAULT, HOURGLASS, PERSON, TRUSTED, RESET, SHIELD, MORE }
 
     data class Party(var name: String, var address: String?, val icon: Icon, var detail: String? = null) {
         val id: String = java.util.UUID.randomUUID().toString()

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">الأوضة</string>
+    <string name="s561_add_photo">إضافة\nصورة</string>
+    <string name="s561_share_hide_footer">المشاركة بتنسخ دعوة فيها رابط الأوضة دي، جاهزة تلزقها في محادثة أو بوست. الإخفاء بيخص كل أوضة لوحدها: اللي اتخفى هنا هيفضل ظاهر في كل أوضة تانية.</string>
+</resources>

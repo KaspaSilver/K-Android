@@ -32,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
@@ -123,7 +122,7 @@ import kotlinx.coroutines.launch
 private val KaspaGiftState.inviteIcon: ImageVector
     get() = when (this) {
         is KaspaGiftState.Opened -> Icons.Filled.Check
-        is KaspaGiftState.Returned -> Icons.AutoMirrored.Filled.Undo
+        is KaspaGiftState.Returned -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
         KaspaGiftState.Unknown, KaspaGiftState.Empty, is KaspaGiftState.Waiting -> Icons.Filled.Email
     }
 
@@ -657,7 +656,7 @@ private fun InviteDetail(address: String, manager: InviteManager, walletViewMode
             title = stringResource(R.string.done),
             isEnabled = !isBusy,
             secondaryTitle = if (canCancel) stringResource(R.string.invui7e_cancel_this_invite) else null,
-            secondaryIcon = Icons.AutoMirrored.Filled.Undo,
+            secondaryIcon = com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward,
             onSecondary = if (canCancel) ({ asksCancel = true }) else null,
             action = onClose,
         )
@@ -665,7 +664,7 @@ private fun InviteDetail(address: String, manager: InviteManager, walletViewMode
     PanelQuestion(
         question = if (asksCancel) PanelMenu.Question(stringResource(R.string.invui7e_cancel_this_invite_q), stringResource(R.string.invui7e_cancel_note)) else null,
         choices = listOf(
-            FloatingActionItem(stringResource(R.string.invui7e_cancel_this_invite), Icons.AutoMirrored.Filled.Undo) { cancel() },
+            FloatingActionItem(stringResource(R.string.invui7e_cancel_this_invite), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward) { cancel() },
             FloatingActionItem(stringResource(R.string.not_now), Icons.Filled.Close),
         ),
         onDone = { asksCancel = false },

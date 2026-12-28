@@ -342,6 +342,8 @@ private fun GuideBody(text: String) {
         lineHeight = 25.sp,
         color = guideBodyText(),
         textAlign = TextAlign.Center,
+        // iOS leaves no single word on the last line
+        style = androidx.compose.material3.LocalTextStyle.current.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
     )
 }

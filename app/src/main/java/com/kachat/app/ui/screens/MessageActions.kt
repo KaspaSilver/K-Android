@@ -2,9 +2,9 @@ package com.kachat.app.ui.screens
 
 import android.content.Context
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -26,22 +26,22 @@ import com.kachat.app.ui.components.FloatingActionItem
  */
 internal object MessageActions {
     fun reply(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.reply), Icons.AutoMirrored.Filled.Reply,
+        context.getString(R.string.reply), com.kachat.app.ui.theme.IosSymbols.ArrowshapeTurnUpLeft,
         context.getString(R.string.quotes_this_message_above_your_reply), action = action,
     )
 
     fun edit(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.ab_edit), Icons.Default.Edit,
+        context.getString(R.string.ab_edit), com.kachat.app.ui.theme.IosSymbols.Pencil,
         context.getString(R.string.changes_the_text_everyone_sees_the_new), action = action,
     )
 
     fun copyMessage(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.copy_message), Icons.Default.ContentCopy,
+        context.getString(R.string.copy_message), com.kachat.app.ui.theme.IosSymbols.DocOnDoc,
         context.getString(R.string.copies_the_text_to_your_clipboard), action = action,
     )
 
     fun openLink(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.open_link), Icons.Default.Public,
+        context.getString(R.string.open_link), Icons.Outlined.Explore,
         context.getString(R.string.kpui_opens_in_browser), action = action,
     )
 
@@ -63,7 +63,7 @@ internal object MessageActions {
     )
 
     fun explorer(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.view_in_explorer), Icons.Default.Public,
+        context.getString(R.string.view_in_explorer), Icons.Outlined.Explore,
         context.getString(R.string.payment_explorer_subtitle), action = action,
     )
 
@@ -83,7 +83,7 @@ internal object MessageActions {
     )
 
     fun select(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.message_action_select), Icons.Default.CheckCircle,
+        context.getString(R.string.message_action_select), com.kachat.app.ui.theme.IosSymbols.CheckmarkCircle,
         context.getString(R.string.message_action_select_subtitle), action = action,
     )
 
@@ -93,7 +93,7 @@ internal object MessageActions {
     )
 
     fun deleteForEveryone(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.r55_delete_for_everyone), Icons.Default.Delete,
+        context.getString(R.string.r55_delete_for_everyone), com.kachat.app.ui.theme.IosSymbols.Trash,
         context.getString(R.string.r55_delete_for_everyone_subtitle), isDestructive = true, action = action,
     )
 
@@ -103,7 +103,7 @@ internal object MessageActions {
     )
 
     fun showOriginal(context: Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.pc_show_original), Icons.AutoMirrored.Filled.Undo,
+        context.getString(R.string.pc_show_original), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward,
         context.getString(R.string.pc_translation_show_original_subtitle), action = action,
     )
 

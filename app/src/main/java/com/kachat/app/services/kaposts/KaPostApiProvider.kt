@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -23,13 +24,16 @@ import javax.inject.Singleton
  */
 @Singleton
 class KaPostApiProvider @Inject constructor(
-    settings: AppSettingsRepository,
+    private val settings: AppSettingsRepository,
     private val okHttpClient: OkHttpClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _kapostApi = MutableStateFlow<KaPostApi?>(null)
     val kapostApi: StateFlow<KaPostApi?> = _kapostApi
+
+    /** Whether this network has a Posts indexer at all: testnet has none, so there is no client to wait for. */
+    suspend fun hasIndexer(): Boolean = settings.kapostIndexerUrl.first().isNotBlank()
 
     /** Kaspa REST, for an address's KaPost transactions while the indexer is down. */
     private val _restPayloadApi = MutableStateFlow<KaPostRestPayloadApi?>(null)

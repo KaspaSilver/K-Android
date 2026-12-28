@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.NorthEast
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +70,7 @@ fun KaspaHubHomePage(
             title = stringResource(R.string.shell_kaspa_hub),
             actions = {
                 ToolbarIconButton(
-                    Icons.Filled.Tune,
+                    com.kachat.app.ui.theme.IosSymbols.SliderHorizontal3,
                     contentDescription = stringResource(R.string.shell_kaspa_hub),
                     onClick = { showSettings = true },
                 )

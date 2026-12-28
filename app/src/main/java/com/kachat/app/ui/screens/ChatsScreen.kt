@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.filled.Edit
@@ -77,9 +76,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -593,6 +589,7 @@ fun ChatsScreen(
                                 ToolbarIconButton(
                                     ContactsIcon,
                                     contentDescription = stringResource(R.string.contacts),
+                                    iconSize = 30.dp,
                                     onClick = {
                                         haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                                         navController.navigate(com.kachat.app.ui.AppTab.CONTACTS_ROUTE) { launchSingleTop = true }
@@ -751,7 +748,7 @@ fun ChatsScreen(
                             endSelection()
                         }
                         SelectionButton(
-                            Icons.Default.Delete,
+                            com.kachat.app.ui.theme.IosSymbols.Trash,
                             stringResource(R.string.delete),
                             enabled = deletableThreadCount(selectedEntryIds, myAddress) + roomNames.size > 0,
                             tint = LocalAppColors.current.danger,
@@ -969,7 +966,8 @@ fun ChatsScreen(
                             // iOS's List draws its separator under this row too.
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                color = LocalAppColors.current.textTertiary.copy(alpha = 0.5f)
+                                color = LocalAppColors.current.divider,
+                                    thickness = 0.5.dp
                             )
                         }
                     }
@@ -1067,7 +1065,8 @@ fun ChatsScreen(
                                 }
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                    color = LocalAppColors.current.textTertiary.copy(alpha = 0.5f)
+                                    color = LocalAppColors.current.divider,
+                                    thickness = 0.5.dp
                                 )
                             }
                             }
@@ -1169,7 +1168,8 @@ fun ChatsScreen(
                                     // From the text's start (16 + 50 + 12) to 16 short of the edge.
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                        color = LocalAppColors.current.textTertiary.copy(alpha = 0.5f)
+                                        color = LocalAppColors.current.divider,
+                                    thickness = 0.5.dp
                                     )
                                 }
                             }
@@ -1259,7 +1259,8 @@ fun ChatsScreen(
                                     // iOS 26: from the text's start (16 + 50 + 12) to 16 short of the edge.
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                        color = LocalAppColors.current.textTertiary.copy(alpha = 0.5f)
+                                        color = LocalAppColors.current.divider,
+                                    thickness = 0.5.dp
                                     )
                                 }
                             }
@@ -1338,7 +1339,7 @@ fun ChatsScreen(
                 )
             } else if (nothingToShow && listFilter == ChatsListFilter.GROUPS) {
                 ChatsEmptyPage(
-                    icon = Icons.Outlined.Groups,
+                    icon = com.kachat.app.ui.theme.IosSymbols.Person3,
                     title = stringResource(R.string.chatsbb_no_group_chats),
                     body = stringResource(R.string.chats_new_group_subtitle),
                     button = stringResource(R.string.chats_new_group_chat),
@@ -1364,7 +1365,7 @@ fun ChatsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
-                        Icons.Outlined.Forum,
+                        com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight,
                         contentDescription = null,
                         tint = LocalAppColors.current.textSecondary,
                         modifier = Modifier.size(60.dp),
@@ -1478,12 +1479,12 @@ fun ChatsScreen(
             items = listOf(
                 com.kachat.app.ui.components.FloatingActionItem(
                     title = stringResource(R.string.chats_new_chat),
-                    icon = Icons.Outlined.ChatBubbleOutline,
+                    icon = com.kachat.app.ui.theme.IosSymbols.BubbleLeft,
                     hint = stringResource(R.string.chats_new_chat_subtitle),
                 ) { newSheet = ChatsNewPage.NEW_CHAT },
                 com.kachat.app.ui.components.FloatingActionItem(
                     title = stringResource(R.string.chats_new_group_chat),
-                    icon = Icons.Outlined.Groups,
+                    icon = com.kachat.app.ui.theme.IosSymbols.Person3,
                     hint = stringResource(R.string.chats_new_group_subtitle),
                 ) { newSheet = ChatsNewPage.NEW_GROUP },
                 com.kachat.app.ui.components.FloatingActionItem(
@@ -1574,8 +1575,8 @@ internal enum class ChatsListFilter(
     @androidx.annotation.StringRes val searchPromptRes: Int,
 ) {
     ALL(R.string.db9_all, Icons.Outlined.Inbox, R.string.search_chats),
-    CHATS(R.string.chats_private_chats, Icons.Outlined.Forum, R.string.search_chats),
-    GROUPS(R.string.chatsbb_group_chats, Icons.Outlined.Groups, R.string.chatsbb_search_group_chats),
+    CHATS(R.string.chats_private_chats, com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight, R.string.search_chats),
+    GROUPS(R.string.chatsbb_group_chats, com.kachat.app.ui.theme.IosSymbols.Person3, R.string.chatsbb_search_group_chats),
     PUBLIC_CHATS(R.string.pc_broadcasts, Icons.Default.Tag, R.string.r55_search_public_chats),
     BOTS(R.string.s709_bots, Icons.Outlined.Memory, R.string.s709_search_bots);
 
@@ -2319,7 +2320,8 @@ private fun MessageHitRow(
         }
         HorizontalDivider(
             modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-            color = colors.textTertiary.copy(alpha = 0.5f),
+            color = colors.divider,
+            thickness = 0.5.dp,
         )
     }
 }
@@ -2331,7 +2333,7 @@ internal fun BotAvatar(bot: com.kachat.app.models.KaChatBot, size: androidx.comp
         modifier = Modifier.size(size).background(KaspaTeal.copy(alpha = 0.2f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(bot.icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(size * 0.48f))
+        Icon(bot.icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(size * 0.52f))
     }
 }
 
@@ -2417,7 +2419,8 @@ fun ContactAvatar(
     fallbackText: String,
     size: Dp,
     modifier: Modifier = Modifier,
-    backgroundColor: Color = LocalAppColors.current.surface,
+    // nothing behind it, as iOS: the person glyph's own tint sits on the page
+    backgroundColor: Color = Color.Transparent,
     fontSize: TextUnit = 16.sp,
     backupPhotoBase64: String? = null,
     /** Whose avatar this is (a `kaspa:` / `kaspatest:` address): your Contacts photo for it, and the
@@ -2639,7 +2642,7 @@ private fun MessageRequestsRow(count: Int, onClick: () -> Unit) {
             modifier = Modifier.size(50.dp).clip(CircleShape).background(KaspaTeal),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.MoveToInbox, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
+            Icon(com.kachat.app.ui.theme.IosSymbols.TrayAndArrowDownFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(27.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

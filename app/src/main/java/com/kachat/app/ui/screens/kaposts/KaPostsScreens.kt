@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import com.kachat.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Flag
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -93,7 +92,6 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
@@ -131,11 +129,9 @@ import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.SwapVert
 import com.kachat.app.util.currencySymbolFor
 import com.kachat.app.util.formatFiatAmount
 import com.kachat.app.util.formatKasAmount
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbDownOffAlt
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -714,10 +710,11 @@ fun KaPostsScreen(
     when {
         kapostIndexerUrl == null -> Box(Modifier.fillMaxSize().background(LocalAppColors.current.background))
         // Profile keeps its gear here too: it's the only way into Settings, where testnet is turned off.
-        kapostIndexerUrl.isNullOrBlank() -> KaPostsUnavailable(
+        kapostIndexerUrl.isNullOrBlank() -> com.kachat.app.ui.theme.PageColors(white = false) { KaPostsUnavailable(
             onOpenSettings = onOpenSettings.takeIf { rootMode == KaPostsRootMode.MY_PROFILE },
             navController = navController,
-        )
+            showsBalance = rootMode == KaPostsRootMode.FEED,
+        ) }
         // Every author's avatar in Posts is looked up as it scrolls into view, then cached.
         else -> androidx.compose.runtime.CompositionLocalProvider(
             com.kachat.app.ui.screens.LocalAvatarLooksUpAnyone provides true
@@ -758,7 +755,7 @@ fun KaPostsMyProfileScreen(
 }
 
 @Composable
-private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navController: NavController? = null) {
+private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navController: NavController? = null, showsBalance: Boolean = false) {
     val colors = LocalAppColors.current
     if (onOpenSettings != null) {
         // Profile on such a network: Settings and the bell where they always are (iOS 1756bbed `KaPostsUnavailableProfile`),
@@ -791,7 +788,7 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
                 // iOS `.navigationTitle("Profile")`, no balance in its place
                 title = stringResource(R.string.profile),
             )
-            Box(Modifier.weight(1f)) { KaPostsUnavailable() }
+            Box(Modifier.weight(1f)) { com.kachat.app.ui.theme.PageColors(white = false) { KaPostsUnavailable() } }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -825,7 +822,7 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
         verticalArrangement = Arrangement.Center
     ) {
         // iOS "text.bubble": one speech bubble with lines
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Chat, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
+        Icon(com.kachat.app.ui.theme.IosSymbols.TextBubble, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.kaposts_not_on_testnet),
@@ -840,6 +837,15 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
             color = colors.textSecondary,
             fontSize = 15.sp,
             textAlign = TextAlign.Center
+        )
+    }
+    // Posts keeps the balance at its top on such a network too (iOS's toolbar); Profile's own page draws its bar above
+    if (showsBalance) {
+        com.kachat.app.ui.screens.IosToolbarRow(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 44.dp),
+            leading = {},
+            principal = { com.kachat.app.ui.screens.BalanceTopBarLabel() },
+            trailing = {},
         )
     }
 }
@@ -1886,7 +1892,7 @@ private fun KaPostsFeedScreen(
                             .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
                             .clip(CircleShape)
                             .background(colors.surface.copy(alpha = 0.92f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, CircleShape)
                             .clickable {
                                 backToTopHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                                 backToTopScope.launch { feedState.animateScrollToItem(0) }
@@ -2113,7 +2119,7 @@ private fun KaPostsFeedScreen(
                                 )
                                 Text(
                                     // When it was saved, and how many posts it stacks (iOS row).
-                                    remember(draft.savedAt) { relativePostTime(draft.savedAt) } +
+                                    remember(draft.savedAt) { com.kachat.app.util.RelativeTime.text(draft.savedAt) } +
                                         (if (draft.segmentCount > 1) " " + stringResource(R.string.kpui_dot_n_posts, draft.segmentCount) else ""),
                                     color = LocalAppColors.current.textSecondary,
                                     fontSize = 11.sp,
@@ -3719,7 +3725,7 @@ private fun QuotedEmbedCard(
             if (timeMs != null) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = remember(timeMs) { relativePostTime(timeMs) },
+                    text = remember(timeMs) { com.kachat.app.util.RelativeTime.text(timeMs) },
                     color = colors.textSecondary,
                     // iOS caption2
                     fontSize = 11.sp,
@@ -3819,7 +3825,7 @@ private fun EngagementRow(
                 countdownKey = null,
                 deadline = null,
                 // Icon boxes sized so each glyph comes out as wide as its subheadline SF symbol.
-                icon = { Icon(Icons.Outlined.ChatBubbleOutline, null, tint = colors.textSecondary, modifier = Modifier.size(19.dp)) },
+                icon = { Icon(com.kachat.app.ui.theme.IosSymbols.BubbleLeft, null, tint = colors.textSecondary, modifier = Modifier.size(19.dp)) },
                 count = commentCount,
                 onTap = { onHaptic(); onComment() },
                 onCancel = onCancelCountdown,
@@ -4262,7 +4268,7 @@ private fun UndoBadge() {
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.Undo,
+            imageVector = com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward,
             contentDescription = stringResource(R.string.l53_undo),
             tint = orange,
             modifier = Modifier.size(13.dp),
@@ -5939,6 +5945,8 @@ private fun KaPostTipAssetChooser(
         kusdtText = viewModel.kusdtBalanceText()
     }
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
+        // the sheet's own colours, not the page's under it
+        val colors = LocalAppColors.current
         androidx.activity.compose.BackHandler { close() }
         Column(Modifier.fillMaxSize().background(colors.background)) {
             SendStepHeader(title = stringResource(R.string.kp5_tip_title))
@@ -6908,7 +6916,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                         // iOS profileFeedPage: square.and.pencil or bubble.left at 40, the title
                         // in headline and the line under it in subheadline, 12 apart.
                         Icon(
-                            if (repliesPage) Icons.Outlined.ChatBubbleOutline else SquareAndPencil,
+                            if (repliesPage) com.kachat.app.ui.theme.IosSymbols.BubbleLeft else SquareAndPencil,
                             contentDescription = null,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(40.dp),
@@ -7140,7 +7148,7 @@ fun KaPostsSearchOverlay(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                remember(post.timestamp) { relativePostTime(post.timestamp) },
+                                remember(post.timestamp) { com.kachat.app.util.RelativeTime.text(post.timestamp) },
                                 color = colors.textSecondary,
                                 fontSize = 11.sp,
                             )
@@ -7187,6 +7195,10 @@ fun KaPostsSearchOverlay(
         }
     }
 }
+
+/** The line between the bell's rows, from the words to 16 short of the edge, as iOS's list draws it. */
+@Composable
+private fun BellRowLine() = HorizontalDivider(color = LocalAppColors.current.surfaceVariant, modifier = Modifier.padding(start = 66.dp, end = 16.dp))
 
 /** A row of Profile's bell: a KaPost action, or (all-in-one only) a wallet notification
  *  (iOS 148a5331 `KaPostsNotificationsView.Row`). */
@@ -7305,12 +7317,14 @@ internal fun KaPostsNotificationsList(
                 }
             }
         } else {
+            val lastKey = rows.lastOrNull()?.key
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 // The last row scrolls clear of the dock the tab runs under.
                 contentPadding = PaddingValues(bottom = bottomInset),
             ) {
+                item(key = "bell-top-line") { BellRowLine() }
                 items(rows, key = { it.key }) { row ->
                     if (row is KaPostsNotificationRow.Wallet) {
                         // a red Delete on a left swipe (iOS a0271930)
@@ -7320,7 +7334,7 @@ internal fun KaPostsNotificationsList(
                                 onOpenWalletEntry(row.entry)
                             })
                         }
-                        HorizontalDivider(color = colors.surfaceVariant, modifier = Modifier.padding(start = 64.dp))
+                        if (row.key != lastKey) BellRowLine()
                         return@items
                     }
                     val item = (row as KaPostsNotificationRow.Post).item
@@ -7340,7 +7354,7 @@ internal fun KaPostsNotificationsList(
                                 haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                                 open(item)
                             }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
                     ) {
                         // The avatar carries a small badge saying what KIND of action this is,
                         // bottom-trailing on a page-background disc (iOS itemRow).
@@ -7394,7 +7408,7 @@ internal fun KaPostsNotificationsList(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                remember(item.timestampMs) { relativePostTime(item.timestampMs) },
+                                remember(item.timestampMs) { com.kachat.app.util.RelativeTime.text(item.timestampMs) },
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                             )
@@ -7407,7 +7421,7 @@ internal fun KaPostsNotificationsList(
                         )
                     }
                     }
-                    HorizontalDivider(color = colors.surfaceVariant, modifier = Modifier.padding(start = 64.dp))
+                    if (row.key != lastKey) BellRowLine()
                 }
                 pagingFooter(paging, keySuffix = "notifications") { viewModel.loadMoreNotifications(manual = true) }
             }
@@ -7877,7 +7891,7 @@ private fun KaPostsFollowListContent(
                             )
                             entry.timestampMs?.let {
                                 Text(
-                                    remember(it) { relativePostTime(it) },
+                                    remember(it) { com.kachat.app.util.RelativeTime.text(it) },
                                     color = colors.textSecondary,
                                     fontSize = 12.sp,
                                 )
@@ -8119,7 +8133,7 @@ fun KaPostEngagementOverlay(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        remember(entry.timestampMs) { relativePostTime(entry.timestampMs) },
+                                        remember(entry.timestampMs) { com.kachat.app.util.RelativeTime.text(entry.timestampMs) },
                                         color = colors.textSecondary,
                                         fontSize = 12.sp,
                                     )
@@ -8159,7 +8173,7 @@ private fun PostActivityCard(kind: Int, count: String, name: String, onClick: ()
             .aspectRatio(1f)
             .clip(shape)
             .background(colors.surface)
-            .border(0.8.dp, Color.White.copy(alpha = 0.15f), shape)
+            .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, shape)
             .clickable { onClick() }
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -8293,7 +8307,7 @@ private fun KaPostTipRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                remember(tip.timestamp) { relativePostTime(tip.timestamp) },
+                remember(tip.timestamp) { com.kachat.app.util.RelativeTime.text(tip.timestamp) },
                 color = colors.textSecondary,
                 fontSize = 12.sp,
             )
@@ -8699,7 +8713,7 @@ fun KaPostsTippingSettingsScreen(
                                     fontSize = 15.sp,
                                 )
                                 Icon(
-                                    Icons.Default.SwapVert,
+                                    com.kachat.app.ui.theme.IosSymbols.ArrowUpArrowDown,
                                     contentDescription = null,
                                     tint = KaspaTeal,
                                     modifier = Modifier.size(14.dp),
@@ -9285,7 +9299,7 @@ fun KaPostsToastOverlay(
                         .iosShadow(20.dp, Color.Black.copy(alpha = 0.15f), 10.dp, 4.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(colors.surface)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                        .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(20.dp))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Text(
@@ -9324,7 +9338,7 @@ fun KaPostsToastOverlay(
                         .iosShadow(20.dp, Color.Black.copy(alpha = 0.15f), 10.dp, 4.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(colors.surface)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                        .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(20.dp))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Icon(
@@ -9361,32 +9375,6 @@ fun KaPostsToastOverlay(
 }
 
 // MARK: - Helpers
-
-/**
- * Relative timestamp in the abbreviated form iOS's RelativeDateTimeFormatter produces: "5 sec.
- * ago", "3 min. ago", "2 hr. ago", "3 days ago", "1 wk. ago", "2 mo. ago", "1 yr. ago". In the
- * app's language, from the same CLDR data iOS's formatter reads (ICU's short style).
- */
-fun relativePostTime(timestampMs: Long): String {
-    val deltaSec = ((System.currentTimeMillis() - timestampMs) / 1000).coerceAtLeast(0)
-    val (amount, unit) = when {
-        deltaSec < 60 -> deltaSec to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.SECONDS
-        deltaSec < 3600 -> deltaSec / 60 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.MINUTES
-        deltaSec < 86_400 -> deltaSec / 3600 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.HOURS
-        deltaSec < 7 * 86_400 -> deltaSec / 86_400 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.DAYS
-        deltaSec < 30 * 86_400 -> deltaSec / (7 * 86_400) to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.WEEKS
-        deltaSec < 365 * 86_400 -> deltaSec / (30 * 86_400) to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.MONTHS
-        else -> deltaSec / (365 * 86_400) to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.YEARS
-    }
-    val formatter = android.icu.text.RelativeDateTimeFormatter.getInstance(
-        android.icu.util.ULocale.forLocale(com.kachat.app.util.AppText.locale),
-        null,
-        android.icu.text.RelativeDateTimeFormatter.Style.SHORT,
-        android.icu.text.DisplayContext.CAPITALIZATION_NONE,
-    )
-    return formatter.format(amount.toDouble(), android.icu.text.RelativeDateTimeFormatter.Direction.LAST, unit)
-}
-
 
 /**
  * The floating "Show N new posts" pill, X-style.

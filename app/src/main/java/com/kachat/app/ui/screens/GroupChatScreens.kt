@@ -24,12 +24,14 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowCircleUp
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -43,9 +45,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Refresh
@@ -849,7 +849,7 @@ fun GroupChatThreadScreen(
                         })
                         Box(Modifier.alpha(if (selectedMessageIds.isNotEmpty()) 1f else 0.4f)) {
                             ToolbarIconButton(
-                                Icons.Default.Delete,
+                                com.kachat.app.ui.theme.IosSymbols.Trash,
                                 stringResource(R.string.delete),
                                 onClick = { if (selectedMessageIds.isNotEmpty()) showDeleteMessagesConfirmation = true },
                                 tint = LocalAppColors.current.danger,
@@ -863,6 +863,7 @@ fun GroupChatThreadScreen(
                         ToolbarIconButton(
                             if (groupSilenced) Icons.Outlined.NotificationsOff else Icons.Filled.Notifications,
                             if (groupSilenced) stringResource(R.string.kpui_notifications_off) else stringResource(R.string.kpui_notifications_on),
+                            iconSize = 27.dp,
                             onClick = {
                                 chatViewModel.setGroupSilent(groupId, !groupSilenced)
                                 bellHaptic(com.kachat.app.util.IosHaptic.SELECTION)
@@ -1185,18 +1186,18 @@ fun GroupChatThreadScreen(
                                         }
                                         // Camera, Photo and Voice Message go on chain (iOS fda98c49: K's own Nextcloud
                                         // left in 5.6, and with it the on chain or via Nextcloud step).
-                                        add(stringResource(R.string.camera), stringResource(R.string.group_composer_camera_subtitle), Icons.Default.CameraAlt) {
+                                        add(stringResource(R.string.camera), stringResource(R.string.group_composer_camera_subtitle), Icons.Outlined.PhotoCamera) {
                                             startCameraCapture()
                                         }
-                                        add(stringResource(R.string.photo), stringResource(R.string.group_composer_photo_subtitle), Icons.Default.Image) {
+                                        add(stringResource(R.string.photo), stringResource(R.string.group_composer_photo_subtitle), Icons.Outlined.Image) {
                                             photoPickerLauncher.launch("image/*")
                                         }
                                         // Always on chain: a GIF from your library, made to fit the quality you pick
                                         // (iOS d7c56280).
-                                        add(stringResource(R.string.gif), stringResource(R.string.group_composer_gif_subtitle), Icons.Default.VideoLibrary) {
+                                        add(stringResource(R.string.gif), stringResource(R.string.group_composer_gif_subtitle), com.kachat.app.ui.theme.IosSymbols.PlayRectangleOnRectangle) {
                                             gifPickerLauncher.launch(com.kachat.app.util.PickAnimatedImage.request())
                                         }
-                                        add(stringResource(R.string.composer_voice_message), stringResource(R.string.group_composer_voice_subtitle), Icons.Default.Mic) {
+                                        add(stringResource(R.string.composer_voice_message), stringResource(R.string.group_composer_voice_subtitle), Icons.Outlined.Mic) {
                                             startVoiceRecordingIfPermitted()
                                         }
                                     },
@@ -1349,6 +1350,7 @@ fun GroupChatThreadScreen(
                                 Icon(
                                     imageVector = if (message.txId in selectedMessageIds) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                     contentDescription = null,
+                                    modifier = Modifier.size(21.dp),
                                     tint = if (message.txId in selectedMessageIds) KaspaTeal else LocalAppColors.current.textSecondary
                                 )
                             }
@@ -1796,7 +1798,7 @@ private fun GroupMessageBubble(
                         .widthIn(max = 240.dp)
                         .clickable { onJumpToReply(replyContent.replyToId) }
                 ) {
-                    Column(modifier = Modifier.padding(8.dp)) {
+                    Column(horizontalAlignment = if (isSent) Alignment.End else Alignment.Start, modifier = Modifier.padding(8.dp)) {
                         Text(
                             replySenderName ?: stringResource(R.string.pc_original_message_not_loaded),
                             color = if (replySenderName != null) KaspaTeal else LocalAppColors.current.textSecondary,
@@ -1809,7 +1811,8 @@ private fun GroupMessageBubble(
                             fontSize = 12.sp,
                             fontStyle = if (replySenderName == null) androidx.compose.ui.text.font.FontStyle.Italic else null,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = if (isSent) TextAlign.End else TextAlign.Start,
                         )
                     }
                 }

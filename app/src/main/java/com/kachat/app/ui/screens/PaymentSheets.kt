@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -652,7 +651,7 @@ fun PaymentDetailSheet(
                     val slow = remember(message.id) { com.kachat.app.services.SlowSends.shared?.peek(message.id) }
                     if (slow != null && System.currentTimeMillis() - slow.startedAtMs > 10_000L) {
                         ActionSheetRow(
-                            icon = Icons.Default.HourglassEmpty,
+                            icon = com.kachat.app.ui.theme.IosSymbols.Hourglass,
                             title = stringResource(R.string.slow_send_raise_the_fee),
                             subtitle = stringResource(R.string.slow_send_row_subtitle),
                         ) {

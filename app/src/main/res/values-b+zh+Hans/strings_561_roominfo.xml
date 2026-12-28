@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">房间</string>
+    <string name="s561_add_photo">添加\n照片</string>
+    <string name="s561_share_hide_footer">分享会复制一份包含此房间链接的邀请，可粘贴到聊天或帖子中。隐藏仅对单个房间有效：在这里被隐藏的人仍会显示在其他所有房间中。</string>
+</resources>

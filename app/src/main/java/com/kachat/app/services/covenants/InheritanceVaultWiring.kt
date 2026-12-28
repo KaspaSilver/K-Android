@@ -65,6 +65,8 @@ internal object InheritanceVaultPlans {
         "person.fill" -> VaultPlan.Icon.PERSON
         "person.badge.shield.checkmark.fill" -> VaultPlan.Icon.TRUSTED
         "arrow.uturn.backward" -> VaultPlan.Icon.RESET
+        "shield.fill" -> VaultPlan.Icon.SHIELD
+        "ellipsis" -> VaultPlan.Icon.MORE
         else -> VaultPlan.Icon.VAULT
     }
 
@@ -74,6 +76,8 @@ internal object InheritanceVaultPlans {
         VaultPlan.Icon.PERSON -> "person.fill"
         VaultPlan.Icon.TRUSTED -> "person.badge.shield.checkmark.fill"
         VaultPlan.Icon.RESET -> "arrow.uturn.backward"
+        VaultPlan.Icon.SHIELD -> "shield.fill"
+        VaultPlan.Icon.MORE -> "ellipsis"
         VaultPlan.Icon.VAULT -> "lock.shield.fill"
     }
 

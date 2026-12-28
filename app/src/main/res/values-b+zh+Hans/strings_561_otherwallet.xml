@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">其他地址上的 Kaspa</string>
+    <string name="s561_move">转移到此账户</string>
+    <string name="s561_stays_hint">它会留在“管理地址”中。</string>
+    <string name="s561_moving">你正在转移</string>
+    <string name="s561_import_one">这组助记词在另外 1 个地址上还有 %1$s，很可能来自你以前使用的钱包。导入后可以转移到此账户。</string>
+    <string name="s561_import_many">这组助记词在另外 %2$d 个地址上还有 %1$s，很可能来自你以前使用的钱包。导入后可以转移到此账户。</string>
+    <string name="s561_found_one">你的助记词在另外 1 个地址上还有 %1$s，很可能来自你以前使用的钱包。</string>
+    <string name="s561_found_many">你的助记词在另外 %2$d 个地址上还有 %1$s，很可能来自你以前使用的钱包。</string>
+    <string name="s561_ecdsa">这组助记词在 ECDSA 地址上还有 %1$s，K 无法使用这类地址。要转到这里，请从你以前使用的钱包发送到 K 中的地址。</string>
+    <string name="s561_discovered">在另一个钱包的地址上找到了 Kaspa。</string>
+    <string name="s561_account_changed">账户已更改，因此未发送任何内容。</string>
+    <string name="s561_nothing_left">这些地址上已没有可转移的 Kaspa。</string>
+    <string name="s561_no_fresh">无法获取新地址。请稍后再试。</string>
+    <string name="s561_changed">这些地址上的 Kaspa 已发生变化。没有发送任何内容。请重试以查看当前情况。</string>
+    <string name="s561_ties">转移会在链上把这些地址关联起来，任何人都能看到。</string>
+    <string name="s561_stays">%1$s 会留在原处：转移费用高于其价值，或暂时还不能花费。</string>
+    <string name="s561_lands">到账后会显示在“管理地址”中。</string>
+    <string name="s561_change_address">找零地址 #%1$d</string>
+    <string name="s561_receive_address">收款地址 #%1$d</string>
+    <string name="s561_more_addresses">另外 %1$d 个地址</string>
+</resources>

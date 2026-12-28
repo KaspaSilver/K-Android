@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa su altri indirizzi</string>
+    <string name="s561_move">Sposta su questo account</string>
+    <string name="s561_stays_hint">Resta in Gestisci indirizzi.</string>
+    <string name="s561_moving">Stai spostando</string>
+    <string name="s561_import_one">Queste parole hanno anche %1$s su un altro indirizzo, probabilmente del wallet che usavi prima. Potrai spostarlo su questo account dopo l\'importazione.</string>
+    <string name="s561_import_many">Queste parole hanno anche %1$s su altri %2$d indirizzi, probabilmente del wallet che usavi prima. Potrai spostarlo su questo account dopo l\'importazione.</string>
+    <string name="s561_found_one">Le tue parole hanno anche %1$s su un altro indirizzo, probabilmente del wallet che usavi prima.</string>
+    <string name="s561_found_many">Le tue parole hanno anche %1$s su altri %2$d indirizzi, probabilmente del wallet che usavi prima.</string>
+    <string name="s561_ecdsa">Queste parole hanno anche %1$s su indirizzi ECDSA, un tipo che K non può usare. Per portarlo qui, invialo dal wallet che usavi prima a un indirizzo di K.</string>
+    <string name="s561_discovered">Trovato Kaspa su indirizzi di un altro wallet.</string>
+    <string name="s561_account_changed">L\'account è cambiato, quindi non è stato inviato nulla.</string>
+    <string name="s561_nothing_left">Su quegli indirizzi non c\'è più Kaspa da spostare.</string>
+    <string name="s561_no_fresh">Impossibile ottenere un nuovo indirizzo. Riprova tra un momento.</string>
+    <string name="s561_changed">Il Kaspa su quegli indirizzi è cambiato. Non è stato inviato nulla. Riprova per vedere cosa c\'è ora.</string>
+    <string name="s561_ties">Spostandolo, questi indirizzi risultano collegati tra loro sulla blockchain, visibile a tutti.</string>
+    <string name="s561_stays">%1$s resta dov\'è: spostarlo costa più di quanto vale, o non si può ancora spendere.</string>
+    <string name="s561_lands">Comparirà in Gestisci indirizzi appena arriva.</string>
+    <string name="s561_change_address">Indirizzo di resto n. %1$d</string>
+    <string name="s561_receive_address">Indirizzo di ricezione n. %1$d</string>
+    <string name="s561_more_addresses">Altri %1$d indirizzi</string>
+</resources>

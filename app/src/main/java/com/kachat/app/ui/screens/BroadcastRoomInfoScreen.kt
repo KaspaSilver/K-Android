@@ -1,45 +1,21 @@
 package com.kachat.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,10 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.R
 import androidx.compose.ui.res.stringResource
 import com.kachat.app.models.FeaturedBroadcastChannels
+import com.kachat.app.ui.theme.IosSymbols
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.viewmodels.BroadcastViewModel
@@ -72,7 +47,6 @@ import com.kachat.app.viewmodels.BroadcastViewModel
  * hidden users) that had no room to say what they were, and gave the per-room indexer somewhere
  * to live that is not the app-wide Connection Settings. Mirrors iOS's BroadcastRoomInfoView.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BroadcastRoomInfoScreen(
     channelName: String,
@@ -118,244 +92,206 @@ fun BroadcastRoomInfoScreen(
         com.kachat.app.repository.BroadcastRepository.hiddenAddressesIn(normalized, hiddenSenders).size
     }
 
-    Scaffold(
-        containerColor = colors.background,
-        // Runs on under the dock, as iOS's content runs on under its tab bar.
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.kpui_room_info), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    // Back never saves: only Save (or Done on the keyboard) does, as on iOS.
-                    SheetBarBackButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp))
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background),
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    // iOS's inset-grouped Form, section for section.
+    SettingsFormPage(title = stringResource(R.string.kpui_room_info), onBack = onBack) {
+        val is24Hour = com.kachat.app.util.is24HourClock()
+        SettingsFormSection(
+            title = null,
+            first = true,
+            // nothing is in the list unasked since iOS 824a30bb: a default room is one you added too
+            footer = if (isCurated) stringResource(R.string.roomsoptin_room_info_curated) else stringResource(R.string.kpui_room_added_desc),
         ) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "#$normalized",
-                color = colors.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                // nothing is in the list unasked since iOS 824a30bb: a default room is one you added too
-                if (isCurated) {
-                    stringResource(R.string.roomsoptin_room_info_curated)
-                } else {
-                    stringResource(R.string.kpui_room_added_desc)
-                },
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-            )
-
-            val is24Hour = com.kachat.app.util.is24HourClock()
-            InfoCard(title = stringResource(R.string.pc_l53_room_on_this_device)) {
-                FeaturedBroadcastChannels.languageDisplayName(normalized)?.let { InfoRow(stringResource(R.string.language), it) }
-                InfoRow(stringResource(R.string.kpui_kind), if (isCurated) stringResource(R.string.l53_feed_tab_popular) else stringResource(R.string.kpui_added_by_you))
-                channel?.joinedAt?.let { InfoRow(stringResource(R.string.kpui_joined), com.kachat.app.util.IosDateStyle.mediumDate(it)) }
-                InfoRow(stringResource(R.string.messages), messages.size.toString())
-                InfoRow(stringResource(R.string.kpui_people_who_posted), participants.toString())
-                messages.maxOfOrNull { it.blockTimestamp }?.let {
-                    InfoRow(stringResource(R.string.kpui_latest), com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour))
-                }
-                messages.minOfOrNull { it.blockTimestamp }?.let {
-                    InfoRow(stringResource(R.string.kpui_oldest_held), com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour))
-                }
-                // Never removed for their age (iOS a512e744, owner 2026-12-02).
-                InfoRow(stringResource(R.string.pc_l53_room_kept_for), stringResource(R.string.a51rooms_forever))
+            InfoRow(stringResource(R.string.s561_room), "#$normalized")
+            FeaturedBroadcastChannels.languageDisplayName(normalized)?.let {
+                SettingsDivider()
+                InfoRow(stringResource(R.string.language), it)
             }
-            // Create's "Messages aren't saved" means no indexer keeps them: say this phone does (iOS
-            // bf7867f7, audit 2026-12-07 L2). An indexer keeps it: the app-wide one tracks it, or its own.
-            val hasIndexer = FeaturedBroadcastChannels.isIndexerTracked(normalized) || storedOverride.isNotBlank()
-            if (!hasIndexer) {
-                Text(
-                    stringResource(R.string.roomsoptin_create_point_history),
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                )
+            SettingsDivider()
+            InfoRow(stringResource(R.string.kpui_kind), if (isCurated) stringResource(R.string.l53_feed_tab_popular) else stringResource(R.string.kpui_added_by_you))
+            channel?.joinedAt?.let {
+                SettingsDivider()
+                InfoRow(stringResource(R.string.kpui_joined), com.kachat.app.util.IosDateStyle.mediumDate(it))
             }
+        }
 
-            // Copied, no share sheet (iOS 709ab132, owner 2026-12-02): paste it in a chat, a post,
-            // anywhere.
-            ActionSheetRow(
-                icon = Icons.Default.ContentCopy,
-                title = stringResource(R.string.kpui_share_this_room),
-                subtitle = stringResource(R.string.s709_share_room_subtitle),
-            ) {
+        // Create's "Messages aren't saved" means no indexer keeps them: say this phone does (iOS
+        // bf7867f7, audit 2026-12-07 L2). An indexer keeps it: the app-wide one tracks it, or its own.
+        val hasIndexer = FeaturedBroadcastChannels.isIndexerTracked(normalized) || storedOverride.isNotBlank()
+        SettingsFormSection(
+            title = stringResource(R.string.pc_l53_room_on_this_device),
+            footer = if (hasIndexer) null else stringResource(R.string.roomsoptin_create_point_history),
+        ) {
+            InfoRow(stringResource(R.string.messages), messages.size.toString())
+            SettingsDivider()
+            InfoRow(stringResource(R.string.kpui_people_who_posted), participants.toString())
+            messages.maxOfOrNull { it.blockTimestamp }?.let {
+                SettingsDivider()
+                InfoRow(stringResource(R.string.kpui_latest), com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour))
+            }
+            messages.minOfOrNull { it.blockTimestamp }?.let {
+                SettingsDivider()
+                InfoRow(stringResource(R.string.kpui_oldest_held), com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour))
+            }
+            SettingsDivider()
+            // Never removed for their age (iOS a512e744, owner 2026-12-02).
+            InfoRow(stringResource(R.string.pc_l53_room_kept_for), stringResource(R.string.a51rooms_forever))
+        }
+
+        SettingsFormSection(title = null, footer = stringResource(R.string.s561_share_hide_footer)) {
+            // Copied, no share sheet (iOS 709ab132, owner 2026-12-02): paste it in a chat, a post, anywhere.
+            LinkRow(IosSymbols.DocOnDoc, stringResource(R.string.kpui_share_this_room), KaspaTeal, onClick = {
                 // The https link only: it previews everywhere and opens the app when it is
                 // installed, which a bare kachat:// line does neither of.
                 val text = com.kachat.app.services.publicchats.PublicChatLink.shareText(normalized)
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
                 haptic(com.kachat.app.util.IosHaptic.SUCCESS)
                 IosToasts.show(context.getString(R.string.copied_to_clipboard))
+            })
+            SettingsDivider(inset = IosRowTextInset)
+            LinkRow(IosSymbols.PersonCropCircleBadgeXmark, stringResource(R.string.kpui_hidden_users), colors.textPrimary, onClick = onOpenHiddenUsers) {
+                Text(hiddenHere.toString(), color = colors.textSecondary, fontSize = 17.sp)
+                IosDisclosureChevron()
             }
+        }
 
-            ActionSheetRow(
-                icon = Icons.Default.VisibilityOff,
-                title = if (hiddenHere == 0) stringResource(R.string.kpui_hidden_users) else "${stringResource(R.string.kpui_hidden_users)} ($hiddenHere)",
-                subtitle = stringResource(R.string.kpui_hidden_per_room_subtitle),
-                onClick = onOpenHiddenUsers,
+        SettingsFormSection(
+            title = stringResource(R.string.kpui_indexer_for_room),
+            // The honest explanation of why this is per room at all. Testnet has none to follow (iOS KaPosts ae0b025).
+            footer = if (appWideIndexer.isNotBlank()) stringResource(R.string.kpui_room_indexer_footer_follow, appWideIndexer)
+                else stringResource(R.string.kpui_room_indexer_footer),
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = indexerText,
+                onValueChange = { indexerText = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 17.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    autoCorrect = false,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    // Saved even while the last Save is being checked (that check gives way);
+                    // the field then shows the address as saved (https:// on a bare host).
+                    onDone = { broadcastViewModel.saveIndexerOverride(normalized, indexerText, storedOverride)?.let { indexerText = it } },
+                ),
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                        if (indexerText.isEmpty()) {
+                            Text(
+                                appWideIndexer.ifBlank { stringResource(R.string.pc_no_testnet_indexer_yet) },
+                                color = colors.textTertiary, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        field()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
-
-            InfoCard(title = stringResource(R.string.kpui_indexer_for_room)) {
-                com.kachat.app.ui.theme.IosTextField(
-                    value = indexerText,
-                    onValueChange = { indexerText = it },
-                    placeholder = {
-                        Text(
-                            appWideIndexer.ifBlank { stringResource(R.string.pc_no_testnet_indexer_yet) },
-                            color = colors.textSecondary,
-                            fontSize = 13.sp,
-                        )
-                    },
-                    singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
-                        autoCorrect = false,
-                    ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        // Saved even while the last Save is being checked (that check gives way);
-                        // the field then shows the address as saved (https:// on a bare host).
-                        onDone = { broadcastViewModel.saveIndexerOverride(normalized, indexerText, storedOverride)?.let { indexerText = it } },
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary,
-                        focusedBorderColor = KaspaTeal,
-                        unfocusedBorderColor = colors.textSecondary,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // What the last Save found (iOS indexerCheckRow).
-                when (val check = indexerCheck) {
-                    BroadcastViewModel.IndexerCheck.Idle -> Unit
-                    BroadcastViewModel.IndexerCheck.Checking -> Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.textSecondary,
-                        )
-                        Text(stringResource(R.string.kpui_checking_indexer), color = colors.textSecondary, fontSize = 12.sp)
-                    }
-                    is BroadcastViewModel.IndexerCheck.Reachable -> Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(14.dp))
-                        Text(
-                            if (check.count == 0) stringResource(R.string.kpui_indexer_connected_empty)
-                            else stringResource(R.string.kpui_indexer_connected_has),
-                            color = colors.success,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    is BroadcastViewModel.IndexerCheck.Failed -> Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp))
-                        Text(check.reason, color = colors.warning, fontSize = 12.sp)
-                    }
+            SettingsDivider()
+            // What the last Save found (iOS indexerCheckRow).
+            when (val check = indexerCheck) {
+                BroadcastViewModel.IndexerCheck.Idle -> Unit
+                BroadcastViewModel.IndexerCheck.Checking -> CheckRow(stringResource(R.string.kpui_checking_indexer), colors.textSecondary) { CheckSpinner() }
+                is BroadcastViewModel.IndexerCheck.Reachable -> CheckRow(
+                    if (check.count == 0) stringResource(R.string.kpui_indexer_connected_empty) else stringResource(R.string.kpui_indexer_connected_has),
+                    colors.success,
+                ) { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(14.dp)) }
+                is BroadcastViewModel.IndexerCheck.Failed -> CheckRow(check.reason, colors.warning) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp))
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            // Not while the last Save is still being checked (iOS).
+            val canSave = indexerCheck != BroadcastViewModel.IndexerCheck.Checking && indexerText.trim() != storedOverride.trim()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clickable(enabled = canSave, role = androidx.compose.ui.semantics.Role.Button) {
+                        broadcastViewModel.saveIndexerOverride(normalized, indexerText, storedOverride)?.let { indexerText = it }
+                    }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    // The honest explanation of why this is per room at all.
-                    // Testnet has none to follow (iOS KaPosts ae0b025).
-                    if (appWideIndexer.isNotBlank()) stringResource(R.string.kpui_room_indexer_footer_follow, appWideIndexer)
-                    else stringResource(R.string.kpui_room_indexer_footer),
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
+                    stringResource(R.string.save), color = if (canSave) KaspaTeal else colors.textTertiary,
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (indexerText.isNotBlank()) {
-                        TextButton(onClick = {
+                if (indexerCheck == BroadcastViewModel.IndexerCheck.Checking) CheckSpinner()
+            }
+            if (indexerText.isNotBlank()) {
+                SettingsDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                             indexerText = ""
                             broadcastViewModel.saveIndexerOverride(normalized, "", storedOverride)
-                        }) {
-                            Text(stringResource(R.string.kpui_use_app_indexer), color = colors.textSecondary)
                         }
-                    }
-                    Button(
-                        onClick = { broadcastViewModel.saveIndexerOverride(normalized, indexerText, storedOverride)?.let { indexerText = it } },
-                        // Not while the last Save is still being checked (iOS).
-                        enabled = indexerCheck != BroadcastViewModel.IndexerCheck.Checking &&
-                            indexerText.trim() != storedOverride.trim(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = KaspaTeal,
-                            contentColor = androidx.compose.ui.graphics.Color.Black,
-                        ),
-                    ) {
-                        Text(stringResourceSave(), fontWeight = FontWeight.Bold)
-                    }
-                }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text(stringResource(R.string.kpui_use_app_indexer), color = colors.danger, fontSize = 17.sp) }
             }
-            // Room for the last card to scroll clear of the dock it runs under.
-            Spacer(Modifier.height(24.dp + LocalDockInset.current))
         }
     }
 }
 
-@Composable
-private fun stringResourceSave(): String =
-    androidx.compose.ui.res.stringResource(R.string.save)
-
-@Composable
-private fun InfoCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = LocalAppColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surface)
-            .padding(14.dp),
-    ) {
-        Text(title, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        content()
-    }
-}
-
+/** A label and its value at the right, in the secondary colour (iOS `LabeledContent`). */
 @Composable
 private fun InfoRow(label: String, value: String) {
     val colors = LocalAppColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, color = colors.textSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text(
-            value,
-            color = colors.textPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(label, color = colors.textPrimary, fontSize = 17.sp, modifier = Modifier.weight(1f))
+        Text(value, color = colors.textSecondary, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** A row that does something: its symbol, its name, and [trailing] at the right. */
+@Composable
+private fun LinkRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    color: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(start = 16.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(26.dp))
+        Text(title, color = color, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 14.dp, end = 12.dp))
+        trailing()
+    }
+}
+
+@Composable
+private fun CheckRow(text: String, color: androidx.compose.ui.graphics.Color, leading: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        leading()
+        Text(text, color = color, fontSize = 12.sp)
+    }
+    SettingsDivider()
+}
+
+@Composable
+private fun CheckSpinner() = androidx.compose.material3.CircularProgressIndicator(
+    modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = LocalAppColors.current.textSecondary,
+)
 
 /**
  * Who you have hidden in ONE broadcast room. Reached from Room Info; mirrors iOS's pushed
@@ -364,7 +300,6 @@ private fun InfoRow(label: String, value: String) {
  * Its own screen rather than a sheet inside Room Info: unhiding is a list you work through, and
  * a sheet stacked on a sheet gives it no room and no title of its own.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BroadcastHiddenUsersScreen(
     channelName: String,
@@ -386,46 +321,22 @@ fun BroadcastHiddenUsersScreen(
     }
     LaunchedEffect(rows) { rows.forEach { broadcastViewModel.ensureSenderProfileFetched(it) } }
 
-    Scaffold(
-        containerColor = colors.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(stringResource(R.string.kpui_hidden_users_title, normalized), color = colors.textPrimary, fontWeight = FontWeight.Bold)
-                },
-                navigationIcon = {
-                    SheetBarBackButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp))
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background),
-            )
-        },
-    ) { padding ->
-        if (rows.isEmpty()) {
-            Box(
-                Modifier.fillMaxSize().padding(padding).padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+    SettingsFormPage(title = stringResource(R.string.kpui_hidden_users_title, normalized), onBack = onBack) {
+        SettingsFormSection(title = null, first = true) {
+            if (rows.isEmpty()) {
                 Text(
                     // iOS HiddenPublicChatSendersView's words.
                     stringResource(R.string.kpui_no_hidden_users_in, normalized),
                     color = colors.textSecondary,
-                    textAlign = TextAlign.Center,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                 )
             }
-            return@Scaffold
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item { Spacer(Modifier.height(8.dp)) }
-            items(rows, key = { it }) { address ->
+            rows.forEachIndexed { index, address ->
+                if (index > 0) SettingsDivider()
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // The name over the full address, cut in the middle (iOS).
@@ -433,27 +344,18 @@ fun BroadcastHiddenUsersScreen(
                         Text(
                             com.kachat.app.models.addressDisplayName(address, contactAliases[address], senderKnsNames[address]),
                             color = colors.textPrimary,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        MiddleEllipsisText(
-                            address,
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                        )
+                        MiddleEllipsisText(address, color = colors.textSecondary, fontSize = 11.sp)
                     }
                     TextButton(onClick = { broadcastViewModel.unhideSender(address, normalized) }) {
-                        Text(
-                            androidx.compose.ui.res.stringResource(R.string.unhide),
-                            color = KaspaTeal,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Text(stringResource(R.string.unhide), color = KaspaTeal, fontSize = 12.sp)
                     }
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }

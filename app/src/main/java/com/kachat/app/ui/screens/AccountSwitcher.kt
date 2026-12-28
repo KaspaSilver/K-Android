@@ -312,7 +312,9 @@ fun AccountMenu(slide: HubMenuSlide, isPresented: Boolean, onDismiss: () -> Unit
         }
     }
 
-    BackHandler(enabled = isPresented) { onDismiss() }
+    // set up as the menu opens, not once at launch: the pages' own Back is set up after this layer, so it came first and
+    // Back walked the pages under the open menu
+    if (isPresented) BackHandler { onDismiss() }
     LaunchedEffect(isPresented) { if (!isPresented) slide.panel.highlighted = null }
     LaunchedEffect(slide.released) {
         val row = slide.released ?: return@LaunchedEffect
@@ -385,7 +387,8 @@ fun AccountMenu(slide: HubMenuSlide, isPresented: Boolean, onDismiss: () -> Unit
                 }
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    color = colors.textTertiary.copy(alpha = 0.5f),
+                    color = colors.divider,
+                    thickness = 0.5.dp,
                 )
                 AccountMenuRow(slide, accounts.size, enabled = isPresented, onClick = { pick(null) }) {
                     Box(

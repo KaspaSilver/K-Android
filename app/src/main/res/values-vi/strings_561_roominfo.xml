@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Phòng</string>
+    <string name="s561_add_photo">Thêm\nẢnh</string>
+    <string name="s561_share_hide_footer">Chia sẻ sẽ sao chép lời mời kèm liên kết tới phòng này, sẵn sàng để dán vào cuộc trò chuyện hoặc bài đăng. Việc ẩn áp dụng theo từng phòng: người bị ẩn ở đây vẫn hiện ở mọi phòng khác.</string>
+</resources>

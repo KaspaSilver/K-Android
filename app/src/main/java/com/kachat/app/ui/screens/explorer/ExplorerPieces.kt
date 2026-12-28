@@ -23,17 +23,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
@@ -109,13 +105,23 @@ internal val Tabular = TextStyle(fontFeatureSettings = "tnum")
 /** iOS `.system(design: .rounded)`. */
 internal val Rounded: FontFamily get() = com.kachat.app.ui.theme.IosRoundedFontFamily
 
-/** Draws a grey bar in place of the content while [LocalExplorerRedacted] is on. */
+/**
+ * Draws a grey bar in place of the content while [LocalExplorerRedacted] is on: as wide as the words and as tall as their
+ * letters, or the whole of an [image]; in [tint] faded where the content has a colour. TalkBack skips it: the number under
+ * the bar is made up.
+ */
 @Composable
-internal fun Modifier.explorerRedacted(): Modifier {
+internal fun Modifier.explorerRedacted(tint: Color = LocalAppColors.current.textSecondary, image: Boolean = false): Modifier {
     if (!LocalExplorerRedacted.current) return this
-    val bar = LocalAppColors.current.textSecondary.copy(alpha = 0.22f)
-    return this.drawWithContent {
-        drawRoundRect(bar, cornerRadius = CornerRadius(4.dp.toPx()))
+    val bar = tint.copy(alpha = 0.22f)
+    return this.clearAndSetSemantics { }.drawWithContent {
+        val inset = if (image) 0f else size.height * 0.21f
+        drawRoundRect(
+            bar,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, inset),
+            size = androidx.compose.ui.geometry.Size(size.width, size.height - 2 * inset),
+            cornerRadius = CornerRadius(3.dp.toPx()),
+        )
     }
 }
 
@@ -198,24 +204,24 @@ internal fun ExplorerTxKind.icon(): ImageVector = when (this) {
     ExplorerTxKind.CHESS_MOVE -> Icons.Filled.GridOn
     ExplorerTxKind.ARCADE_STAMP -> Icons.Filled.SportsEsports
     ExplorerTxKind.GIFT_SENT, ExplorerTxKind.GIFT_OPENED -> com.kachat.app.ui.theme.IosSymbols.GiftFill
-    ExplorerTxKind.GIFT_RETURNED -> Icons.AutoMirrored.Filled.Undo
-    ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD -> Icons.Filled.HourglassEmpty
+    ExplorerTxKind.GIFT_RETURNED -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
+    ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD -> com.kachat.app.ui.theme.IosSymbols.Hourglass
     ExplorerTxKind.WAITING_SENT -> Icons.Filled.HourglassBottom
     ExplorerTxKind.WAITING_CANCELLED -> Icons.Filled.Close
     // iOS 47463893: arrow.up.forward.circle, arrow.uturn.backward, checkmark.circle, person.2.fill, arrow.uturn.backward
     ExplorerTxKind.WAITING_ESCAPED -> Icons.Filled.ArrowOutward
-    ExplorerTxKind.WAITING_BACK -> Icons.AutoMirrored.Filled.Undo
+    ExplorerTxKind.WAITING_BACK -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
     ExplorerTxKind.INHERITANCE_CHECKED_IN -> Icons.Outlined.CheckCircle
     ExplorerTxKind.INHERITANCE_CLAIMED -> Icons.Filled.People
-    ExplorerTxKind.INHERITANCE_ENDED -> Icons.AutoMirrored.Filled.Undo
+    ExplorerTxKind.INHERITANCE_ENDED -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
     // iOS 7e0a520b: plus, envelope.fill, arrow.uturn.backward
     ExplorerTxKind.INVITE_ADDED -> Icons.Filled.Add
     ExplorerTxKind.INVITE_MADE, ExplorerTxKind.INVITE_OPENED -> Icons.Filled.Email
-    ExplorerTxKind.INVITE_RETURNED -> Icons.AutoMirrored.Filled.Undo
+    ExplorerTxKind.INVITE_RETURNED -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
     // iOS b4ca4a7b: hand.raised.fill, arrow.uturn.backward
     ExplorerTxKind.GIFT_REQUEST -> Icons.Filled.PanTool
-    ExplorerTxKind.GIFT_REQUEST_TAKEN_OUT -> Icons.AutoMirrored.Filled.Undo
-    ExplorerTxKind.COINBASE -> Icons.Filled.Gavel
+    ExplorerTxKind.GIFT_REQUEST_TAKEN_OUT -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
+    ExplorerTxKind.COINBASE -> ExplorerSymbols.HammerFill
     ExplorerTxKind.OTHER -> ExplorerSymbols.CubeFill
 }
 
@@ -231,7 +237,9 @@ internal fun ExplorerKindBadge(kind: ExplorerTxKind, size: Dp) {
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        if (kind == ExplorerTxKind.CHESS_MOVE) {
+        if (LocalExplorerRedacted.current) {
+            Box(Modifier.size(size * 0.44f).clip(RoundedCornerShape(2.dp)).background(Color.Black.copy(alpha = 0.22f)))
+        } else if (kind == ExplorerTxKind.CHESS_MOVE) {
             // chess' own icon, as in Arcade (iOS 345a03c3)
             Icon(
                 com.kachat.app.ui.screens.chess.chessTabIconPainter(),
@@ -321,7 +329,7 @@ internal fun ExplorerCopyValue(value: String) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ExplorerMonoText(value, middle = true)
-        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
+        Icon(com.kachat.app.ui.theme.IosSymbols.DocOnDoc, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -398,7 +406,7 @@ internal fun ExplorerStatTile(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = colors.textTertiary,
-                    modifier = Modifier.size(15.dp).explorerRedacted(),
+                    modifier = Modifier.size(15.dp).explorerRedacted(image = true),
                 )
             }
         }

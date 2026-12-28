@@ -1,6 +1,7 @@
 package com.kachat.app.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -201,6 +202,23 @@ fun IosSheetColors(grouped: Boolean = false, content: @Composable () -> Unit) {
         else -> LightPlainSheetAppColors
     }
     CompositionLocalProvider(LocalAppColors provides colors, content = content)
+}
+
+/**
+ * A page's colours in Light. iOS draws a page of plain views, or a plain list, on white with cards a shade under it
+ * ([white]: Wallet, Chats, Kaspa Hub, Posts, covenants, a chat); a grouped list or form (Settings, Portfolio, Explorer,
+ * chess) is #F2F2F7 behind white rows. Dark is the same black for both.
+ */
+@Composable
+fun PageColors(white: Boolean, content: @Composable () -> Unit) {
+    val current = LocalAppColors.current
+    val colors = if (current.isDark) current else if (white) LightPlainSheetAppColors else LightAppColors
+    CompositionLocalProvider(LocalAppColors provides colors) {
+        androidx.compose.foundation.layout.Box(
+            if (current.isDark) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.background(colors.background),
+            propagateMinConstraints = true,
+        ) { content() }
+    }
 }
 
 // The same iOS system colours, light appearance (iOS 63daa3ed, owner 2026-12-10).

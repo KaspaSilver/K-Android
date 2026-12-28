@@ -1,7 +1,6 @@
 package com.kachat.app.ui.screens
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
@@ -149,7 +148,7 @@ internal fun kaPostRepostItems(
 ): List<FloatingActionItem> = listOf(
     FloatingActionItem(
         context.getString(if (reposted) R.string.kpui_undo_repost else R.string.kpui_repost),
-        if (reposted) Icons.AutoMirrored.Filled.Undo else Icons.Default.Repeat,
+        if (reposted) com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward else Icons.Default.Repeat,
         hint = context.getString(if (reposted) R.string.kpui_removes_from_profile else R.string.kpui_shares_to_followers),
         isDestructive = reposted, showsHint = true, action = onRepost,
     ),

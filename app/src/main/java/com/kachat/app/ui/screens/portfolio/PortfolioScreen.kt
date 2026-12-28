@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.Hexagon
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -81,7 +80,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
@@ -361,7 +359,8 @@ fun PortfolioScreen(
                     // A 44 item on the header's glass disc (a Material IconButton is 48).
                     // iOS: "eye" / "eye.slash" (outlined) in the accent, as a bar button is tinted.
                     ToolbarIconButton(
-                        if (valuesHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        if (valuesHidden) com.kachat.app.ui.theme.IosSymbols.EyeSlash else com.kachat.app.ui.theme.IosSymbols.Eye,
+                        iconSize = 27.dp,
                         contentDescription = if (valuesHidden) stringResource(R.string.shell54_show_amounts) else stringResource(R.string.shell54_hide_amounts),
                         onClick = { viewModel.toggleValuesHidden() },
                     )
@@ -400,6 +399,8 @@ fun PortfolioScreen(
                         // 2026-12-01-3 U2).
                         .padding(bottom = dockInset + 88.dp)
                 ) {
+                    // iOS's list leaves a section's margin above the cards
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(32.dp))
                     PortfolioPickerHeader(
                         portfolios = portfolios,
                         activePortfolioId = activePortfolioId,
@@ -1069,7 +1070,7 @@ private fun AddressEntryDialog(
                         chattingHaptic(com.kachat.app.util.IosHaptic.SELECTION)
                         addressText = chattingAddress
                     }) {
-                        Icon(Icons.Default.Forum, null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+                        Icon(com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill, null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(com.kachat.app.services.accountString(R.string.dock12_use_my_chatting_address), color = KaspaTeal, fontSize = 12.sp)
                     }
@@ -1748,7 +1749,7 @@ private fun chartPairHint(pair: com.kachat.app.services.ChartPair, inBitcoin: Bo
  *  circle.hexagongrid.fill. */
 private fun chartPairIcon(pair: com.kachat.app.services.ChartPair, inBitcoin: Boolean) = when (pair) {
     com.kachat.app.services.ChartPair.BITCOIN -> if (inBitcoin) Icons.Default.AttachMoney else Icons.Default.CurrencyBitcoin
-    com.kachat.app.services.ChartPair.VOO -> Icons.Default.TrendingUp
+    com.kachat.app.services.ChartPair.VOO -> com.kachat.app.ui.theme.IosSymbols.ChartLineUptrend
     com.kachat.app.services.ChartPair.GOLD, com.kachat.app.services.ChartPair.SILVER -> Icons.Default.Hexagon
 }
 
@@ -3060,7 +3061,7 @@ private fun RealizedPLCard(pl: com.kachat.app.models.RealizedPL, currencyCode: S
         shown > 0 -> colors.success
         else -> colors.danger
     }
-    PortfolioInfoCard(icon = Icons.Outlined.Verified) {
+    PortfolioInfoCard(icon = com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal) {
         Text(
             stringResource(R.string.portfolio_realized_pl_year, pl.year.toString()),
             color = colors.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp

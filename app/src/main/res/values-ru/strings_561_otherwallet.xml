@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa на других адресах</string>
+    <string name="s561_move">Перевести на этот аккаунт</string>
+    <string name="s561_stays_hint">Останется в разделе «Управление адресами».</string>
+    <string name="s561_moving">Вы переводите</string>
+    <string name="s561_import_one">С этими словами связаны ещё %1$s на 1 другом адресе, скорее всего из вашего прежнего кошелька. После импорта их можно перевести на этот аккаунт.</string>
+    <string name="s561_import_many">С этими словами связаны ещё %1$s на других адресах (%2$d), скорее всего из вашего прежнего кошелька. После импорта их можно перевести на этот аккаунт.</string>
+    <string name="s561_found_one">С вашими словами связаны ещё %1$s на 1 другом адресе, скорее всего из вашего прежнего кошелька.</string>
+    <string name="s561_found_many">С вашими словами связаны ещё %1$s на других адресах (%2$d), скорее всего из вашего прежнего кошелька.</string>
+    <string name="s561_ecdsa">С этими словами связаны ещё %1$s на адресах ECDSA, которые K не поддерживает. Чтобы перевести их сюда, отправьте их из прежнего кошелька на адрес в K.</string>
+    <string name="s561_discovered">Найдены Kaspa на адресах другого кошелька.</string>
+    <string name="s561_account_changed">Аккаунт изменился, поэтому ничего не отправлено.</string>
+    <string name="s561_nothing_left">На этих адресах больше нет Kaspa для перевода.</string>
+    <string name="s561_no_fresh">Не удалось получить новый адрес. Попробуйте ещё раз чуть позже.</string>
+    <string name="s561_changed">Сумма Kaspa на этих адресах изменилась. Ничего не отправлено. Попробуйте ещё раз, чтобы увидеть, что там сейчас.</string>
+    <string name="s561_ties">Перевод свяжет эти адреса между собой в блокчейне, и это увидит любой.</string>
+    <string name="s561_stays">%1$s останется на месте: перевод стоит дороже самой суммы, или её пока нельзя потратить.</string>
+    <string name="s561_lands">Появится в разделе «Управление адресами», когда поступит.</string>
+    <string name="s561_change_address">Адрес сдачи #%1$d</string>
+    <string name="s561_receive_address">Адрес получения #%1$d</string>
+    <string name="s561_more_addresses">Ещё адресов: %1$d</string>
+</resources>

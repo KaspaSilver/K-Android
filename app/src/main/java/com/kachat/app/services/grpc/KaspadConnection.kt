@@ -31,6 +31,7 @@ import protowire.getPeerAddressesRequestMessage
 import protowire.getUtxosByAddressesRequestMessage
 import protowire.kaspadRequest
 import protowire.notifyBlockAddedRequestMessage
+import protowire.notifyUtxosChangedRequestMessage
 import protowire.rpcOutpoint
 import protowire.rpcScriptPublicKey
 import protowire.rpcTransaction
@@ -40,6 +41,10 @@ import protowire.submitTransactionRequestMessage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+
+/** The addresses a node says coins came to ([added]) and left ([removed]); [payments]: each
+ *  transaction that brought some, with the addresses it paid (no block rewards). */
+data class UtxoChange(val added: Set<String>, val removed: Set<String>, val payments: Map<String, Set<String>> = emptyMap())
 
 /**
  * A parsed node address: "host:port" (plaintext), or "grpcs://host[:port]"/"https://host[:port]"
@@ -434,6 +439,16 @@ class KaspadConnection internal constructor(
     // since broadcast scanning is a best-effort rolling cache, not a delivery guarantee.
     private val blockAddedNotifications = MutableSharedFlow<Rpc.RpcBlock>(extraBufferCapacity = 64)
 
+    /** Whose coins moved, as the node says so - see [subscribeToUtxosChanged]. */
+    private val utxoChangeNotifications = MutableSharedFlow<UtxoChange>(extraBufferCapacity = 64)
+
+    /** The stream ([generation]) the coin subscription was made on; -1 with none. */
+    @Volatile
+    private var utxoSubscribedGeneration = -1L
+
+    /** Someone waits for coin changes on the running stream, so it isn't closed as unused. */
+    val hasUtxoSubscriber: Boolean get() = utxoSubscribedGeneration == generation.value
+
     private var streamJob: Job? = null
 
     /** Who wants block-added notifications on the current stream - see [unsubscribeFromBlockAdded]. */
@@ -515,6 +530,17 @@ class KaspadConnection internal constructor(
             if (blockAddedNotifications.subscriptionCount.value > 0) {
                 blockAddedNotifications.tryEmit(response.blockAddedNotification.block)
             }
+        } else if (response.hasUtxosChangedNotification()) {
+            lastNotificationAtMs = System.currentTimeMillis()
+            val n = response.utxosChangedNotification
+            utxoChangeNotifications.tryEmit(
+                UtxoChange(
+                    added = n.addedList.mapTo(HashSet()) { it.address },
+                    removed = n.removedList.mapTo(HashSet()) { it.address },
+                    payments = n.addedList.filter { !it.utxoEntry.isCoinbase && it.outpoint.transactionId.isNotEmpty() }
+                        .groupBy({ it.outpoint.transactionId }, { it.address }).mapValues { it.value.toSet() },
+                )
+            )
         }
         // Any other unsolicited response is still ignored.
     }
@@ -735,6 +761,46 @@ class KaspadConnection internal constructor(
             throw e
         }
         return blockAddedNotifications.asSharedFlow()
+    }
+
+    /**
+     * Tells the node to say at once when a coin of [addresses] comes or goes (iOS
+     * `NodePoolService.subscribeUtxosChanged`). Never sent without addresses: an empty list asks a
+     * node for every coin on the network. It dies with the stream ([connectionGeneration]), and
+     * whoever stops listening calls [unsubscribeFromUtxosChanged].
+     */
+    suspend fun subscribeToUtxosChanged(addresses: Collection<String>, timeoutMs: Long = 10_000): Flow<UtxoChange> {
+        require(addresses.isNotEmpty()) { "No addresses to watch" }
+        // a stream first: the subscription belongs to the one it goes out on
+        connect()
+        utxoSubscribedGeneration = generation.value
+        val response = call(
+            timeoutMs = timeoutMs,
+            build = { id -> utxosChangedRequest(id, addresses, Rpc.RpcNotifyCommand.NOTIFY_START) },
+            extract = { it.notifyUtxosChangedResponse }
+        )
+        if (response.hasError()) throw IllegalStateException(response.error.message)
+        return utxoChangeNotifications.asSharedFlow()
+    }
+
+    /** Stops [subscribeToUtxosChanged], a START that failed or timed out included: it may have
+     *  reached the node. Nothing is sent when the stream it was made on is gone. */
+    suspend fun unsubscribeFromUtxosChanged(addresses: Collection<String>) {
+        val here = hasUtxoSubscriber
+        utxoSubscribedGeneration = -1L
+        if (!here || closed || !isConnected || addresses.isEmpty()) return
+        call(
+            build = { id -> utxosChangedRequest(id, addresses, Rpc.RpcNotifyCommand.NOTIFY_STOP) },
+            extract = { it.notifyUtxosChangedResponse }
+        )
+    }
+
+    private fun utxosChangedRequest(id: Long, addresses: Collection<String>, command: Rpc.RpcNotifyCommand) = kaspadRequest {
+        this.id = id
+        notifyUtxosChangedRequest = notifyUtxosChangedRequestMessage {
+            this.addresses.addAll(addresses)
+            this.command = command
+        }
     }
 
     /**

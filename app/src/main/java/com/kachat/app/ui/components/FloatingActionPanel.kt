@@ -311,7 +311,9 @@ fun FloatingActionPanel(
                                 modifier = com.kachat.app.ui.screens.chess.chessTabIconModifier(20.dp),
                             )
                         } else {
-                            Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                            val symbol = remember(item.icon) { iosMenuSymbol(item.icon) }
+                            // Material's glyphs keep a margin inside their box that the drawn ones don't
+                            Icon(symbol, contentDescription = null, tint = tint, modifier = Modifier.size(if ('.' in symbol.name) 22.dp else 20.dp))
                         }
                     }
                 }
@@ -355,7 +357,9 @@ private val PanelWarning = Color(0xFFFF9F0A)
 private fun PanelDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        color = LocalAppColors.current.textTertiary.copy(alpha = 0.5f),
+        // the system separator, as iOS's `Divider()`
+        color = LocalAppColors.current.divider,
+        thickness = 0.5.dp,
     )
 }
 

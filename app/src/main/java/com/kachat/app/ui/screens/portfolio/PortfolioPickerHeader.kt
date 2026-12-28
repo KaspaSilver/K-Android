@@ -20,7 +20,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -124,7 +123,7 @@ fun PortfolioPickerHeader(
             sheetTarget = target to SheetMode.RENAME
         })
         if (hasOthers) {
-            add(com.kachat.app.ui.components.FloatingActionItem(tr(R.string.kp_reorder_portfolios_246bf), Icons.Default.SwapVert) {
+            add(com.kachat.app.ui.components.FloatingActionItem(tr(R.string.kp_reorder_portfolios_246bf), com.kachat.app.ui.theme.IosSymbols.ArrowUpArrowDown) {
                 sheetTarget = target to SheetMode.REORDER
             })
         }
@@ -241,7 +240,7 @@ private fun PortfolioCard(
             .background(LocalAppColors.current.surface)
             .border(
                 width = if (isSheetTarget) 2.dp else if (isActive) 1.5.dp else 0.8.dp,
-                color = if (isSheetTarget || isActive) KaspaTeal else Color.White.copy(alpha = 0.15f),
+                color = if (isSheetTarget || isActive) KaspaTeal else com.kachat.app.ui.theme.KPalette.hairline,
                 shape = RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onClick)

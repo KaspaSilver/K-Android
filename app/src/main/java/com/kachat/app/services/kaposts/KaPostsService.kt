@@ -596,9 +596,10 @@ class KaPostsService @Inject constructor(
     }
 
     /** The KaPost indexer client. A network with no KaPost indexer (testnet) never builds one, so
-     *  this gives up after a moment with an error instead of suspending forever - every caller
-     *  already handles a failed request (iOS 1ae83d8, KasiaAPIClient .noIndexer). */
+     *  this says so at once - every caller already handles a failed request (iOS 1ae83d8, KasiaAPIClient .noIndexer).
+     *  Elsewhere it waits a moment for the client right after launch. */
     private suspend fun api(): KaPostApi = kaPostApiProvider.kapostApi.value
+        ?: (if (kaPostApiProvider.hasIndexer()) null else throw java.io.IOException("Posts aren't available on Testnet yet"))
         ?: kotlinx.coroutines.withTimeoutOrNull(10_000) { kaPostApiProvider.kapostApi.filterNotNull().first() }
         ?: throw java.io.IOException("KaPost isn't available on this network")
 

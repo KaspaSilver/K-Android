@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -151,7 +150,7 @@ fun RaiseFeeRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(onClick = onClick)
             .padding(14.dp),
     ) {
-        Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = SlowSendOrange, modifier = Modifier.size(22.dp))
+        Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = SlowSendOrange, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.slow_send_raise_the_fee), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.slow_send_row_subtitle), color = colors.textSecondary, fontSize = 12.sp)
@@ -376,7 +375,7 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
                     Text(stringResource(R.string.send_youre_sending), color = colors.textSecondary, fontSize = 15.sp)
                     Text("${KaspaUnit.plain(amount)} ${KaspaUnit.symbol}", color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                RaiseFeeNote(SlowSendText.waiting(context, quote?.seconds), Icons.Default.HourglassEmpty)
+                RaiseFeeNote(SlowSendText.waiting(context, quote?.seconds), com.kachat.app.ui.theme.IosSymbols.Hourglass)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(14.dp),

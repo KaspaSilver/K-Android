@@ -51,7 +51,7 @@ fun WhoCanMessageSettingsSection(onOpen: () -> Unit) {
     SettingsFormSection(title = null, footer = stringResource(R.string.c54_who_row_footer), first = true) {
         SettingsNavigationItem(
             stringResource(R.string.c54_who_title),
-            Icons.Outlined.PersonSearch,
+            com.kachat.app.ui.theme.IosSymbols.PersonCropCircleBadgeQuestionmark,
             whoCanMessageTitle(choice ?: WhoCanMessage.ANYONE),
             onClick = onOpen,
         )

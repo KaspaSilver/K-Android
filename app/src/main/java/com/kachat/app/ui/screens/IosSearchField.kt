@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -95,7 +96,7 @@ fun IosSearchField(
             .onFocusChanged { focused = it.isFocused }
             .height(44.dp)
             .clip(RoundedCornerShape(50))
-            .background(colors.surface),
+            .background(if (colors.background == Color.White) Color(0xFFEEEEEF) else colors.surface), // iOS on a white page: a shade darker than its cards
         decorationBox = { inner ->
             Row(
                 modifier = Modifier.padding(start = 14.dp, end = 10.dp),
@@ -105,7 +106,7 @@ fun IosSearchField(
                 Spacer(Modifier.width(7.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
-                        Text(placeholder, color = colors.textSecondary, fontSize = 17.sp, maxLines = 1)
+                        Text(placeholder, color = colors.textTertiary, fontSize = 17.sp, maxLines = 1)
                     }
                     inner()
                 }

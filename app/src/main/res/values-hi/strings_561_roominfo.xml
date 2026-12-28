@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">रूम</string>
+    <string name="s561_add_photo">फ़ोटो\nजोड़ें</string>
+    <string name="s561_share_hide_footer">शेयर करने पर इस रूम के लिंक वाला आमंत्रण कॉपी होता है, जिसे चैट या पोस्ट में पेस्ट किया जा सकता है। छिपाना हर रूम के हिसाब से होता है: यहाँ छिपाया गया व्यक्ति बाकी हर रूम में फिर भी दिखता है।</string>
+</resources>

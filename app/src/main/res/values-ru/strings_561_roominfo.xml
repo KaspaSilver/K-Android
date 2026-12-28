@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Комната</string>
+    <string name="s561_add_photo">Добавить\nфото</string>
+    <string name="s561_share_hide_footer">При отправке копируется приглашение со ссылкой на эту комнату: его можно вставить в чат или пост. Скрытие действует для каждой комнаты отдельно: скрытый здесь пользователь по-прежнему виден во всех остальных комнатах.</string>
+</resources>

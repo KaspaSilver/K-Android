@@ -78,16 +78,16 @@ data class KaspaWebsite(
 /** Same curated list, names, icons and order as iOS's ProfileAppsView. */
 val KASPA_WEBSITES = listOf(
     KaspaWebsite("Kaspa.org", "https://kaspa.org", usesKaspaLogo = true),
-    KaspaWebsite("Kaspa Stream", "https://kaspa.stream", Icons.Outlined.MonitorHeart),          // waveform.path.ecg
+    KaspaWebsite("Kaspa Stream", "https://kaspa.stream", com.kachat.app.ui.theme.IosSymbols.WaveformPathEcg),          // waveform.path.ecg
     KaspaWebsite("Kaspa Explorer", "https://explorer.kaspa.org", Icons.Outlined.Search),        // magnifyingglass
     KaspaWebsite("KasMap", "https://kasmap.org", Icons.Outlined.Map),                           // map
-    KaspaWebsite("Kaspa News", "https://kaspa.news", Icons.Outlined.Newspaper),                 // newspaper
+    KaspaWebsite("Kaspa News", "https://kaspa.news", com.kachat.app.ui.theme.IosSymbols.Newspaper),                 // newspaper
     KaspaWebsite("KasPlay", "https://kasplay.fun", Icons.Outlined.SportsEsports),               // gamecontroller
     KaspaWebsite("KasMart", "https://kasmart.org", Icons.Outlined.ShoppingCart),                // cart
-    KaspaWebsite("KasMedia", "https://kasmedia.com", Icons.Outlined.Article),                   // doc.text.image
-    KaspaWebsite("Kaspalytics", "https://www.kaspalytics.com", Icons.Outlined.Leaderboard),     // chart.bar
-    KaspaWebsite("Kas-Smiths", "https://kas-smiths.org", Icons.Outlined.Hardware),              // hammer
-    KaspaWebsite("Kaspa Core R&D", "https://t.me/kasparnd", Icons.Outlined.Science),            // atom
+    KaspaWebsite("KasMedia", "https://kasmedia.com", com.kachat.app.ui.theme.IosSymbols.DocTextImage),                   // doc.text.image
+    KaspaWebsite("Kaspalytics", "https://www.kaspalytics.com", com.kachat.app.ui.theme.IosSymbols.ChartBar),     // chart.bar
+    KaspaWebsite("Kas-Smiths", "https://kas-smiths.org", com.kachat.app.ui.theme.IosSymbols.Hammer),              // hammer
+    KaspaWebsite("Kaspa Core R&D", "https://t.me/kasparnd", com.kachat.app.ui.theme.IosSymbols.Atom),            // atom
     // Free testnet-10 KAS for the app's testnet mode (Settings > Connection > Testnet uses TN10).
     KaspaWebsite("TN10 Faucet", "https://faucet-tn10.kaspa.stream", Icons.Filled.WaterDrop),     // drop.fill
 )
@@ -180,14 +180,14 @@ private fun KaspaWebsiteBubble(site: KaspaWebsite, onClick: () -> Unit) {
                 .iosShadow(34.dp, Color.Black.copy(alpha = 0.12f), 8.dp, 4.dp)
                 .clip(CircleShape)
                 .background(colors.surface)
-                .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (site.usesKaspaLogo) {
                 Image(painter = painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(34.dp))
             } else {
                 // A Material glyph is inset in its box; 32 draws it the size of a 28pt symbol.
-                Icon(site.icon, null, tint = KaspaTeal, modifier = Modifier.size(32.dp))
+                Icon(site.icon, null, tint = KaspaTeal, modifier = Modifier.size(if (site.icon == Icons.Outlined.SportsEsports) 44.dp else 38.dp))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))

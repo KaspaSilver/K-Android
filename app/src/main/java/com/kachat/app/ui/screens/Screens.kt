@@ -59,6 +59,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Dock
 import androidx.compose.material.icons.filled.Book
@@ -178,6 +181,7 @@ import com.kachat.app.viewmodels.NodeInfo
 import com.kachat.app.viewmodels.SettingsViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1103,7 +1107,7 @@ fun ChatThreadScreen(
             ) {
             // iOS 26's bar: Back on a 44pt glass disc leading, the trailing items on one piece of
             // glass - the chess shortcut, or Cancel/Delete while selecting.
-            ChatNavBar(onBack = { navController.popBackStack() }, showsBack = activeReply == null) {
+            ChatNavBar(onBack = { navController.popBackStack() }, showsBack = activeReply == null, typing = composerHasFocus) {
                 if (activeReply != null) {
                     // in the bell's place while a reply is written (iOS 0cfb9cd4)
                     com.kachat.app.ui.components.ReplyCloseButton(closeReply)
@@ -1115,7 +1119,7 @@ fun ChatThreadScreen(
                         })
                         Box(Modifier.alpha(if (selectedMessageIds.isNotEmpty()) 1f else 0.4f)) {
                             ToolbarIconButton(
-                                Icons.Default.Delete,
+                                com.kachat.app.ui.theme.IosSymbols.Trash,
                                 stringResource(R.string.delete),
                                 onClick = { if (selectedMessageIds.isNotEmpty()) showDeleteMessagesConfirmation = true },
                                 tint = LocalAppColors.current.danger,
@@ -1134,6 +1138,7 @@ fun ChatThreadScreen(
                         ToolbarIconButton(
                             if (chatSilenced) Icons.Outlined.NotificationsOff else Icons.Filled.Notifications,
                             if (chatSilenced) stringResource(R.string.kpui_notifications_off) else stringResource(R.string.kpui_notifications_on),
+                            iconSize = 27.dp,
                             onClick = {
                                 val silence = !chatSilenced
                                 chatSilenced = silence
@@ -1679,18 +1684,18 @@ fun ChatThreadScreen(
                                             // Send Dollars is under Send now (iOS 7d3fc478, owner 2026-12-08)
                                             // Camera, Photo and Voice Message go on chain (iOS fda98c49: K's own Nextcloud
                                             // left in 5.6, and with it the on chain or via Nextcloud step).
-                                            add(stringResource(R.string.camera), stringResource(R.string.composer_camera_subtitle), Icons.Default.CameraAlt) {
+                                            add(stringResource(R.string.camera), stringResource(R.string.composer_camera_subtitle), Icons.Outlined.PhotoCamera) {
                                                 startCameraCapture()
                                             }
-                                            add(stringResource(R.string.photo), stringResource(R.string.composer_photo_subtitle), Icons.Default.Image) {
+                                            add(stringResource(R.string.photo), stringResource(R.string.composer_photo_subtitle), Icons.Outlined.Image) {
                                                 photoPickerLauncher.launch("image/*")
                                             }
                                             // Always on chain: a GIF from your library, made to fit the quality you pick
                                             // (iOS d7c56280).
-                                            add(stringResource(R.string.gif), stringResource(R.string.composer_gif_subtitle), Icons.Default.VideoLibrary) {
+                                            add(stringResource(R.string.gif), stringResource(R.string.composer_gif_subtitle), com.kachat.app.ui.theme.IosSymbols.PlayRectangleOnRectangle) {
                                                 gifPickerLauncher.launch(com.kachat.app.util.PickAnimatedImage.request())
                                             }
-                                            add(stringResource(R.string.composer_voice_message), stringResource(R.string.composer_voice_subtitle), Icons.Default.Mic) {
+                                            add(stringResource(R.string.composer_voice_message), stringResource(R.string.composer_voice_subtitle), Icons.Outlined.Mic) {
                                                 startVoiceRecordingIfPermitted()
                                             }
                                             // Its time controls take the rows' place (iOS 345a03c3, owner 2026-12-03; a
@@ -2324,6 +2329,7 @@ fun ChatThreadScreen(
                                     Icon(
                                         imageVector = if (msg.id in selectedMessageIds) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                         contentDescription = null,
+                                        modifier = Modifier.size(21.dp),
                                         tint = if (msg.id in selectedMessageIds) KaspaTeal else LocalAppColors.current.textSecondary
                                     )
                                 }
@@ -3490,7 +3496,7 @@ fun MessageBubble(
                     .widthIn(max = 240.dp)
                     .clickable { onJumpToReply(replyContent.replyToId) }
             ) {
-                Column(modifier = Modifier.padding(8.dp)) {
+                Column(horizontalAlignment = if (isSent) Alignment.End else Alignment.Start, modifier = Modifier.padding(8.dp)) {
                     // The stored original's sender, or nobody: never the name the envelope claims (iOS 1c54aa68,
                     // audit 2026-12-10-3 M2). Ours says "You"; theirs is named, not called "Them".
                     Text(
@@ -3509,7 +3515,8 @@ fun MessageBubble(
                         fontSize = 12.sp,
                         fontStyle = if (replyOriginal == null) androidx.compose.ui.text.font.FontStyle.Italic else null,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = if (isSent) TextAlign.End else TextAlign.Start,
                     )
                 }
             }
@@ -3925,7 +3932,7 @@ fun FullMessageTextDialog(text: String, onDismiss: () -> Unit, onCopy: () -> Uni
                 Text(stringResource(R.string.message), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 SheetBarIconButton(Icons.Default.ContentCopy, stringResource(R.string.copy), onClick = onCopy)
             }
-            HorizontalDivider(color = LocalAppColors.current.textTertiary.copy(alpha = 0.5f))
+            HorizontalDivider(color = LocalAppColors.current.divider, thickness = 0.5.dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -4953,6 +4960,9 @@ fun ManageAddressesScreen(
     /** The Chatting Address card's Send and Receive. */
     var showChattingSend by remember { mutableStateOf(false) }
     var showChattingReceive by remember { mutableStateOf(false) }
+    /** Kaspa another wallet left on addresses of the same words, and its move's Review (iOS 79dc29e8). */
+    val otherFunds by viewModel.otherWallet.found.collectAsState()
+    var showOtherWalletMove by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
 
     val domainOwningAddresses by viewModel.domainOwningAddresses.collectAsState()
@@ -5025,15 +5035,23 @@ fun ManageAddressesScreen(
     // tab's pull does. The spinner stays until the scan is done, and a toast says what it found.
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            awaitManageAddressesDiscovery(viewModel) { count ->
+            var answered: Int? = null
+            // another wallet's addresses of the same words too (iOS 79dc29e8)
+            val lookedAtOthers = kotlinx.coroutines.coroutineScope {
+                val otherLook = async { viewModel.otherWallet.look(asks = false) }
+                awaitManageAddressesDiscovery(viewModel) { answered = it }
+                otherLook.await()
+            }
+            answered?.let { count ->
                 // A balance read failed: the scan stopped short, so never "nothing found" (iOS f5def5c8).
-                if (count == com.kachat.app.services.SpendingAddressDiscovery.BALANCES_UNAVAILABLE) {
+                if (count == com.kachat.app.services.SpendingAddressDiscovery.BALANCES_UNAVAILABLE || !lookedAtOthers) {
                     IosToasts.error(context.getString(R.string.send_failure_network_hint))
-                    return@awaitManageAddressesDiscovery
+                    return@let
                 }
                 // One string per plural form, translated (audit 2026-11-24 #34, #36).
                 IosToasts.show(
-                    if (count == 0) context.getString(R.string.names54_no_addresses_balance_or_username_found)
+                    if (count == 0 && viewModel.otherWallet.found.value?.movable?.isNotEmpty() == true) context.getString(R.string.s561_discovered)
+                    else if (count == 0) context.getString(R.string.names54_no_addresses_balance_or_username_found)
                     else if (count == 1) context.getString(R.string.names54_found_one_address_balance_username)
                     else context.getString(R.string.names54_found_n_addresses_balance_username, count)
                 )
@@ -5194,6 +5212,9 @@ fun ManageAddressesScreen(
                     AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
                 }
             }
+            otherFunds?.takeIf { !it.isNothing }?.let { funds ->
+                item { OtherWalletCard(funds) { showOtherWalletMove = true } }
+            }
             // While a pull-down scan runs: how far it is, under the Total Balance (iOS 824a30bb
             // `discoveryStatus`).
             val progressNow = discoveryProgress
@@ -5227,7 +5248,7 @@ fun ManageAddressesScreen(
                         nameAccessory = {
                             // no chats on a wallet-only account (iOS 5.6)
                             if (!walletOnly) {
-                                Icon(Icons.Default.Forum, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
+                                Icon(com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
                             }
                         },
                         detail = {
@@ -5470,6 +5491,10 @@ fun ManageAddressesScreen(
                 onDismiss = { showChattingReceive = false },
             )
         }
+    }
+
+    if (showOtherWalletMove) {
+        OtherWalletMoveSheet(viewModel, onDone = { viewModel.loadManageAddresses() }) { showOtherWalletMove = false }
     }
 
     // Send Kaspa from that address with the Chatting Address already the recipient (iOS 5b7c772c).
@@ -7711,18 +7736,18 @@ fun SpendingAddressSendFlow(
                     }
                     if (rule != null) {
                         com.kachat.app.ui.screens.covenants.SendReviewNote(
-                            Icons.Default.HourglassEmpty,
+                            com.kachat.app.ui.theme.IosSymbols.Hourglass,
                             // Kaspa Hub > Covenants (iOS 7d3fc478, audit 2026-12-07-2 M7)
                             stringResource(R.string.a7db72_waits_first, remember(rule) { com.kachat.app.ui.screens.covenants.WaitingPeriodText.length(rule.wait) }),
                         )
                     } else if (isForInvites) {
-                        com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.invui7e_becomes_invites))
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(com.kachat.app.ui.theme.IosSymbols.Hourglass, stringResource(R.string.invui7e_becomes_invites))
                     } else if (!isGift && inheritanceDepositNote != null) {
                         // that Inheritance Vault address's own date (iOS af4a0aff `depositNote`)
-                        com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, inheritanceDepositNote)
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(com.kachat.app.ui.theme.IosSymbols.Hourglass, inheritanceDepositNote)
                     } else if (paysOwnVault) {
                         // Kaspa put in one of the account's own vaults (iOS 0c5a227d `paysOwnVault`)
-                        com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.covuibb_from_then_on))
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(com.kachat.app.ui.theme.IosSymbols.Hourglass, stringResource(R.string.covuibb_from_then_on))
                     }
 
                     // The only things that can still change: the fee and the coins it spends. A rule's send
@@ -9952,7 +9977,7 @@ fun SettingsScreen(
                     val switchHaptic = com.kachat.app.util.rememberHaptics()
                     SettingsActionItem(
                         stringResource(R.string.shell345_switch_account),
-                        Icons.Outlined.Group,
+                        com.kachat.app.ui.theme.IosSymbols.Person2,
                         KaspaTeal,
                         labelColor = LocalAppColors.current.textPrimary,
                     ) {
@@ -9976,7 +10001,7 @@ fun SettingsScreen(
                     }
                 }
                 SettingsFormSection(title = stringResource(R.string.settings_back_up_account)) {
-                    SettingsActionItem(stringResource(R.string.view_seed_phrase), com.kachat.app.ui.theme.IosSymbols.KeyOutline, KaspaTeal, labelColor = LocalAppColors.current.textPrimary) {
+                    SettingsActionItem(stringResource(R.string.view_seed_phrase), com.kachat.app.ui.theme.IosSymbols.Key, KaspaTeal, labelColor = LocalAppColors.current.textPrimary) {
                         if (biometricSeedPhraseEnabled) {
                             context.authenticateWithDeviceCredential(
                                 title = context.getString(R.string.unlock_to_view_your_12_or_24),
@@ -9993,10 +10018,10 @@ fun SettingsScreen(
                 // quantum-safe private chats: where this account stands, how it works (QuantumSafeViews.kt, iOS SettingsView)
                 if (!com.kachat.app.services.WalletOnly.isOn) {
                     SettingsFormSection(title = null) {
-                        SettingsActionItem(
-                            stringResource(R.string.qs56_title), com.kachat.app.ui.theme.IosSymbols.LockShield, KaspaTeal,
-                            labelColor = LocalAppColors.current.textPrimary,
-                        ) { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.QUANTUM_SAFE_CHATS) }
+                        SettingsNavigationItem(
+                            stringResource(R.string.qs56_title), com.kachat.app.ui.theme.IosSymbols.LockShield,
+                            onClick = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.QUANTUM_SAFE_CHATS) },
+                        )
                     }
                 }
                 SettingsFormSection(title = stringResource(R.string.security)) {
@@ -10196,7 +10221,7 @@ fun SettingsScreen(
                     // (iOS 7c5c22e3). The emojis in iOS's caption, in the label colour.
                     SettingsNavigationItem(
                         stringResource(R.string.quick_reactions),
-                        Icons.Outlined.EmojiEmotions,
+                        com.kachat.app.ui.theme.IosSymbols.FaceSmilingFill,
                         quickReactionEmojis.joinToString(""),
                         valueFontSize = 12.sp,
                         valueColor = LocalAppColors.current.textPrimary,
@@ -10207,7 +10232,7 @@ fun SettingsScreen(
                 // here from Customization, iOS a512e744).
                 var showTippingSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 SettingsFormSection(title = null, footer = stringResource(R.string.shell54_tipping_footer)) {
-                    SettingsNavigationItem(stringResource(R.string.kpui_tipping), Icons.Outlined.CardGiftcard, onClick = { showTippingSettings = true })
+                    SettingsNavigationItem(stringResource(R.string.kpui_tipping), com.kachat.app.ui.theme.IosSymbols.Gift, onClick = { showTippingSettings = true })
                 }
                 if (showTippingSettings) {
                     KaPostsTippingSettingsScreen(onBack = { showTippingSettings = false })
@@ -10236,14 +10261,14 @@ fun SettingsScreen(
                         fontSize = 13.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 17.dp)
                     )
                 }
 
                 // The cache and the photos you gave your contacts, on a page of their own (iOS a512e744).
                 SettingsFormSection(title = null) {
-                    SettingsNavigationItem(stringResource(R.string.a51settings_cache_and_photos), Icons.Outlined.PhotoLibrary, onClick = {
+                    SettingsNavigationItem(stringResource(R.string.a51settings_cache_and_photos), com.kachat.app.ui.theme.IosSymbols.PhotoStack, onClick = {
                         navController.navigate("cache_settings")
                     })
                 }
@@ -10290,7 +10315,7 @@ fun SettingsScreen(
                 if (!walletOnly) SettingsFormSection(title = stringResource(R.string.chat_history)) {
                     SettingsBusyActionItem(
                         label = stringResource(R.string.export_chat_history),
-                        icon = Icons.Default.IosShare,
+                        icon = com.kachat.app.ui.theme.IosSymbols.SquareAndArrowUp,
                         busy = exportInFlight,
                         enabled = !exportInFlight && !importInFlight,
                     ) {
@@ -10307,7 +10332,7 @@ fun SettingsScreen(
                     SettingsBusyActionItem(
                         label = stringResource(R.string.import_chat_history),
                         // SF "square.and.arrow.down": a tray with an arrow into it.
-                        icon = Icons.Outlined.SaveAlt,
+                        icon = com.kachat.app.ui.theme.IosSymbols.SquareAndArrowDown,
                         busy = importInFlight,
                         enabled = !exportInFlight && !importInFlight,
                     ) {
@@ -10322,7 +10347,7 @@ fun SettingsScreen(
                 if (!walletOnly) SettingsFormSection(title = null) {
                     SettingsActionItem(
                         stringResource(R.string.wipe_resync_incoming),
-                        Icons.Default.Sync,
+                        com.kachat.app.ui.theme.IosSymbols.ArrowTriangle2Circlepath,
                         if (resyncInFlight) KaspaTeal.copy(alpha = 0.4f) else KaspaTeal,
                         labelColor = if (resyncInFlight) LocalAppColors.current.textPrimary.copy(alpha = 0.4f) else LocalAppColors.current.textPrimary,
                     ) {
@@ -10358,7 +10383,7 @@ fun SettingsScreen(
             ) else null,
             choices = listOf(
                 com.kachat.app.ui.components.FloatingActionItem(
-                    stringResource(R.string.resync_all_chats), Icons.Default.Sync,
+                    stringResource(R.string.resync_all_chats), com.kachat.app.ui.theme.IosSymbols.ArrowTriangle2Circlepath,
                     hint = stringResource(R.string.resync_all_chats_subtitle), showsHint = true,
                 ) { chatViewModel.wipeAndResyncIncomingMessages(null) },
                 com.kachat.app.ui.components.FloatingActionItem(
@@ -10943,7 +10968,7 @@ private fun AccountAboutRow(
 @Composable
 private fun AccountAboutDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 16.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
         color = LocalAppColors.current.divider,
         thickness = 0.5.dp,
     )
@@ -11000,7 +11025,7 @@ fun SettingsNavigationItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showIcon && icon != null) {
-            Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
+            SettingsRowIcon(icon, iconTint)
             Spacer(modifier = Modifier.width(16.dp))
         }
         Text(text = label, color = LocalAppColors.current.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -11011,13 +11036,27 @@ fun SettingsNavigationItem(
     }
 }
 
+/** A settings row's symbol: its column is 24 wide, and the wide ones reach past it as iOS's do. */
+@Composable
+private fun SettingsRowIcon(icon: ImageVector, tint: Color) {
+    val symbols = com.kachat.app.ui.theme.IosSymbols
+    val size = when (icon) {
+        symbols.Person2, symbols.Eye, symbols.BubbleLeftAndBubbleRight, symbols.Gearshape2 -> 30.dp
+        symbols.Key, symbols.LockShield, symbols.PersonCropCircleBadgeQuestionmark, symbols.PhotoStack, symbols.Stethoscope -> 28.dp
+        else -> 24.dp
+    }
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.requiredSize(size))
+    }
+}
+
 /** iOS's disclosure chevron at the end of a navigation row. */
 @Composable
 fun IosDisclosureChevron() {
     Icon(
         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
         contentDescription = null,
-        tint = LocalAppColors.current.textSecondary,
+        tint = LocalAppColors.current.textTertiary,
         modifier = Modifier.size(24.dp)
     )
 }
@@ -11042,7 +11081,7 @@ fun SettingsActionItem(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+        SettingsRowIcon(icon, color)
         Spacer(modifier = Modifier.width(16.dp))
         Text(text = label, color = labelColor, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
@@ -11335,6 +11374,8 @@ fun BalanceTopBarLabel(
 ) {
     val balance by walletViewModel.fullBalance.collectAsState()
     LaunchedEffect(Unit) { walletViewModel.refreshBalance() }
+    // Listening keeps the balances watched while one is on screen, with Address Activity notifications off too (iOS watches always)
+    LaunchedEffect(Unit) { walletViewModel.ownAddressUtxoActivity.collect { } }
     BalanceLabelRow(balance, modifier)
 }
 
@@ -12272,10 +12313,10 @@ private enum class ConnectionPage {
     val icon: ImageVector
         get() = when (this) {
             INDEXER -> com.kachat.app.ui.theme.IosSymbols.BellBadge
-            NODE -> Icons.Default.Dns
+            NODE -> com.kachat.app.ui.theme.IosSymbols.ServerRack
             DOMAINS -> Icons.Default.AlternateEmail
-            EXPLORER -> Icons.Default.Explore
-            TRESTLY -> Icons.Default.MonetizationOn
+            EXPLORER -> Icons.Outlined.Explore
+            TRESTLY -> com.kachat.app.ui.theme.IosSymbols.DollarsignCircle
         }
 
     /** Only the node screen saves as you pick (the picker and the address book). */
@@ -12314,6 +12355,11 @@ fun ConnectionSettingsScreen(
     // Nil: the cards. Set: that connection's own screen.
     var openedPageName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openedPage = openedPageName?.let { name -> ConnectionPage.entries.firstOrNull { it.name == name } }
+    // Each address keeps its edit until Save; it starts from what's saved (iOS `loadCurrentSettings`).
+    var indexerField by remember(indexerUrl) { mutableStateOf(indexerUrl) }
+    var pushField by remember(pushIndexerUrl) { mutableStateOf(pushIndexerUrl) }
+    var namesField by remember(kachatNamesIndexerUrl) { mutableStateOf(kachatNamesIndexerUrl) }
+    var kaspaRestField by remember(kaspaRestApiUrl) { mutableStateOf(kaspaRestApiUrl) }
     // The Trestly field keeps its edit until Save; it starts from what's saved.
     var trestlyField by remember(trestlyApiUrl) { mutableStateOf(trestlyApiUrl) }
     // Trestly's site (iOS 148a5331 "Trestly Site"), kept per network until Save the same way.
@@ -12386,9 +12432,18 @@ fun ConnectionSettingsScreen(
                     com.kachat.app.repository.AppSettingsRepository.defaultTrestlyApiUrl(selectedNetwork),
                 )
             )
+        } else {
+            val urls = com.kachat.app.repository.ConnectionUrls(indexerField, pushField, namesField, kaspaRestField)
+            if (urls.hasCleartext) {
+                IosToasts.error(context.getString(R.string.nc_use_https))
+                return
+            }
+            viewModel.saveConnectionUrls(urls)
         }
         openedPageName = null
     }
+    /** What a blank indexer field shows: testnet has no KaChat indexer (iOS `indexerPlaceholder`). */
+    val indexerPlaceholder: (String) -> String = { if (selectedNetwork == com.kachat.app.util.KaspaNetwork.Type.TESTNET) "https://" else it }
 
     Scaffold(
         containerColor = LocalAppColors.current.background,
@@ -12420,11 +12475,17 @@ fun ConnectionSettingsScreen(
                 // a wallet-only account reads none of them (iOS 5.6)
                 footer = if (com.kachat.app.services.WalletOnly.on.collectAsState().value) null else stringResource(R.string.shell_message_indexer_footer),
             ) {
-                ConnectionUrlField(label = stringResource(R.string.indexer_url), value = indexerUrl)
+                ConnectionUrlField(
+                    stringResource(R.string.indexer_url), indexerField, { indexerField = it },
+                    indexerPlaceholder(com.kachat.app.repository.AppSettingsRepository.DEFAULT_INDEXER_URL),
+                )
             }
 
             SettingsFormSection(title = stringResource(R.string.push_registration)) {
-                ConnectionUrlField(label = stringResource(R.string.push_indexer_url), value = pushIndexerUrl)
+                ConnectionUrlField(
+                    stringResource(R.string.push_indexer_url), pushField, { pushField = it },
+                    indexerPlaceholder(com.kachat.app.repository.AppSettingsRepository.DEFAULT_PUSH_INDEXER_URL),
+                )
             }
 
             // Verbose API Logging lives in Settings > Diagnostics, as on iOS.
@@ -12439,15 +12500,20 @@ fun ConnectionSettingsScreen(
             SettingsFormSection(title = stringResource(R.string.kn_kachat_names)) {
                 // Its own field, apart from the message indexer (iOS 7abc06e). Names come from
                 // here when it serves this network's registry and is caught up, else straight
-                // from the chain (KachatNamesRegistry). Shown as the other indexer URLs here are:
-                // read-only, in the .kas rows' style (iOS 955220b).
-                ConnectionUrlField(label = stringResource(R.string.kachat_names_indexer_url), value = kachatNamesIndexerUrl.trim().trimEnd('/'))
+                // from the chain (KachatNamesRegistry).
+                ConnectionUrlField(
+                    stringResource(R.string.kachat_names_indexer_url), namesField, { namesField = it },
+                    indexerPlaceholder(com.kachat.app.repository.AppSettingsRepository.DEFAULT_INDEXER_URL),
+                )
             }
             // No "Other Domains": K reads no other name service (iOS 518fdc8c, .kachat only).
             }
             ConnectionPage.EXPLORER -> {
             SettingsFormSection(title = stringResource(R.string.kaspa_explorer_api)) {
-                ConnectionUrlField(label = stringResource(R.string.kaspa_rest_api_url), value = kaspaRestApiUrl)
+                ConnectionUrlField(
+                    stringResource(R.string.kaspa_rest_api_url), kaspaRestField, { kaspaRestField = it },
+                    com.kachat.app.repository.AppSettingsRepository.defaultKaspaRestUrl(selectedNetwork),
+                )
             }
             }
             ConnectionPage.TRESTLY -> {
@@ -12456,41 +12522,10 @@ fun ConnectionSettingsScreen(
                 title = stringResource(R.string.kusdt_balances),
                 footer = stringResource(R.string.trestly_url_footer),
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.trestly_api_url), color = LocalAppColors.current.textSecondary, fontSize = 12.sp)
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = trestlyField,
-                        onValueChange = { trestlyField = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = LocalAppColors.current.textPrimary,
-                            fontSize = 17.sp,
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                            autoCorrect = false,
-                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { inner ->
-                            if (trestlyField.isEmpty()) {
-                                Text(
-                                    com.kachat.app.repository.AppSettingsRepository.defaultTrestlyApiUrl(selectedNetwork),
-                                    color = LocalAppColors.current.textTertiary,
-                                    fontSize = 17.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                            inner()
-                        },
-                    )
-                    // Inline red caption while it holds an http:// value (iOS `httpsInlineError`).
-                    if (com.kachat.app.viewmodels.TrestlySettingsViewModel.isCleartextHttp(trestlyField)) {
-                        Text(stringResource(R.string.nc_use_https), color = LocalAppColors.current.danger, fontSize = 12.sp)
-                    }
-                }
+                ConnectionUrlField(
+                    stringResource(R.string.trestly_api_url), trestlyField, { trestlyField = it },
+                    com.kachat.app.repository.AppSettingsRepository.defaultTrestlyApiUrl(selectedNetwork),
+                )
             }
             // The site Swap Stablecoins shows inside KaChat (iOS 148a5331 "Trestly Site").
             com.kachat.app.ui.screens.tokens.TrestlySiteUrlSection(
@@ -12508,24 +12543,33 @@ fun ConnectionSettingsScreen(
 
 }
 
-/** Read-only for now — editing these let a mistyped URL crash the whole app (fixed at the NetworkService layer too, but not editable at all is safer). */
+/** One server address of Connection Settings (iOS `ConnectionSettingsView`'s fields): its name over it, the body font monospaced,
+ *  [placeholder] while it's blank, and a red line while it asks for cleartext http, which Save refuses. */
 @Composable
-fun ConnectionUrlField(label: String, value: String, onClick: (() -> Unit)? = null) {
-    Column(
-        modifier = Modifier
-            .let { if (onClick != null) it.clickable { onClick() } else it }
-            .padding(16.dp)
-    ) {
-        Text(label, color = LocalAppColors.current.textSecondary, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(6.dp))
-        // iOS shows an address in the body font, monospaced. An empty one (testnet's indexers,
-        // which have no default) shows iOS's field hint, "https://" (iOS fc4aedb8).
-        Text(
-            text = value.ifBlank { "https://" },
-            color = if (value.isBlank()) LocalAppColors.current.textTertiary else LocalAppColors.current.textPrimary,
-            fontSize = 17.sp,
-            fontFamily = FontFamily.Monospace,
+fun ConnectionUrlField(label: String, value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val colors = LocalAppColors.current
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = colors.textSecondary, fontSize = 12.sp)
+        androidx.compose.foundation.text.BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontFamily = FontFamily.Monospace),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                autoCorrect = false,
+                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                if (value.isEmpty()) Text(placeholder, color = colors.textTertiary, fontSize = 17.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                inner()
+            },
         )
+        if (com.kachat.app.viewmodels.TrestlySettingsViewModel.isCleartextHttp(value)) {
+            Text(stringResource(R.string.nc_use_https), color = colors.danger, fontSize = 12.sp)
+        }
     }
 }
 
@@ -13585,13 +13629,13 @@ fun GroupChatCreationFields(
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        Icons.Default.PhotoCamera,
+                        androidx.compose.material.icons.Icons.Outlined.PhotoCamera,
                         contentDescription = null,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        "Add\nPhoto",
+                        stringResource(R.string.s561_add_photo),
                         color = colors.textSecondary,
                         fontSize = 9.sp,
                         textAlign = TextAlign.Center,
@@ -14062,7 +14106,7 @@ fun ChatInfoScreen(
                     // the bot's link alone, copied: pasted in a chat or a post it's the bot's card (owner, 2026-12-10)
                     if (botShareUrl != null) InfoSectionCard(
                         title = stringResource(R.string.share),
-                        icon = Icons.Default.IosShare,
+                        icon = com.kachat.app.ui.theme.IosSymbols.SquareAndArrowUp,
                         // it acts right here: no chevron
                         trailing = {},
                     ) {
@@ -14725,6 +14769,8 @@ internal fun ChatNavBar(
     modifier: Modifier = Modifier,
     /** Not while a reply is written: only the X ends it (iOS 0cfb9cd4). */
     showsBack: Boolean = true,
+    /** The composer has the keyboard: iOS's Back is the accent colour then. Read only at the arrow. */
+    typing: State<Boolean>? = null,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -14736,7 +14782,7 @@ internal fun ChatNavBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showsBack) ToolbarGlassGroup {
-            ToolbarIconButton(Icons.Filled.ArrowBackIosNew, stringResource(R.string.back), onBack, iconSize = 20.dp, tint = LocalAppColors.current.textPrimary)
+            ToolbarIconButton(Icons.Filled.ArrowBackIosNew, stringResource(R.string.back), onBack, iconSize = 20.dp, tint = if (typing?.value == true) KaspaTeal else LocalAppColors.current.textPrimary)
         }
         Spacer(Modifier.weight(1f))
         Row(

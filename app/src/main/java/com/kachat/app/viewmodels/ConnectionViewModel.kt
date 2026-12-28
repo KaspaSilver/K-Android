@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -94,6 +95,7 @@ class ConnectionViewModel @Inject constructor(
     private val networkService: com.kachat.app.services.NetworkService,
     private val pushState: com.kachat.app.services.PushState,
     private val pushRegistrationManager: dagger.Lazy<com.kachat.app.services.PushRegistrationManager>,
+    private val kachatRegistry: dagger.Lazy<com.kachat.app.services.kachatnames.KachatNamesRegistry>,
 ) : ViewModel() {
 
     /** A pinned node K can't use (a ws:// node on a public host), for Connection Status's Pinned Node: Not Used row
@@ -101,11 +103,11 @@ class ConnectionViewModel @Inject constructor(
     val unusablePinnedNode: StateFlow<String?> = nodePoolManager.unusablePinnedNode
 
     /** Push registration's state for Connection Status (iOS 1c54aa68 `pushStatusRows`, audit 2026-12-10-5 L6): null
-     *  while K's notifications are off or this network has no push service, when the row isn't shown. */
+     *  while K's notifications are off, when the row isn't shown; Not Registered on a network with no push service. */
     val pushStatus: StateFlow<PushRowStatus?> = combine(
-        settings.notificationsEnabled, settings.pushIndexerUrl, pushState.pushActive, pushState.diagnostics,
-    ) { enabled, pushUrl, active, diagnostics ->
-        if (!enabled || pushUrl.isBlank()) null else pushRowStatus(active, diagnostics)
+        settings.notificationsEnabled, pushState.pushActive, pushState.diagnostics,
+    ) { enabled, active, diagnostics ->
+        if (!enabled) null else pushRowStatus(active, diagnostics)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _isRetryingPush = MutableStateFlow(false)
@@ -296,7 +298,22 @@ class ConnectionViewModel @Inject constructor(
      *  own connection settings, happens at the next launch (iOS `SettingsViewModel.switchNetwork(to:)`,
      *  e6f664f). Choosing the running network again cancels it. */
     fun switchNetwork(to: com.kachat.app.util.KaspaNetwork.Type) { viewModelScope.launch { settings.switchNetwork(to) } }
-    fun setIndexerUrl(value: String) { viewModelScope.launch { settings.setIndexerUrl(value) } }
+    /** Connection Settings' Save: the server addresses, each with https:// in front (iOS `saveSettings`). A new names indexer is
+     *  checked right away, not at the next stale refresh, so names show from it as soon as Save is tapped. */
+    fun saveConnectionUrls(urls: com.kachat.app.repository.ConnectionUrls) {
+        viewModelScope.launch {
+            val before = settings.kachatNamesIndexerUrl.first()
+            settings.setConnectionUrls(urls.normalized())
+            if (settings.kachatNamesIndexerUrl.first() == before) return@launch
+            try {
+                kachatRegistry.get().refresh()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("ConnectionViewModel", "Names couldn't be read from the new indexer", e)
+            }
+        }
+    }
 
     fun setTrustedNodeAddress(value: String) { viewModelScope.launch { settings.setTrustedNodeAddress(value) } }
     fun setVerboseApiLogging(value: Boolean) { viewModelScope.launch { settings.setVerboseApiLogging(value) } }

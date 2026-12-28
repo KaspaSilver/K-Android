@@ -25,9 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -413,7 +411,7 @@ private fun SwipeUpBar(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
-                if (armed) Icons.Default.Check else Icons.Default.KeyboardArrowUp,
+                if (armed) Icons.Default.Check else com.kachat.app.ui.theme.IosSymbols.ChevronUpBold,
                 contentDescription = null,
                 tint = Color.Black,
                 modifier = Modifier.size(20.dp),
@@ -494,7 +492,7 @@ private fun SendProgressScreen(
             // iOS hourglass.circle.fill: black on orange
             androidx.compose.animation.AnimatedVisibility(visible = waiting != null && !done, enter = scaleIn(initialScale = 0.4f) + fadeIn()) {
                 Box(Modifier.size(72.dp).background(SlowSendOrange, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = Color.Black, modifier = Modifier.size(40.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = Color.Black, modifier = Modifier.size(40.dp))
                 }
             }
             androidx.compose.animation.AnimatedVisibility(visible = failure != null && !done && waiting == null, enter = scaleIn(initialScale = 0.4f) + fadeIn()) {

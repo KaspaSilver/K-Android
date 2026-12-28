@@ -24,20 +24,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.People
@@ -45,7 +42,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -498,7 +494,7 @@ fun WaitingPeriodsScreen(
 
     when (val shown = page) {
         is VaultPage.History -> {
-            VaultHistoryScreen(shown.vault, manager, explorer, onBack = { page = null })
+            com.kachat.app.ui.theme.PageColors(white = false) { VaultHistoryScreen(shown.vault, manager, explorer, onBack = { page = null }) }
             return
         }
         VaultPage.Details -> {
@@ -511,13 +507,13 @@ fun WaitingPeriodsScreen(
             return
         }
         VaultPage.Addresses -> {
-            VaultAddressesScreen(
+            com.kachat.app.ui.theme.PageColors(white = false) { VaultAddressesScreen(
                 vaults.map { vault ->
                     VaultAddressesVault(vault.raw, WaitingPeriodText.title(vault.wait), lines = { manager.addressLines(vault) }, balances = { manager.addressBalances(vault) })
                 },
                 note = vs(R.string.vault56_addresses_note, "All 1,000 addresses this vault can use. Opening this page checks them all, and any Kaspa found is part of your vault again. To add Kaspa, always use Receive."),
                 explorer = explorer, onBack = { page = null },
-            )
+            ) }
             return
         }
         null -> Unit
@@ -582,7 +578,7 @@ fun WaitingPeriodsScreen(
         // everything that isn't one vault's, in one button, with no vault yet too (owner, 2026-12-16 and 2026-12-17)
         if (hasVaults || !WaitingPeriodManager.IS_COMING_SOON || hasDetails) {
             FloatingActionMenu(
-                label = vs(R.string.vault56_vault_actions, "Vault Actions"), items = options, icon = Icons.Filled.Tune, width = 280.dp,
+                label = vs(R.string.vault56_vault_actions, "Vault Actions"), items = options, icon = com.kachat.app.ui.theme.IosSymbols.SliderHorizontal3, width = 280.dp,
                 bottomInset = dockInset, pillTitle = if (isScanning) vs(R.string.vault56_scanning, "Scanning…") else vs(R.string.vault56_vault_actions, "Vault Actions"),
                 isBusy = isScanning,
             )
@@ -620,13 +616,13 @@ fun WaitingPeriodsScreen(
             listOfNotNull(
                 // none on the last rule: there's no address after it (iOS 953af3a1, audit 2026-12-21 L-Vaults)
                 if ((hold?.index ?: 0) < com.kachat.app.services.covenants.WaitingPeriod.CHAIN_LENGTH - 1) {
-                    FloatingActionItem(vs(R.string.vault56_put_back, "Put Back in Vault"), Icons.AutoMirrored.Filled.Undo) { hold?.let { open(VaultSheet.Back(it)) } }
+                    FloatingActionItem(vs(R.string.vault56_put_back, "Put Back in Vault"), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward) { hold?.let { open(VaultSheet.Back(it)) } }
                 } else {
                     null
                 },
                 FloatingActionItem(vs(R.string.vault56_send_to_safe, "Send to Safe Address"), com.kachat.app.ui.theme.IosSymbols.LockShield, isDestructive = true) { hold?.let { open(VaultSheet.Cancel(it)) } },
                 if (hold?.stray == true) FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true)
-                else FloatingActionItem(vs(R.string.vault56_let_it_go, "Let It Go Ahead"), Icons.Filled.HourglassEmpty, startsGroup = true),
+                else FloatingActionItem(vs(R.string.vault56_let_it_go, "Let It Go Ahead"), com.kachat.app.ui.theme.IosSymbols.Hourglass, startsGroup = true),
             )
         },
         onDone = { cancelling = null },
@@ -729,7 +725,7 @@ private fun VaultIntro(modifier: Modifier) {
         ) {
             if (icon > 0.dp) {
                 Box(Modifier.padding(top = if (icon > 70.dp) 12.dp else 4.dp).size(icon).background(KaspaTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(com.kachat.app.ui.theme.IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(icon * 0.42f)) // iOS "lock.shield.fill"
+                    Icon(com.kachat.app.ui.theme.IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(icon * 0.5f)) // iOS "lock.shield.fill"
                 }
             }
             Text(vs(R.string.vault56_intro_title, "A Timed Vault for Your Kaspa"), color = colors.textPrimary, fontSize = if (tight) 20.sp else 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -738,11 +734,11 @@ private fun VaultIntro(modifier: Modifier) {
                 Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(horizontal = if (tight) 12.dp else 16.dp, vertical = if (tight) 10.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (icon > 70.dp) 14.dp else if (tight) 5.dp else 10.dp),
             ) {
-                IntroPoint(Icons.Filled.HourglassEmpty, vs(R.string.vault56_intro_waits, "Every withdrawal waits first, from 10 minutes to 30 days."), size)
+                IntroPoint(com.kachat.app.ui.theme.IosSymbols.Hourglass, vs(R.string.vault56_intro_waits, "Every withdrawal waits first, from 10 minutes to 30 days."), size)
                 IntroPoint(com.kachat.app.ui.theme.IosSymbols.KeyFill, vs(R.string.vault56_intro_phrase, "Your 12-word Recovery Phrase can stop one, or send it right away. Keep it apart from your account's words."), size)
                 IntroPoint(Icons.Filled.VerifiedUser, vs(R.string.vault56_intro_phone, "Someone with your phone or your words can't get your Kaspa out before you stop them."), size)
                 IntroPoint(com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill, vs(R.string.vault56_intro_trusted, "If you lose your Recovery Phrase, everything can go to your Trusted Address."), size)
-                IntroPoint(Icons.Filled.RadioButtonChecked, vs(R.string.vault56_backup_note, "About 10 KAS is kept on chain as a backup, so your account's words alone restore your vaults. It comes back when you reset."), size)
+                IntroPoint(com.kachat.app.ui.theme.IosSymbols.SmallcircleFilledCircle, vs(R.string.vault56_backup_note, "About 10 KAS is kept on chain as a backup, so your account's words alone restore your vaults. It comes back when you reset."), size)
             }
         }
     }
@@ -862,7 +858,7 @@ private fun HoldCard(hold: WaitingPeriodHold, title: String, now: Long, isBusy: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             KachatFitText(WaitingPeriodText.amount(hold.sompi), color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, minScale = 0.6f, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(20.dp))
+            Icon(com.kachat.app.ui.theme.IosSymbols.Hourglass, contentDescription = null, tint = colors.warning, modifier = Modifier.size(20.dp))
         }
         if (hold.stray == true) {
             Text(stringResource(R.string.s561_move_note), color = colors.textSecondary, fontSize = 15.sp)
@@ -1010,7 +1006,7 @@ private fun MoveRow(move: WaitingPeriodManager.VaultMove, titles: Map<String, St
     }
     val icon = when {
         isIn -> Icons.Filled.ArrowDownward
-        kind == WaitingPeriodManager.VaultMove.Kind.STARTED -> Icons.Filled.HourglassEmpty
+        kind == WaitingPeriodManager.VaultMove.Kind.STARTED -> com.kachat.app.ui.theme.IosSymbols.Hourglass
         stays -> Icons.Filled.SwapVert
         else -> Icons.Filled.ArrowUpward
     }
@@ -1186,7 +1182,7 @@ private fun PastRow(hold: WaitingPeriodHold, title: String, onClick: () -> Unit)
                 when (outcome) {
                     WaitingPeriodHold.End.SENT -> Icons.Filled.Check
                     WaitingPeriodHold.End.ESCAPED -> Icons.Filled.ArrowOutward
-                    WaitingPeriodHold.End.BACK -> Icons.AutoMirrored.Filled.Undo
+                    WaitingPeriodHold.End.BACK -> com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward
                     else -> com.kachat.app.ui.theme.IosSymbols.LockShieldFill // iOS "lock.shield.fill"
                 },
                 contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp),

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Oda</string>
+    <string name="s561_add_photo">Fotoğraf\nEkle</string>
+    <string name="s561_share_hide_footer">Paylaşmak, bu odanın bağlantısını içeren bir daveti kopyalar; sohbete veya gönderiye yapıştırabilirsiniz. Gizleme odaya özeldir: burada gizlenen biri diğer tüm odalarda görünmeye devam eder.</string>
+</resources>

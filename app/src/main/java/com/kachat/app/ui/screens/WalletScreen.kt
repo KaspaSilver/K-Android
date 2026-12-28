@@ -15,10 +15,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -323,7 +321,8 @@ fun WalletScreen(
                 // The eye hides every amount on this screen but Kaspa's price (iOS 217f59ed, owner 2026-12-09).
                 actions = {
                     ToolbarIconButton(
-                        if (walletValuesHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        if (walletValuesHidden) com.kachat.app.ui.theme.IosSymbols.EyeSlash else com.kachat.app.ui.theme.IosSymbols.Eye,
+                        iconSize = 27.dp,
                         contentDescription = if (walletValuesHidden) stringResource(R.string.shell54_show_amounts) else stringResource(R.string.shell54_hide_amounts),
                         onClick = {
                             haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
@@ -428,7 +427,7 @@ fun WalletScreen(
                         ) {
                             WalletSquare(
                                 title = stringResource(R.string.portfolio),
-                                icon = Icons.Outlined.PieChart,
+                                icon = com.kachat.app.ui.theme.IosSymbols.ChartPie,
                                 detail = walletPortfolioValueText(portfolioViewModel),
                                 onClick = { navController.navigate(WalletRoutes.PORTFOLIO) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -512,7 +511,7 @@ fun WalletScreen(
                 faucetBalanceBefore = viewModel.balanceSompi.value.takeIf { viewModel.knownChattingSompi.value != null }
                 showFaucet = true
             },
-            icon = Icons.Filled.SwapVert,
+            icon = com.kachat.app.ui.theme.IosSymbols.ArrowUpArrowDown,
             width = 264.dp,
             bottomInset = dockInset,
             pillTitle = stringResource(R.string.a51wallet_transact),

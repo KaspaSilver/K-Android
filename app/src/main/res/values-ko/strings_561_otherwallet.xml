@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">다른 주소의 Kaspa</string>
+    <string name="s561_move">이 계정으로 옮기기</string>
+    <string name="s561_stays_hint">주소 관리에 그대로 있습니다.</string>
+    <string name="s561_moving">옮기는 금액</string>
+    <string name="s561_import_one">이 단어의 다른 주소 1개에도 %1$s가 있습니다. 이전에 쓰던 지갑의 것으로 보입니다. 가져온 뒤 이 계정으로 옮길 수 있습니다.</string>
+    <string name="s561_import_many">이 단어의 다른 주소 %2$d개에도 %1$s가 있습니다. 이전에 쓰던 지갑의 것으로 보입니다. 가져온 뒤 이 계정으로 옮길 수 있습니다.</string>
+    <string name="s561_found_one">이 단어의 다른 주소 1개에도 %1$s가 있습니다. 이전에 쓰던 지갑의 것으로 보입니다.</string>
+    <string name="s561_found_many">이 단어의 다른 주소 %2$d개에도 %1$s가 있습니다. 이전에 쓰던 지갑의 것으로 보입니다.</string>
+    <string name="s561_ecdsa">이 단어의 ECDSA 주소에도 %1$s가 있지만 K에서 쓸 수 없는 종류입니다. 여기로 가져오려면 이전에 쓰던 지갑에서 K의 주소로 보내세요.</string>
+    <string name="s561_discovered">다른 지갑의 주소에서 Kaspa를 찾았습니다.</string>
+    <string name="s561_account_changed">계정이 바뀌어 아무것도 전송되지 않았습니다.</string>
+    <string name="s561_nothing_left">해당 주소에 옮길 Kaspa가 더 이상 없습니다.</string>
+    <string name="s561_no_fresh">새 주소를 가져오지 못했습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="s561_changed">해당 주소의 Kaspa가 바뀌었습니다. 아무것도 보내지 않았습니다. 다시 시도해 지금 상태를 확인하세요.</string>
+    <string name="s561_ties">옮기면 이 주소들이 체인에서 서로 연결되며 누구나 볼 수 있습니다.</string>
+    <string name="s561_stays">%1$s는 그대로 남습니다. 옮기는 비용이 금액보다 크거나 아직 사용할 수 없습니다.</string>
+    <string name="s561_lands">도착하면 주소 관리에 표시됩니다.</string>
+    <string name="s561_change_address">잔돈 주소 #%1$d</string>
+    <string name="s561_receive_address">받기 주소 #%1$d</string>
+    <string name="s561_more_addresses">주소 %1$d개 더</string>
+</resources>

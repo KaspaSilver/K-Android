@@ -24,12 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
@@ -46,7 +44,6 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -320,7 +317,7 @@ fun InheritanceScreen(
         }
         // Timed Vaults' own pages, as the iPhone's (`VaultBackupList`, `VaultAddressesView`)
         InheritancePage.Backup -> InheritanceBackupScreen(manager, explorer, onBack = { page = InheritancePage.Details })
-        InheritancePage.Addresses -> VaultAddressesScreen(
+        InheritancePage.Addresses -> com.kachat.app.ui.theme.PageColors(white = false) { VaultAddressesScreen(
             vaults.map { id ->
                 VaultAddressesVault(
                     id.raw, InheritanceText.title(id),
@@ -329,8 +326,8 @@ fun InheritanceScreen(
                 )
             },
             note = stringResource(R.string.inh56_addresses_note), explorer = explorer, onBack = { page = null },
-        )
-        is InheritancePage.History -> InheritanceHistoryScreen(manager, shown.id, onBack = { page = null })
+        ) }
+        is InheritancePage.History -> com.kachat.app.ui.theme.PageColors(white = false) { InheritanceHistoryScreen(manager, shown.id, onBack = { page = null }) }
         null -> Box(Modifier.fillMaxSize()) {
             CovenantPage(title = stringResource(R.string.inh56_inheritance_vaults), onBack = onBack) {
                 if (isEmpty) {
@@ -381,7 +378,7 @@ fun InheritanceScreen(
                 FloatingActionMenu(
                     label = stringResource(R.string.inh56_vault_actions),
                     items = options,
-                    icon = Icons.Filled.Tune,
+                    icon = com.kachat.app.ui.theme.IosSymbols.SliderHorizontal3,
                     width = 300.dp,
                     bottomInset = dockInset,
                     pillTitle = stringResource(if (isScanning) R.string.inh56_scanning else R.string.inh56_vault_actions),
@@ -413,7 +410,7 @@ fun InheritanceScreen(
         question = ending?.let { PanelMenu.Question(context.getString(R.string.inh56_end_early_question), context.getString(R.string.inh56_end_early_note)) },
         choices = ending.let { id ->
             listOf(
-                FloatingActionItem(context.getString(R.string.inh56_end_early), Icons.AutoMirrored.Filled.Undo, isDestructive = true) { id?.let { open(InheritanceSheet.End(it)) } },
+                FloatingActionItem(context.getString(R.string.inh56_end_early), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, isDestructive = true) { id?.let { open(InheritanceSheet.End(it)) } },
                 FloatingActionItem(context.getString(R.string.cancel), Icons.Filled.Close, startsGroup = true), // iOS "xmark"
             )
         },
@@ -480,12 +477,12 @@ private fun InheritanceIntro(modifier: Modifier) {
         }
         Text(stringResource(R.string.inh56_leave_your_kaspa), color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Column(Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Point(Icons.Filled.HourglassEmpty, stringResource(R.string.inh56_point_limit))
+            Point(com.kachat.app.ui.theme.IosSymbols.Hourglass, stringResource(R.string.inh56_point_limit))
             Point(Icons.Filled.CheckCircle, stringResource(R.string.inh56_point_check_in))
             Point(com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill, stringResource(R.string.inh56_point_trusted))
-            Point(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.inh56_point_end_early))
+            Point(com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, stringResource(R.string.inh56_point_end_early))
             Point(Icons.Filled.Search, stringResource(R.string.inh56_point_nothing_to_hand))
-            Point(Icons.Filled.RadioButtonChecked, stringResource(R.string.inh56_point_backup))
+            Point(com.kachat.app.ui.theme.IosSymbols.SmallcircleFilledCircle, stringResource(R.string.inh56_point_backup))
         }
     }
 }
@@ -545,7 +542,7 @@ private fun VaultCard(
         Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             AddressCardActionButton(stringResource(R.string.inh56_check_in), Icons.Outlined.CheckCircle, enabled = holds, onClick = onCheckIn)
             AddressCardActionButton(stringResource(R.string.inh56_receive), Icons.Filled.ArrowDownward, onClick = onReceive)
-            AddressCardActionButton(stringResource(R.string.inh56_end_early), Icons.AutoMirrored.Filled.Undo, enabled = holds, onClick = onEnd)
+            AddressCardActionButton(stringResource(R.string.inh56_end_early), com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, enabled = holds, onClick = onEnd)
         }
         if (ended > 0) {
             Text(
@@ -553,10 +550,14 @@ private fun VaultCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable(role = Role.Button, onClick = onClaim),
             )
         }
-        Text(
-            stringResource(R.string.inh56_tap_for_history) + " ›", color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.inh56_tap_for_history), color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -1200,7 +1201,7 @@ private fun InheritanceDetailsScreen(manager: InheritanceManager, onBack: () -> 
                 item(key = "reset") {
                     Column(Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                            Icon(com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
                             Text(stringResource(R.string.inh56_reset_address), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Icon(
                                 Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.inh56_copy_address), tint = KaspaTeal,
@@ -1243,9 +1244,9 @@ private fun InheritanceBackupScreen(manager: InheritanceManager, explorer: com.k
         manager.backupLines()?.map { line ->
             val vault = line.vault
             if (vault == null) {
-                VaultBackupLine(line.id, Icons.AutoMirrored.Filled.Undo, context.getString(R.string.inh56_reset_address), context.getString(R.string.inh56_backup_reset_detail), line.coins)
+                VaultBackupLine(line.id, com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, context.getString(R.string.inh56_reset_address), context.getString(R.string.inh56_backup_reset_detail), line.coins)
             } else {
-                VaultBackupLine(line.id, Icons.Filled.HourglassEmpty, InheritanceText.title(vault), context.getString(R.string.inh56_backup_vault_detail), line.coins)
+                VaultBackupLine(line.id, com.kachat.app.ui.theme.IosSymbols.Hourglass, InheritanceText.title(vault), context.getString(R.string.inh56_backup_vault_detail), line.coins)
             }
         }
     }
@@ -1325,7 +1326,7 @@ private fun InheritanceReset(manager: InheritanceManager, onClose: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().sendKaspaGlass(18.dp).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                Icon(com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
                 Text(stringResource(R.string.inh56_reset_backup_back), color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
             }
             // Timed Vaults' own (iOS `VaultLossWarning`): what's lost, and a tick that it's understood

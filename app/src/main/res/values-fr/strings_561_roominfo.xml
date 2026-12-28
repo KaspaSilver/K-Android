@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Salon</string>
+    <string name="s561_add_photo">Ajouter\nune photo</string>
+    <string name="s561_share_hide_footer">Le partage copie une invitation avec un lien vers ce salon, prête à coller dans une discussion ou un post. Le masquage est propre à chaque salon : quelqu\'un de masqué ici apparaît toujours dans tous les autres salons.</string>
+</resources>

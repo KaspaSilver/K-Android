@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.ui.screens.KachatFitText
 import com.kachat.app.ui.screens.toolbarGlass
+import com.kachat.app.ui.screens.explorer.explorerRedacted
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.IosHaptic
@@ -120,7 +121,7 @@ fun <T> CycleCapsuleButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Filled.Sync, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+        Icon(com.kachat.app.ui.theme.IosSymbols.ArrowTriangle2Circlepath, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp).explorerRedacted(KaspaTeal, image = true))
         AnimatedContent(
             targetState = selection,
             transitionSpec = {
@@ -128,6 +129,7 @@ fun <T> CycleCapsuleButton(
                     fadeOut(tween(CycleButtons.FADE_MILLIS, easing = FastOutSlowInEasing))
             },
             label = "cycleTitle",
+            modifier = Modifier.explorerRedacted(KaspaTeal),
         ) { shown ->
             KachatFitText(
                 title(shown),

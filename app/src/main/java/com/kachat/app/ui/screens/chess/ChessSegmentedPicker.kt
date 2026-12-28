@@ -1,7 +1,7 @@
 package com.kachat.app.ui.screens.chess
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,8 +22,7 @@ import com.kachat.app.ui.theme.LocalAppColors
 
 /**
  * iOS 26's segmented Picker: a 32-high capsule track (systemFill grey) with the chosen segment on
- * a raised capsule thumb, the labels 14pt. KaPlay drew it with KaPost's `KaPostsSegmentedPicker`;
- * the chess screens keep their own copy, so they don't depend on KaPost's files.
+ * a raised capsule thumb, the labels 14pt. The whole app's segmented pickers draw with it.
  */
 @Composable
 internal fun ChessSegmentedPicker(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -44,7 +44,7 @@ internal fun ChessSegmentedPicker(titles: List<String>, selected: Int, onSelect:
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(50))
                     .background(if (active) thumb else Color.Transparent)
-                    .clickable { onSelect(index) },
+                    .selectable(selected = active, role = Role.Tab) { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

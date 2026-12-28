@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa على عناوين تانية</string>
+    <string name="s561_move">انقله للحساب ده</string>
+    <string name="s561_stays_hint">هيفضل في إدارة العناوين.</string>
+    <string name="s561_moving">إنت بتنقل</string>
+    <string name="s561_import_one">الكلمات دي عليها كمان %1$s على عنوان تاني، غالبًا من المحفظة اللي كنت بتستخدمها قبل كده. تقدر تنقله للحساب ده بعد الاستيراد.</string>
+    <string name="s561_import_many">الكلمات دي عليها كمان %1$s على عناوين تانية (%2$d)، غالبًا من المحفظة اللي كنت بتستخدمها قبل كده. تقدر تنقله للحساب ده بعد الاستيراد.</string>
+    <string name="s561_found_one">كلماتك عليها كمان %1$s على عنوان تاني، غالبًا من المحفظة اللي كنت بتستخدمها قبل كده.</string>
+    <string name="s561_found_many">كلماتك عليها كمان %1$s على عناوين تانية (%2$d)، غالبًا من المحفظة اللي كنت بتستخدمها قبل كده.</string>
+    <string name="s561_ecdsa">الكلمات دي عليها كمان %1$s على عناوين ECDSA، وده نوع K ميقدرش يستخدمه. عشان تجيبه هنا، ابعته من المحفظة اللي كنت بتستخدمها قبل كده لعنوان في K.</string>
+    <string name="s561_discovered">لقينا Kaspa على عناوين محفظة تانية.</string>
+    <string name="s561_account_changed">الحساب اتغير، فمفيش حاجة اتبعتت.</string>
+    <string name="s561_nothing_left">مبقاش فيه Kaspa يتنقل على العناوين دي.</string>
+    <string name="s561_no_fresh">معرفناش نجيب عنوان جديد. جرّب تاني بعد شوية.</string>
+    <string name="s561_changed">الـ Kaspa اللي على العناوين دي اتغيّر. مفيش حاجة اتبعتت. جرّب تاني عشان تشوف اللي عليها دلوقتي.</string>
+    <string name="s561_ties">نقله بيربط العناوين دي ببعض على السلسلة، وأي حد يقدر يشوف ده.</string>
+    <string name="s561_stays">%1$s هيفضل مكانه: نقله بيكلّف أكتر من قيمته، أو لسه مينفعش يتصرف.</string>
+    <string name="s561_lands">هيظهر في إدارة العناوين أول ما يوصل.</string>
+    <string name="s561_change_address">عنوان الباقي رقم %1$d</string>
+    <string name="s561_receive_address">عنوان الاستلام رقم %1$d</string>
+    <string name="s561_more_addresses">عناوين تانية: %1$d</string>
+</resources>

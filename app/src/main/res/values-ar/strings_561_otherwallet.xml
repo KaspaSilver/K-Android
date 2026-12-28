@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa في عناوين أخرى</string>
+    <string name="s561_move">النقل إلى هذا الحساب</string>
+    <string name="s561_stays_hint">يبقى في إدارة العناوين.</string>
+    <string name="s561_moving">أنت تنقل</string>
+    <string name="s561_import_one">هذه الكلمات تحمل أيضًا %1$s في عنوان آخر، على الأرجح من المحفظة التي كنت تستخدمها من قبل. يمكنك نقله إلى هذا الحساب بعد الاستيراد.</string>
+    <string name="s561_import_many">هذه الكلمات تحمل أيضًا %1$s في عناوين أخرى (%2$d)، على الأرجح من المحفظة التي كنت تستخدمها من قبل. يمكنك نقله إلى هذا الحساب بعد الاستيراد.</string>
+    <string name="s561_found_one">كلماتك تحمل أيضًا %1$s في عنوان آخر، على الأرجح من المحفظة التي كنت تستخدمها من قبل.</string>
+    <string name="s561_found_many">كلماتك تحمل أيضًا %1$s في عناوين أخرى (%2$d)، على الأرجح من المحفظة التي كنت تستخدمها من قبل.</string>
+    <string name="s561_ecdsa">هذه الكلمات تحمل أيضًا %1$s في عناوين ECDSA، وهو نوع لا يستطيع K استخدامه. لإحضاره إلى هنا، أرسله من المحفظة التي كنت تستخدمها من قبل إلى عنوان في K.</string>
+    <string name="s561_discovered">تم العثور على Kaspa في عناوين محفظة أخرى.</string>
+    <string name="s561_account_changed">تغيّر الحساب، لذا لم يُرسَل شيء.</string>
+    <string name="s561_nothing_left">لم يعد في تلك العناوين Kaspa لنقله.</string>
+    <string name="s561_no_fresh">تعذّر الحصول على عنوان جديد. حاول مرة أخرى بعد قليل.</string>
+    <string name="s561_changed">تغيّر ما في تلك العناوين من Kaspa. لم يُرسل شيء. حاول مرة أخرى لترى ما فيها الآن.</string>
+    <string name="s561_ties">نقله يربط هذه العناوين ببعضها على السلسلة، ويمكن لأي شخص رؤية ذلك.</string>
+    <string name="s561_stays">يبقى %1$s في مكانه: نقله يكلّف أكثر من قيمته، أو لا يمكن إنفاقه بعد.</string>
+    <string name="s561_lands">سيظهر في إدارة العناوين عند وصوله.</string>
+    <string name="s561_change_address">عنوان الباقي رقم %1$d</string>
+    <string name="s561_receive_address">عنوان الاستلام رقم %1$d</string>
+    <string name="s561_more_addresses">عناوين أخرى: %1$d</string>
+</resources>

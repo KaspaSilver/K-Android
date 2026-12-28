@@ -491,7 +491,7 @@ fun HelpGuidesSection(
         SettingsDivider(inset = 60.dp)
         HelpRow(
             // iOS person.text.rectangle
-            Icons.Outlined.Badge,
+            com.kachat.app.ui.theme.IosSymbols.PersonTextRectangle,
             stringResource(R.string.s561_usernames_guide),
             stringResource(R.string.s561_usernames_guide_note),
             onKachatNamesGuide,
@@ -521,18 +521,18 @@ private fun HelpRow(icon: ImageVector, label: String, subtitle: String, onClick:
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 21.dp),
     ) {
         // iOS helpRow: a 20pt icon in a 30pt frame, 14pt apart; subheadline semibold over caption.
         Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = KaspaTeal, modifier = Modifier.size(25.dp))
         }
         Spacer(modifier = Modifier.width(14.dp))
         androidx.compose.foundation.layout.Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
         }
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textSecondary, modifier = Modifier.size(24.dp))
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textTertiary, modifier = Modifier.size(24.dp))
     }
 }
 

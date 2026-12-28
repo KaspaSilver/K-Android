@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Stanza</string>
+    <string name="s561_add_photo">Aggiungi\nfoto</string>
+    <string name="s561_share_hide_footer">Condividere copia un invito con un link a questa stanza, pronto da incollare in una chat o in un post. Nascondere vale per stanza: chi è nascosto qui compare comunque in tutte le altre stanze.</string>
+</resources>

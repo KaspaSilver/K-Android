@@ -365,7 +365,7 @@ private fun ChoiceRow(
             .background(colors.surface)
             .border(
                 if (selected) 1.5.dp else 0.8.dp,
-                if (selected) KaspaTeal else Color.White.copy(alpha = 0.18f),
+                if (selected) KaspaTeal else com.kachat.app.ui.theme.KPalette.hairline,
                 shape,
             )
             .clickable(onClick = onClick)

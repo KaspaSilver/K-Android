@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
@@ -750,7 +749,7 @@ fun MultisigSignView(spendId: String, walletId: String, onDismiss: () -> Unit) {
                 // the list without it closes the screen
                 if (!isSending) live?.let { manager.delete(it.spend) }
             },
-            FloatingActionItem(stringResource(R.string.kn_keep), Icons.Filled.MoveToInbox),
+            FloatingActionItem(stringResource(R.string.kn_keep), com.kachat.app.ui.theme.IosSymbols.TrayAndArrowDown),
         ),
         onDone = { confirmsDelete = false },
     )

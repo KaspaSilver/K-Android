@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Sala</string>
+    <string name="s561_add_photo">Adicionar\nfoto</string>
+    <string name="s561_share_hide_footer">Compartilhar copia um convite com um link para esta sala, pronto para colar em um chat ou post. Ocultar vale por sala: quem está oculto aqui continua aparecendo nas outras salas.</string>
+</resources>

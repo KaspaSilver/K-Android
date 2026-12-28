@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Room</string>
+    <string name="s561_add_photo">Add\nPhoto</string>
+    <string name="s561_share_hide_footer">Sharing copies an invite with a link to this room, ready to paste in a chat or a post. Hiding is per room: someone hidden here still shows in every other room.</string>
+</resources>

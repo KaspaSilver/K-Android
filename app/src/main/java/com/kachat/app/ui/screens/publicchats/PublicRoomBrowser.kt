@@ -140,7 +140,8 @@ internal fun PublicRoomBrowserPage(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
+                    // iOS's list leaves a section's margin under the bar
+                    .padding(top = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 Column {
@@ -163,7 +164,7 @@ internal fun PublicRoomBrowserPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(Icons.Default.Language, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
+                        Icon(com.kachat.app.ui.theme.IosSymbols.Globe, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
                         Text(stringResource(R.string.roomsoptin_other_languages), color = colors.textPrimary, fontSize = 17.sp, modifier = Modifier.weight(1f))
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -225,8 +226,8 @@ private fun AddRoomRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .heightIn(min = 66.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

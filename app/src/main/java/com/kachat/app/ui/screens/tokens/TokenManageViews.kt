@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Search
@@ -671,7 +670,7 @@ private fun TokenManageAddressRow(
         nameAccessory = {
             // no chats on a wallet-only account (iOS 5.6)
             if (holding.isChatting && !com.kachat.app.services.WalletOnly.on.collectAsState().value) {
-                Icon(Icons.Filled.Forum, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
+                Icon(com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
             }
         },
         detail = {
@@ -783,6 +782,8 @@ fun TokenAddressVisibilityScreen(
     }
 
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
+        // the sheet's own colours, not the page's under it
+        val colors = LocalAppColors.current
         Column(Modifier.fillMaxSize().background(colors.background)) {
             IosSheetNavBar(
                 title = stringResource(R.string.token_address_visibility_title, token.symbol),
@@ -1102,8 +1103,8 @@ fun TokenAddressScreen(
                         val isFirst = row.id == rows.first().id
                         val isLast = row.id == rows.last().id
                         val shape = RoundedCornerShape(
-                            topStart = if (isFirst) 12.dp else 0.dp, topEnd = if (isFirst) 12.dp else 0.dp,
-                            bottomStart = if (isLast) 12.dp else 0.dp, bottomEnd = if (isLast) 12.dp else 0.dp,
+                            topStart = if (isFirst) 26.dp else 0.dp, topEnd = if (isFirst) 26.dp else 0.dp,
+                            bottomStart = if (isLast) 26.dp else 0.dp, bottomEnd = if (isLast) 26.dp else 0.dp,
                         )
                         Column(Modifier.clip(shape).background(colors.surface)) {
                             TokenActivityRow(

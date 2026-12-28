@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">অন্য ঠিকানায় Kaspa</string>
+    <string name="s561_move">এই অ্যাকাউন্টে সরান</string>
+    <string name="s561_stays_hint">এটি ঠিকানা পরিচালনায় থাকবে।</string>
+    <string name="s561_moving">আপনি সরাচ্ছেন</string>
+    <string name="s561_import_one">এই শব্দগুলোর আরও ১টি ঠিকানায় %1$s আছে, সম্ভবত আপনার আগের ওয়ালেট থেকে। ইমপোর্ট করার পর এটি এই অ্যাকাউন্টে সরাতে পারবেন।</string>
+    <string name="s561_import_many">এই শব্দগুলোর আরও %2$dটি ঠিকানায় %1$s আছে, সম্ভবত আপনার আগের ওয়ালেট থেকে। ইমপোর্ট করার পর এটি এই অ্যাকাউন্টে সরাতে পারবেন।</string>
+    <string name="s561_found_one">আপনার শব্দগুলোর আরও ১টি ঠিকানায় %1$s আছে, সম্ভবত আপনার আগের ওয়ালেট থেকে।</string>
+    <string name="s561_found_many">আপনার শব্দগুলোর আরও %2$dটি ঠিকানায় %1$s আছে, সম্ভবত আপনার আগের ওয়ালেট থেকে।</string>
+    <string name="s561_ecdsa">এই শব্দগুলোর ECDSA ঠিকানাতেও %1$s আছে, যে ধরনের ঠিকানা K ব্যবহার করতে পারে না। এখানে আনতে, আগের ওয়ালেট থেকে K-এর কোনো ঠিকানায় পাঠান।</string>
+    <string name="s561_discovered">অন্য ওয়ালেটের ঠিকানায় Kaspa পাওয়া গেছে।</string>
+    <string name="s561_account_changed">অ্যাকাউন্ট বদলে গেছে, তাই কিছুই পাঠানো হয়নি।</string>
+    <string name="s561_nothing_left">ওই ঠিকানাগুলোতে সরানোর মতো আর Kaspa নেই।</string>
+    <string name="s561_no_fresh">নতুন ঠিকানা পাওয়া যায়নি। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="s561_changed">ওই ঠিকানাগুলোর Kaspa বদলে গেছে। কিছুই পাঠানো হয়নি। এখন কী আছে দেখতে আবার চেষ্টা করুন।</string>
+    <string name="s561_ties">সরালে এই ঠিকানাগুলো চেইনে একে অপরের সঙ্গে যুক্ত হয়ে যায়, যা যে কেউ দেখতে পারে।</string>
+    <string name="s561_stays">%1$s যেখানে আছে সেখানেই থাকবে: সরানোর খরচ এর মূল্যের চেয়ে বেশি, অথবা এটি এখনও খরচ করা যায় না।</string>
+    <string name="s561_lands">পৌঁছালে এটি ঠিকানা পরিচালনায় দেখা যাবে।</string>
+    <string name="s561_change_address">চেঞ্জ ঠিকানা #%1$d</string>
+    <string name="s561_receive_address">গ্রহণের ঠিকানা #%1$d</string>
+    <string name="s561_more_addresses">আরও %1$dটি ঠিকানা</string>
+</resources>

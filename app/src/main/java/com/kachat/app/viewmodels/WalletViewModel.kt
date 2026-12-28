@@ -77,6 +77,8 @@ class WalletViewModel @Inject constructor(
     private val accountFeatureCleanup: dagger.Lazy<com.kachat.app.services.AccountFeatureCleanup>,
     /** Manage Addresses after a spending address's send (iOS 46bde0ad `settleSpendingChange`). */
     private val changeSettler: com.kachat.app.services.SpendingChangeSettler,
+    /** Kaspa another wallet left on the same words (iOS 79dc29e8 `OtherWalletFinder.shared`). */
+    val otherWallet: com.kachat.app.services.OtherWalletFinder,
 ) : ViewModel() {
 
     /**
@@ -1234,6 +1236,10 @@ class WalletViewModel @Inject constructor(
         if (prefs.getString(owner.lowercase(), null).equals(address.trim(), ignoreCase = true)) prefs.edit().remove(owner.lowercase()).apply()
     }
 
+    /** Another wallet's Kaspa to a fresh address of this account (iOS 79dc29e8 `planOtherWalletMove`). */
+    suspend fun planOtherWalletMove(): com.kachat.app.services.covenants.VaultPlan =
+        otherWallet.planMove(freshAddress = { freshSelfSendAddress() }, usedAddress = { usedSelfSendAddress(it) })
+
     /** Max of a Multi Send at a speed (iOS `setMaxAmount`'s multi branch): the extra derived from Max's own base. */
     suspend fun maxMultiSend(
         picks: List<com.kachat.app.ui.screens.SendSource>,
@@ -1938,6 +1944,8 @@ class WalletViewModel @Inject constructor(
                         }
                         discoveringAddresses.first { !it }
                     }
+                    // another wallet's addresses of the same words, asked about while they hold anything (iOS 79dc29e8)
+                    launch { otherWallet.look(asks = true) }
                     launch {
                         // An address that doesn't answer is skipped, not the whole sweep (#18).
                         val tokens = tokenWallet.get()
@@ -2594,6 +2602,10 @@ class WalletViewModel @Inject constructor(
         return walletService.findImportAccounts(pendingMnemonicWords, passphrase)
     }
 
+    /** What the pending import's words hold on addresses another wallet could have used (iOS 79dc29e8). */
+    suspend fun findPendingOtherFunds(passphrase: String): com.kachat.app.services.OtherWalletFunds? =
+        if (pendingMnemonicWords.isEmpty()) null else otherWallet.find(pendingMnemonicWords, passphrase)
+
     /** Address #0 of every wallet type for the pending import with [passphrase], for "See Every
      *  Wallet Type" (iOS da467165). */
     fun pendingImportAddressesAtZero(passphrase: String): List<com.kachat.app.models.ImportAccountCandidate> =
@@ -2697,6 +2709,9 @@ class WalletViewModel @Inject constructor(
                         }
                     }
                 }
+
+                // what the wallet the words came from left on addresses K never uses, to offer it (iOS 79dc29e8)
+                walletManager.getActiveAccount()?.address?.let { otherWallet.imported(it) }
 
                 // Recovers this mnemonic's real spending-address index if it was already used
                 // with this feature before (a different install, or after a wipe) — runs after

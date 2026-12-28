@@ -163,7 +163,6 @@ import com.kachat.app.ui.screens.KachatFitText
 import com.kachat.app.ui.screens.LocalDockInset
 import com.kachat.app.ui.screens.ToolbarGlassGroup
 import com.kachat.app.ui.screens.ToolbarIconButton
-import com.kachat.app.ui.screens.ToolbarTextButton
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.ArcadeDirection
@@ -381,41 +380,16 @@ private val ArcadeSnakeGlyph: ImageVector by lazy {
     ImageVector.Builder("ArcadeSnake", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.4f,
+            strokeLineWidth = 2.9f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         ) {
-            moveTo(3.5f, 15.5f)
-            curveTo(5.5f, 9.5f, 8.5f, 6.5f, 10.5f, 8.0f)
-            curveTo(12.5f, 9.5f, 9.0f, 15.5f, 11.5f, 17.0f)
-            curveTo(14.0f, 18.5f, 15.5f, 9.0f, 18.0f, 8.5f)
-            curveTo(19.8f, 8.1f, 20.2f, 11.0f, 20.5f, 12.5f)
-        }
-    }.build()
-}
-
-/** Blocks' mark: a small pile of squares, K's own drawing (iOS has a symbol of stacked squares). */
-private val ArcadeBlocksGlyph: ImageVector by lazy {
-    fun PathBuilder.square(x: Float, y: Float) {
-        moveTo(x + 1.4f, y)
-        horizontalLineTo(x + 4.6f)
-        quadTo(x + 6f, y, x + 6f, y + 1.4f)
-        verticalLineTo(y + 4.6f)
-        quadTo(x + 6f, y + 6f, x + 4.6f, y + 6f)
-        horizontalLineTo(x + 1.4f)
-        quadTo(x, y + 6f, x, y + 4.6f)
-        verticalLineTo(y + 1.4f)
-        quadTo(x, y, x + 1.4f, y)
-        close()
-    }
-    ImageVector.Builder("ArcadeBlocks", 24.dp, 24.dp, 24f, 24f).apply {
-        path(fill = SolidColor(Color.Black)) {
-            square(9f, 2f)
-            square(2f, 9f)
-            square(9f, 9f)
-            square(2f, 16f)
-            square(9f, 16f)
-            square(16f, 16f)
+            moveTo(2.8f, 13.6f)
+            curveTo(6.5f, 8.5f, 12f, 4.2f, 13.9f, 6f)
+            curveTo(15.9f, 8f, 6.3f, 14.2f, 8.4f, 16.2f)
+            curveTo(10.3f, 18f, 15.3f, 9.4f, 17.2f, 10.9f)
+            curveTo(19f, 12.4f, 14.6f, 16.6f, 16.6f, 17.8f)
+            curveTo(18f, 18.6f, 20f, 17.4f, 21.4f, 15.8f)
         }
     }.build()
 }
@@ -440,7 +414,7 @@ fun ArcadeGameIcon(game: ArcadeGame, size: Dp, tint: Color) {
         }
         // A Material-sized glyph is inset in its box: 1.2 draws it the size of the iOS symbol.
         ArcadeGame.SNAKE -> Icon(ArcadeSnakeGlyph, contentDescription = null, tint = tint, modifier = Modifier.size(size * 1.2f))
-        ArcadeGame.BLOCKS -> Icon(ArcadeBlocksGlyph, contentDescription = null, tint = tint, modifier = Modifier.size(size * 1.2f))
+        ArcadeGame.BLOCKS -> Icon(com.kachat.app.ui.theme.IosSymbols.SquareStack3dUpFill, contentDescription = null, tint = tint, modifier = Modifier.size(size * 1.2f))
     }
 }
 
@@ -634,14 +608,19 @@ fun ArcadeGameHomeScreen(
                     }
                 } else if (boardRows.isEmpty()) {
                     item(key = "board-empty") {
-                        Text(
-                            stringResource(
-                                if (service.boards.serverUnreachable(game, unreachable)) R.string.arcade_board_unreachable
-                                else R.string.arcade_board_empty,
-                            ),
-                            color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp).graphicsLayer { alpha = boardAlpha.value },
-                        )
+                        // one line sits in the middle; a longer one reads from the left, as iOS's
+                        Box(
+                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 20.dp).graphicsLayer { alpha = boardAlpha.value },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (service.boards.serverUnreachable(game, unreachable)) R.string.arcade_board_unreachable
+                                    else R.string.arcade_board_empty,
+                                ),
+                                color = colors.textSecondary, fontSize = 15.sp,
+                            )
+                        }
                     }
                 } else {
                     arcadeBoardRows(boardRows, period, contacts, me) { boardAlpha.value }
@@ -818,9 +797,9 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
                 .background(ArcadePalette.background())
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).heightIn(min = 44.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 44.dp)) {
                 Box(Modifier.align(Alignment.CenterStart)) {
-                    ToolbarTextButton(stringResource(R.string.done), onClick = onDismiss)
+                    com.kachat.app.ui.screens.SheetBarButton(stringResource(R.string.done), onClick = onDismiss)
                 }
                 Text(
                     ArcadeText.title(game),
@@ -1921,6 +1900,8 @@ private fun BlocksPadButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(28.dp))
+        // Material's chevrons fill half their box, so they are drawn larger to match iOS's
+        val drawn = if (icon == Icons.Filled.Refresh || icon == Icons.Filled.VerticalAlignBottom) 28.dp else 36.dp
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(drawn))
     }
 }

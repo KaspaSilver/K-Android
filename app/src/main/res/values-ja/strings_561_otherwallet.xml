@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">ほかのアドレスの Kaspa</string>
+    <string name="s561_move">このアカウントに移動</string>
+    <string name="s561_stays_hint">「アドレスを管理」に残ります。</string>
+    <string name="s561_moving">移動する金額</string>
+    <string name="s561_import_one">このフレーズのほかの 1 件のアドレスにも %1$s があります。以前使っていたウォレットのものと思われます。インポート後にこのアカウントへ移動できます。</string>
+    <string name="s561_import_many">このフレーズのほかの %2$d 件のアドレスにも %1$s があります。以前使っていたウォレットのものと思われます。インポート後にこのアカウントへ移動できます。</string>
+    <string name="s561_found_one">このフレーズのほかの 1 件のアドレスにも %1$s があります。以前使っていたウォレットのものと思われます。</string>
+    <string name="s561_found_many">このフレーズのほかの %2$d 件のアドレスにも %1$s があります。以前使っていたウォレットのものと思われます。</string>
+    <string name="s561_ecdsa">このフレーズの ECDSA アドレスにも %1$s がありますが、K では使えない種類です。ここに移すには、以前使っていたウォレットから K のアドレスへ送信してください。</string>
+    <string name="s561_discovered">別のウォレットのアドレスに Kaspa が見つかりました。</string>
+    <string name="s561_account_changed">アカウントが変わったため、何も送信されませんでした。</string>
+    <string name="s561_nothing_left">これらのアドレスには移動できる Kaspa がもうありません。</string>
+    <string name="s561_no_fresh">新しいアドレスを取得できませんでした。しばらくしてからもう一度お試しください。</string>
+    <string name="s561_changed">これらのアドレスの Kaspa が変わりました。何も送信されていません。もう一度試して現在の内容を確認してください。</string>
+    <string name="s561_ties">移動すると、これらのアドレスのつながりがチェーン上に残り、誰でも見られるようになります。</string>
+    <string name="s561_stays">%1$s はそのまま残ります。移動の費用が金額を上回るか、まだ使えないためです。</string>
+    <string name="s561_lands">届くと「アドレスを管理」に表示されます。</string>
+    <string name="s561_change_address">お釣り用アドレス #%1$d</string>
+    <string name="s561_receive_address">受取アドレス #%1$d</string>
+    <string name="s561_more_addresses">ほか %1$d 件のアドレス</string>
+</resources>

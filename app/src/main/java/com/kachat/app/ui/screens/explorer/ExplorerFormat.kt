@@ -206,5 +206,14 @@ object ExplorerFormat {
 
     /** A detail page's time: date and time to the second, as this phone writes them. */
     fun dateTime(ms: Long): String =
-        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM, locale()).format(java.util.Date(ms))
+        locale().let { locale ->
+            val date = java.util.Date(ms)
+            // iOS puts "at" between the two in English
+            if (locale.language == "en") {
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale).format(date) + " at " +
+                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM, locale).format(date)
+            } else {
+                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM, locale).format(date)
+            }
+        }
 }

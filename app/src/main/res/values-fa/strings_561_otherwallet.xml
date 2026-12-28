@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa در آدرس‌های دیگر</string>
+    <string name="s561_move">انتقال به این حساب</string>
+    <string name="s561_stays_hint">در مدیریت آدرس‌ها می‌ماند.</string>
+    <string name="s561_moving">در حال انتقال</string>
+    <string name="s561_import_one">این کلمات %1$s هم در ۱ آدرس دیگر دارند، احتمالاً از کیف پولی که قبلاً استفاده می‌کردید. پس از وارد کردن می‌توانید آن را به این حساب منتقل کنید.</string>
+    <string name="s561_import_many">این کلمات %1$s هم در %2$d آدرس دیگر دارند، احتمالاً از کیف پولی که قبلاً استفاده می‌کردید. پس از وارد کردن می‌توانید آن را به این حساب منتقل کنید.</string>
+    <string name="s561_found_one">کلمات شما %1$s هم در ۱ آدرس دیگر دارند، احتمالاً از کیف پولی که قبلاً استفاده می‌کردید.</string>
+    <string name="s561_found_many">کلمات شما %1$s هم در %2$d آدرس دیگر دارند، احتمالاً از کیف پولی که قبلاً استفاده می‌کردید.</string>
+    <string name="s561_ecdsa">این کلمات %1$s هم در آدرس‌های ECDSA دارند، نوعی که K نمی‌تواند از آن استفاده کند. برای آوردن آن به اینجا، آن را از کیف پول قبلی خود به آدرسی در K بفرستید.</string>
+    <string name="s561_discovered">در آدرس‌های یک کیف پول دیگر Kaspa پیدا شد.</string>
+    <string name="s561_account_changed">حساب تغییر کرد، پس چیزی ارسال نشد.</string>
+    <string name="s561_nothing_left">دیگر Kaspa برای انتقال در این آدرس‌ها نمانده است.</string>
+    <string name="s561_no_fresh">آدرس تازه‌ای به دست نیامد. کمی بعد دوباره امتحان کنید.</string>
+    <string name="s561_changed">Kaspa این آدرس‌ها تغییر کرده است. چیزی ارسال نشد. دوباره امتحان کنید تا ببینید اکنون چه چیزی آنجاست.</string>
+    <string name="s561_ties">انتقال آن، این آدرس‌ها را روی زنجیره به هم پیوند می‌دهد و همه می‌توانند آن را ببینند.</string>
+    <string name="s561_stays">%1$s همان‌جا می‌ماند: هزینه انتقال آن بیشتر از ارزشش است یا هنوز نمی‌توان آن را خرج کرد.</string>
+    <string name="s561_lands">وقتی برسد در مدیریت آدرس‌ها نشان داده می‌شود.</string>
+    <string name="s561_change_address">آدرس باقی‌مانده شماره %1$d</string>
+    <string name="s561_receive_address">آدرس دریافت شماره %1$d</string>
+    <string name="s561_more_addresses">%1$d آدرس دیگر</string>
+</resources>

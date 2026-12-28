@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa auf anderen Adressen</string>
+    <string name="s561_move">Auf dieses Konto verschieben</string>
+    <string name="s561_stays_hint">Es bleibt unter „Adressen verwalten“.</string>
+    <string name="s561_moving">Du verschiebst</string>
+    <string name="s561_import_one">Diese Wörter haben auch %1$s auf 1 weiteren Adresse, wahrscheinlich aus der Wallet, die du vorher benutzt hast. Nach dem Import kannst du es auf dieses Konto verschieben.</string>
+    <string name="s561_import_many">Diese Wörter haben auch %1$s auf %2$d weiteren Adressen, wahrscheinlich aus der Wallet, die du vorher benutzt hast. Nach dem Import kannst du es auf dieses Konto verschieben.</string>
+    <string name="s561_found_one">Deine Wörter haben auch %1$s auf 1 weiteren Adresse, wahrscheinlich aus der Wallet, die du vorher benutzt hast.</string>
+    <string name="s561_found_many">Deine Wörter haben auch %1$s auf %2$d weiteren Adressen, wahrscheinlich aus der Wallet, die du vorher benutzt hast.</string>
+    <string name="s561_ecdsa">Diese Wörter haben auch %1$s auf ECDSA-Adressen, einer Art, die K nicht nutzen kann. Um es hierher zu holen, sende es aus deiner bisherigen Wallet an eine Adresse in K.</string>
+    <string name="s561_discovered">Kaspa auf Adressen einer anderen Wallet gefunden.</string>
+    <string name="s561_account_changed">Das Konto wurde gewechselt, daher wurde nichts gesendet.</string>
+    <string name="s561_nothing_left">Auf diesen Adressen ist kein Kaspa mehr zum Verschieben.</string>
+    <string name="s561_no_fresh">Keine neue Adresse verfügbar. Versuche es gleich noch einmal.</string>
+    <string name="s561_changed">Das Kaspa auf diesen Adressen hat sich geändert. Es wurde nichts gesendet. Versuche es noch einmal, um den aktuellen Stand zu sehen.</string>
+    <string name="s561_ties">Das Verschieben verknüpft diese Adressen auf der Blockchain miteinander, für jeden sichtbar.</string>
+    <string name="s561_stays">%1$s bleibt, wo es ist: Das Verschieben kostet mehr, als es wert ist, oder es kann noch nicht ausgegeben werden.</string>
+    <string name="s561_lands">Es erscheint unter „Adressen verwalten“, sobald es ankommt.</string>
+    <string name="s561_change_address">Wechselgeldadresse Nr. %1$d</string>
+    <string name="s561_receive_address">Empfangsadresse Nr. %1$d</string>
+    <string name="s561_more_addresses">%1$d weitere Adressen</string>
+</resources>

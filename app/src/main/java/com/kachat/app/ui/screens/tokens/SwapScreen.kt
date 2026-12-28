@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SwapHorizontalCircle
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.Check
@@ -827,6 +826,8 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
     coinPickerSide?.let { side ->
         key(side) {
             IosFullSheet(onDismissed = { coinPickerSide = null }, swipeToDismiss = true) { close ->
+                // the sheet's own colours, not the page's under it
+                val colors = LocalAppColors.current
                 Column(Modifier.fillMaxSize().background(colors.background)) {
                     IosSheetNavBar(
                         title = stringResource(R.string.swap_choose_a_coin),
@@ -1127,7 +1128,7 @@ private fun SwapFormPage(
                         }
                         .semantics { contentDescription = flipLabel },
                 ) {
-                    Icon(Icons.Filled.SwapVert, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.ArrowUpArrowDown, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
                 }
             }
         }

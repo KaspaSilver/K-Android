@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +61,7 @@ fun RepostActionsSheet(
         onDismiss = onDismiss,
     ) {
         ActionSheetRow(
-            icon = if (isReposted) Icons.AutoMirrored.Filled.Undo else Icons.Default.Repeat,
+            icon = if (isReposted) com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward else Icons.Default.Repeat,
             title = if (isReposted) stringResource(R.string.kpui_undo_repost) else stringResource(R.string.kpui_repost),
             subtitle = if (isReposted) stringResource(R.string.kpui_removes_from_profile) else stringResource(R.string.kpui_shares_to_followers),
             tint = if (isReposted) LocalAppColors.current.danger else KaspaTeal,

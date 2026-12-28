@@ -51,7 +51,7 @@ internal fun ExtendedPublicKeySection(biometricSeedPhraseEnabled: Boolean) {
     SettingsFormSection(title = null) {
         SettingsActionItem(
             stringResource(R.string.wo56_kpub_title),
-            Icons.Outlined.Visibility,
+            com.kachat.app.ui.theme.IosSymbols.Eye,
             KaspaTeal,
             labelColor = LocalAppColors.current.textPrimary,
         ) {

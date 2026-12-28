@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa em outros endereços</string>
+    <string name="s561_move">Mover para esta conta</string>
+    <string name="s561_stays_hint">Fica em Gerenciar endereços.</string>
+    <string name="s561_moving">Você está movendo</string>
+    <string name="s561_import_one">Estas palavras também têm %1$s em 1 outro endereço, provavelmente da carteira que você usava antes. Você pode mover para esta conta depois de importar.</string>
+    <string name="s561_import_many">Estas palavras também têm %1$s em %2$d outros endereços, provavelmente da carteira que você usava antes. Você pode mover para esta conta depois de importar.</string>
+    <string name="s561_found_one">Suas palavras também têm %1$s em 1 outro endereço, provavelmente da carteira que você usava antes.</string>
+    <string name="s561_found_many">Suas palavras também têm %1$s em %2$d outros endereços, provavelmente da carteira que você usava antes.</string>
+    <string name="s561_ecdsa">Estas palavras também têm %1$s em endereços ECDSA, um tipo que o K não consegue usar. Para trazer para cá, envie da carteira que você usava antes para um endereço no K.</string>
+    <string name="s561_discovered">Kaspa encontrado em endereços de outra carteira.</string>
+    <string name="s561_account_changed">A conta mudou, então nada foi enviado.</string>
+    <string name="s561_nothing_left">Não há mais Kaspa para mover nesses endereços.</string>
+    <string name="s561_no_fresh">Não foi possível obter um endereço novo. Tente de novo em instantes.</string>
+    <string name="s561_changed">O Kaspa desses endereços mudou. Nada foi enviado. Tente de novo para ver o que há agora.</string>
+    <string name="s561_ties">Ao mover, esses endereços ficam ligados entre si na blockchain, à vista de todos.</string>
+    <string name="s561_stays">%1$s fica onde está: mover custa mais do que vale, ou ainda não pode ser gasto.</string>
+    <string name="s561_lands">Aparece em Gerenciar endereços assim que chegar.</string>
+    <string name="s561_change_address">Endereço de troco nº %1$d</string>
+    <string name="s561_receive_address">Endereço de recebimento nº %1$d</string>
+    <string name="s561_more_addresses">Mais %1$d endereços</string>
+</resources>

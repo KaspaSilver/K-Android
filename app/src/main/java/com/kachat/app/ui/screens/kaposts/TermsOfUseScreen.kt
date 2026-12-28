@@ -93,7 +93,8 @@ fun TermsOfUseScreen(onBack: () -> Unit) {
         Box(Modifier.statusBarsPadding()) {
             SettingsSubpageBar(title = stringResource(R.string.shell_terms_of_use), onBack = onBack)
         }
-        KaChatTermsText(Modifier.weight(1f).verticalScroll(rememberScrollState()))
+        // runs on under the dock, its last line clear of it
+        KaChatTermsText(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = com.kachat.app.ui.screens.LocalDockInset.current))
     }
 }
 

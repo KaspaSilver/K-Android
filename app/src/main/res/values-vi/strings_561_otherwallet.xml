@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa trên địa chỉ khác</string>
+    <string name="s561_move">Chuyển vào tài khoản này</string>
+    <string name="s561_stays_hint">Vẫn nằm trong Quản lý địa chỉ.</string>
+    <string name="s561_moving">Bạn đang chuyển</string>
+    <string name="s561_import_one">Các từ này còn có %1$s trên 1 địa chỉ khác, có thể từ ví bạn dùng trước đây. Bạn có thể chuyển vào tài khoản này sau khi nhập.</string>
+    <string name="s561_import_many">Các từ này còn có %1$s trên %2$d địa chỉ khác, có thể từ ví bạn dùng trước đây. Bạn có thể chuyển vào tài khoản này sau khi nhập.</string>
+    <string name="s561_found_one">Các từ của bạn còn có %1$s trên 1 địa chỉ khác, có thể từ ví bạn dùng trước đây.</string>
+    <string name="s561_found_many">Các từ của bạn còn có %1$s trên %2$d địa chỉ khác, có thể từ ví bạn dùng trước đây.</string>
+    <string name="s561_ecdsa">Các từ này còn có %1$s trên địa chỉ ECDSA, loại mà K không dùng được. Để đưa về đây, hãy gửi từ ví bạn dùng trước đây đến một địa chỉ trong K.</string>
+    <string name="s561_discovered">Đã tìm thấy Kaspa trên địa chỉ của ví khác.</string>
+    <string name="s561_account_changed">Tài khoản đã thay đổi nên chưa có gì được gửi.</string>
+    <string name="s561_nothing_left">Không còn Kaspa để chuyển trên các địa chỉ đó.</string>
+    <string name="s561_no_fresh">Không lấy được địa chỉ mới. Hãy thử lại sau giây lát.</string>
+    <string name="s561_changed">Kaspa trên các địa chỉ đó đã thay đổi. Chưa gửi gì cả. Hãy thử lại để xem hiện có gì.</string>
+    <string name="s561_ties">Việc chuyển sẽ liên kết các địa chỉ này với nhau trên chuỗi và ai cũng có thể thấy.</string>
+    <string name="s561_stays">%1$s ở nguyên chỗ cũ: chi phí chuyển cao hơn giá trị, hoặc chưa thể chi tiêu.</string>
+    <string name="s561_lands">Sẽ hiện trong Quản lý địa chỉ khi đến nơi.</string>
+    <string name="s561_change_address">Địa chỉ tiền thừa #%1$d</string>
+    <string name="s561_receive_address">Địa chỉ nhận #%1$d</string>
+    <string name="s561_more_addresses">%1$d địa chỉ khác</string>
+</resources>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -148,24 +148,24 @@ private fun QuantumSafeChatsBody(modifier: Modifier = Modifier) {
             .padding(bottom = 24.dp),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(44.dp))
+            Icon(IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(54.dp))
             Text(stringResource(R.string.qs56_title), color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.qs56_intro), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
         }
         SettingsFormSection(title = null, footer = stringResource(R.string.qs56_key_footer)) {
             ValueRow(stringResource(R.string.qs56_your_key), stringResource(if (published) R.string.qs56_published else R.string.qs56_not_published))
-            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(start = 16.dp))
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(horizontal = 16.dp))
             ValueRow(stringResource(R.string.qs56_protected_chats), "$protectedCount")
         }
         SettingsFormSection(title = stringResource(R.string.qs56_how_it_works)) {
-            Point(Icons.Outlined.Forum, stringResource(R.string.qs56_point_starts))
-            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(start = 54.dp))
+            Point(com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight, stringResource(R.string.qs56_point_starts))
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(start = 54.dp, end = 16.dp))
             Point(Icons.Outlined.PhoneIphone, stringResource(R.string.qs56_point_devices))
-            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(start = 54.dp))
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(start = 54.dp, end = 16.dp))
             Point(Icons.Outlined.ErrorOutline, stringResource(R.string.qs56_point_older))
         }
     }
@@ -175,7 +175,7 @@ private fun QuantumSafeChatsBody(modifier: Modifier = Modifier) {
 private fun ValueRow(label: String, value: String) {
     val colors = LocalAppColors.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = colors.textPrimary, fontSize = 17.sp, modifier = Modifier.weight(1f))
@@ -187,7 +187,7 @@ private fun ValueRow(label: String, value: String) {
 private fun Point(icon: ImageVector, text: String) {
     val colors = LocalAppColors.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

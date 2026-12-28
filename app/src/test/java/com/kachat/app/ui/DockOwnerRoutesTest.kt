@@ -45,4 +45,18 @@ class DockOwnerRoutesTest {
         assertEquals(listOf(WalletRoutes.GIFT_REQUESTS), WalletRoutes.giftRoutesToOpen(gifts = false, requests = true))
         assertEquals(emptyList<String>(), WalletRoutes.giftRoutesToOpen(gifts = false, requests = false))
     }
+
+    @Test
+    fun `a tab tapped again lets its pages go, another tab's are kept`() {
+        val dock = AppTab.DEFAULT_DOCK
+        val chats = AppTab.CHATS.route
+        val profile = AppTab.PROFILE.route
+        // Profile tapped on Connection Settings: its own pages
+        assertEquals(false, leavesAnotherTab(listOf(null, chats, profile, AppTab.SETTINGS.route, "advanced"), profile, dock))
+        // Chats tapped from there: Profile's pages wait for it
+        assertEquals(true, leavesAnotherTab(listOf(null, chats, profile, AppTab.SETTINGS.route, "advanced"), chats, dock))
+        assertEquals(false, leavesAnotherTab(listOf(null, chats, "chat/{contactId}"), chats, dock))
+        // not there yet: a first visit
+        assertEquals(false, leavesAnotherTab(listOf(null, chats), profile, dock))
+    }
 }

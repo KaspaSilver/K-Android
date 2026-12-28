@@ -59,7 +59,7 @@ internal fun AddBotPage(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(top = 28.dp, bottom = 24.dp),
         ) {
             SettingsSection(title = null) {
                 KaChatBot.all.forEachIndexed { index, bot ->
@@ -94,7 +94,7 @@ private fun AddBotRow(bot: KaChatBot, name: String, isAdded: Boolean, onTap: () 
     val canUse = bot.unavailableReasonRes == null
     val label = stringResource(if (isAdded) R.string.s561_open else R.string.s561_add)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 17.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -105,7 +105,7 @@ private fun AddBotRow(bot: KaChatBot, name: String, isAdded: Boolean, onTap: () 
         }
         Text(
             label,
-            color = if (isAdded) KaspaTeal else Color.Black,
+            color = (if (isAdded) KaspaTeal else Color.Black).copy(alpha = if (canUse) 1f else 0.5f),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

@@ -51,7 +51,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -606,7 +605,7 @@ private fun SwipeUpBar(
                 },
         ) {
             Icon(
-                if (armed) Icons.Default.Check else Icons.Default.KeyboardArrowUp,
+                if (armed) Icons.Default.Check else com.kachat.app.ui.theme.IosSymbols.ChevronUpBold,
                 contentDescription = null,
                 tint = Color.Black,
                 modifier = Modifier.size(24.dp),

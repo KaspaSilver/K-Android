@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_room">Raum</string>
+    <string name="s561_add_photo">Foto\nhinzufügen</string>
+    <string name="s561_share_hide_footer">Beim Teilen wird eine Einladung mit einem Link zu diesem Raum kopiert, die du in einen Chat oder Beitrag einfügen kannst. Verstecken gilt pro Raum: Wer hier versteckt ist, erscheint in jedem anderen Raum weiterhin.</string>
+</resources>

@@ -1,6 +1,8 @@
 package com.kachat.app.ui.theme
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -21,6 +23,347 @@ import androidx.compose.ui.unit.dp
  * they tint and size like any other icon.
  */
 object IosSymbols {
+    /** "person.crop.circle.badge.xmark": a person in a ring, a crossed-out badge at the lower left. */
+    val PersonCropCircleBadgeXmark: ImageVector by lazy {
+        lineSymbol("PersonCropCircleBadgeXmark", 1f) {
+            line("M5.2,10.6A8.9,8.9 0 1 1 13.6,20.4", 1.4f)
+            line("M14,7A2.2,2.5 0 1 1 13.99,7ZM10.6,16.4C11.4,15 12.6,14.4 14,14.4C15.8,14.4 17.4,15.4 18.2,17.2", 2.2f)
+            line("M5.6,13.2A4,4 0 1 1 5.59,13.2ZM4.2,15.8L7,18.6M7,15.8L4.2,18.6", 1.3f)
+        }
+    }
+
+    /** "arrow.left.arrow.right": left over right. */
+    val ArrowLeftArrowRight: ImageVector by lazy {
+        lineSymbol("ArrowLeftArrowRight", 1f) {
+            line("M20.4,8.2H4M8,4.2L4,8.2L8,12.2M3.6,16H20M16,12L20,16L16,20", 1.7f)
+        }
+    }
+
+    /** "eye.slash": the eye, struck through. */
+    val EyeSlash: ImageVector by lazy {
+        lineSymbol("EyeSlash", 1f) {
+            line("M1.3,12C3.9,7.6 7.7,5.4 12,5.4C16.3,5.4 20.1,7.6 22.7,12C20.1,16.4 16.3,18.6 12,18.6C7.7,18.6 3.9,16.4 1.3,12Z", 1.4f)
+            line("M12,8.9A3.1,3.1 0 1 1 11.99,8.9Z", 1.4f)
+            line("M4.4,3.6L19.6,20.4", 1.5f)
+        }
+    }
+
+    /** "chart.pie": a circle with lines from its middle to the top, the lower right and the right. */
+    val ChartPie: ImageVector by lazy {
+        lineSymbol("ChartPie", 1f) {
+            line("M12,2.8A9.2,9.2 0 1 1 11.99,2.8ZM12,2.8V12L18.5,18.5M12,12L20.6,8.8", 1.6f)
+        }
+    }
+
+    /** "checkmark.shield": a shield with a check inside. */
+    val CheckmarkShield: ImageVector by lazy {
+        lineSymbol("CheckmarkShield", 1f) {
+            line("M12,2.4L19.6,5.2V11.4C19.6,16.4 16.4,19.9 12,21.8C7.6,19.9 4.4,16.4 4.4,11.4V5.2ZM8.7,12.2L11.2,14.8L15.4,9", 1.5f)
+        }
+    }
+
+    /** "arrow.uturn.backward": back round to the left; turned over where the writing runs right to left. */
+    val ArrowUturnBackward: ImageVector by lazy {
+        lineSymbol("ArrowUturnBackward", 1f, autoMirror = true) {
+            line("M8.2,4.2L4,8.4L8.2,12.6M4.2,8.4H14.8A5,5 0 0 1 14.8,18.4H11.4", 1.8f)
+        }
+    }
+
+    /** "waveform.path.ecg": one heartbeat on a line. */
+    val WaveformPathEcg: ImageVector by lazy {
+        lineSymbol("WaveformPathEcg", 1f) {
+            line("M2.6,12.6H7L9.2,8.6L10.9,20.4L13.7,3.4L15.8,14.8L17,12.6H21.4", 1.5f)
+        }
+    }
+
+    /** "newspaper": the front page, the paper folded behind it at the left. */
+    val Newspaper: ImageVector by lazy {
+        lineSymbol("Newspaper", 1f) {
+            line("M6.6,18.6V5.4A1.9,1.9 0 0 1 8.5,3.5H19.6A1.9,1.9 0 0 1 21.5,5.4V18.6A1.9,1.9 0 0 1 19.6,20.5H4.6A2,2 0 0 1 2.6,18.5V10.6A1.4,1.4 0 0 1 4,9.2H6.6V18.6A1.9,1.9 0 0 1 4.6,20.5", 1.5f)
+            line("M9.9,7H18.2M9.9,9.8H18.2M15.8,12.8H18.2M15.8,15H18.2M9.9,17.4H18.2", 1.2f)
+            line("M10.5,12.9H13V14.5H10.5Z", 1.4f)
+        }
+    }
+
+    /** "doc.text.image": a page with two lines over a picture. */
+    val DocTextImage: ImageVector by lazy {
+        lineSymbol("DocTextImage", 1f) {
+            line("M7.6,2.6H16.4A2.2,2.2 0 0 1 18.6,4.8V19.2A2.2,2.2 0 0 1 16.4,21.4H7.6A2.2,2.2 0 0 1 5.4,19.2V4.8A2.2,2.2 0 0 1 7.6,2.6Z", 1.6f)
+            line("M8.7,6.4H15.3M8.7,9H13", 1.3f)
+            line("M9.3,12.4H14.7V17.4H9.3ZM9.4,14.9H14.6", 2f)
+        }
+    }
+
+    /** "hammer": as an outline, its handle toward the lower left. */
+    val Hammer: ImageVector by lazy {
+        lineSymbol("Hammer", 1f) {
+            line("M11.2,9.4L3.2,18.2A2.1,2.1 0 0 0 6.1,21.1L14.2,12.5M8.4,5.4C10.8,2.9 14.4,2.8 16.8,5L19.9,8.1L21.3,7.9L22.6,9.2L19.3,12.8L18,11.5L18.1,10.2L17,9.2L14.9,11.5L11.9,8.5L13.4,7C12,5.7 10.3,5.4 8.4,5.4Z", 1.4f)
+        }
+    }
+
+    /** "atom": three orbits about a nucleus. */
+    val Atom: ImageVector by lazy {
+        lineSymbol("Atom", 1f) {
+            line("M12,2.6C14.1,2.6 15.8,6.8 15.8,12C15.8,17.2 14.1,21.4 12,21.4C9.9,21.4 8.2,17.2 8.2,12C8.2,6.8 9.9,2.6 12,2.6Z", 1.4f)
+            line("M20.14,7.3C21.19,9.12 18.4,12.69 13.9,15.29C9.4,17.89 4.91,18.52 3.86,16.7C2.81,14.88 5.6,11.31 10.1,8.71C14.6,6.11 19.09,5.48 20.14,7.3Z", 1.4f)
+            line("M20.14,16.7C19.09,18.52 14.6,17.89 10.1,15.29C5.6,12.69 2.81,9.12 3.86,7.3C4.91,5.48 9.4,6.11 13.9,8.71C18.4,11.31 21.19,14.88 20.14,16.7Z", 1.4f)
+            line("M12,11.4A0.6,0.6 0 1 1 11.99,11.4Z", 1.8f)
+        }
+    }
+
+    /** "doc.on.doc": a page with its corner folded, another behind it. */
+    val DocOnDoc: ImageVector by lazy {
+        lineSymbol("DocOnDoc", 1f) {
+            line("M9.6,16.6H6A1.7,1.7 0 0 1 4.3,14.9V3.9A1.7,1.7 0 0 1 6,2.2H10.6L14.6,6.2", 1.5f)
+            line("M11.2,7H15.3L19.7,11.4V20A1.7,1.7 0 0 1 18,21.7H11.2A1.7,1.7 0 0 1 9.5,20V8.7A1.7,1.7 0 0 1 11.2,7ZM15,7.2V11.7H19.5", 1.5f)
+        }
+    }
+
+    /** "arrowshape.turn.up.left": the reply arrow as an outline. */
+    val ArrowshapeTurnUpLeft: ImageVector by lazy {
+        lineSymbol("ArrowshapeTurnUpLeft", 1f) {
+            line("M10.6,4.2L2.6,11.2L10.6,18.2V14.3C15.6,14.2 19,15.6 21.4,19.4C21.2,12.9 17.4,8.5 10.6,8.1Z", 1.6f)
+        }
+    }
+
+    /** "checkmark.circle": a check in a ring. */
+    val CheckmarkCircle: ImageVector by lazy {
+        lineSymbol("CheckmarkCircle", 1f) {
+            line("M12,3A9,9 0 1 1 11.99,3Z", 1.5f)
+            line("M8,12.6L10.8,15.6L16,8.6", 1.6f)
+        }
+    }
+
+    /** "pencil": thin, its point at the lower left. */
+    val Pencil: ImageVector by lazy {
+        lineSymbol("Pencil", 1f) {
+            line("M6.6,17.4L16.6,7.4", 2.9f)
+            line("M19,5L19.5,4.5", 2.9f)
+            line("M3.6,20.4L4.6,17.9L6.1,19.4Z", 1f)
+        }
+    }
+
+    /** "trash": the bin as an outline, three bars in it. */
+    val Trash: ImageVector by lazy {
+        lineSymbol("Trash", 1f) {
+            line("M3.6,5.8H20.4M8.8,5.6V4.1A1.6,1.6 0 0 1 10.4,2.5H13.6A1.6,1.6 0 0 1 15.2,4.1V5.6M5.4,6L6.2,19.6A1.9,1.9 0 0 0 8.1,21.4H15.9A1.9,1.9 0 0 0 17.8,19.6L18.6,6", 1.5f)
+            line("M12,9.2V18M8.9,9.2L9.2,18M15.1,9.2L14.8,18", 1.3f)
+        }
+    }
+
+    /** "person.2": two people side by side as outlines. */
+    val Person2: ImageVector by lazy {
+        lineSymbol("Person2", 1f) {
+            line("M6.6,5.9A2.5,2.8 0 1 1 6.59,5.9ZM9.2,14.3C8.4,13.8 7.5,13.5 6.6,13.5C3.7,13.5 1.5,15.6 1.2,18.2H8.2", 1.3f)
+            line("M16.4,4.8A3,3.3 0 1 1 16.39,4.8ZM9.9,18.2C10.2,15.3 13,13.3 16.4,13.3C19.8,13.3 22.5,15.3 22.8,18.2Z", 1.3f)
+        }
+    }
+
+    /** "eye": an outline with the iris in it. */
+    val Eye: ImageVector by lazy {
+        lineSymbol("Eye", 1f) {
+            line("M1.3,12C3.9,7.6 7.7,5.4 12,5.4C16.3,5.4 20.1,7.6 22.7,12C20.1,16.4 16.3,18.6 12,18.6C7.7,18.6 3.9,16.4 1.3,12Z", 1.4f)
+            line("M12,9.4A2.6,2.6 0 1 1 11.99,9.4Z", 2.2f)
+        }
+    }
+
+    /** "key": upright, the ring on top and the bit at the right. */
+    val Key: ImageVector by lazy {
+        lineSymbol("Key", 1f) {
+            line("M10.2,11.2A5,5 0 1 1 13.9,11.2V13.4L15.4,14.9L13.7,16.5L15.4,18.1L12.1,22L10.2,20Z", 1.3f)
+            line("M12,3.9A1.2,1.2 0 1 1 11.99,3.9Z", 1.1f)
+        }
+    }
+
+    /** "gift": the box, its lid and the bow as outlines. */
+    val Gift: ImageVector by lazy {
+        lineSymbol("Gift", 1f) {
+            line("M4.4,11.4V19.3A1.8,1.8 0 0 0 6.2,21.1H17.8A1.8,1.8 0 0 0 19.6,19.3V11.4M4,7.2H20A1.1,1.1 0 0 1 21.1,8.3V10.3A1.1,1.1 0 0 1 20,11.4H4A1.1,1.1 0 0 1 2.9,10.3V8.3A1.1,1.1 0 0 1 4,7.2ZM12,7.2V21.1", 1.4f)
+            line("M12,7.2C11.6,4.4 10.3,2.9 8.6,2.9A2.1,2.1 0 0 0 8.6,7.2M12,7.2C12.4,4.4 13.7,2.9 15.4,2.9A2.1,2.1 0 0 1 15.4,7.2", 1.4f)
+        }
+    }
+
+    /** "photo.stack": a picture with two more behind it. */
+    val PhotoStack: ImageVector by lazy {
+        lineSymbol("PhotoStack", 1f) {
+            line("M4,8.6H20A1.5,1.5 0 0 1 21.5,10.1V19.3A1.5,1.5 0 0 1 20,20.8H4A1.5,1.5 0 0 1 2.5,19.3V10.1A1.5,1.5 0 0 1 4,8.6ZM5.2,5.9H18.8M7,3.3H17", 1.4f)
+            line("M3,18.6L8,14.2L11.4,17.2L15.6,13.4L21,18.2V19.9H3.4Z", 1.6f)
+            line("M7.4,11.4A0.7,0.7 0 1 1 7.39,11.4Z", 1.3f)
+        }
+    }
+
+    /** "arrow.triangle.2.circlepath": two arcs chasing each other, an arrow head on each. */
+    val ArrowTriangle2Circlepath: ImageVector by lazy {
+        lineSymbol("ArrowTriangle2Circlepath", 1f) {
+            line("M4.6,10.4A7.7,7.7 0 0 1 18.6,8M19.4,13.6A7.7,7.7 0 0 1 5.4,16", 1.5f)
+            line("M17.3,11.2H22.1L19.7,14.2ZM1.9,12.8H6.7L4.3,9.8Z", 1.2f)
+        }
+    }
+
+    /** "person.crop.circle.badge.questionmark": a person in a ring, a question on its lower left. */
+    val PersonCropCircleBadgeQuestionmark: ImageVector by lazy {
+        lineSymbol("PersonCropCircleBadgeQuestionmark", 1f) {
+            line("M5.4,10.2A8.6,8.6 0 1 1 13.2,20.3", 1.4f)
+            line("M13.6,7.6A1.7,2 0 1 1 13.59,7.6ZM10.9,17.2C11,15.4 12.1,14.4 13.6,14.4C15.4,14.4 16.8,15.4 17.4,16.6C16.2,17.9 14.8,18.4 12.8,18.4Z", 2f)
+            line("M6.2,12A4.9,4.9 0 1 1 6.19,12Z", 1.2f)
+            line("M4.8,15.8A1.45,1.45 0 1 1 6.9,17.1C6.4,17.4 6.2,17.7 6.2,18.2M6.2,19.7V19.8", 1.1f)
+        }
+    }
+
+    /** "server.rack": three units of a rack as outlines, a light on each. */
+    val ServerRack: ImageVector by lazy {
+        lineSymbol("ServerRack", 1f) {
+            line("M4.4,4H19.6A1.9,1.9 0 0 1 21.5,5.9V18.1A1.9,1.9 0 0 1 19.6,20H4.4A1.9,1.9 0 0 1 2.5,18.1V5.9A1.9,1.9 0 0 1 4.4,4Z", 1.6f)
+            line("M2.5,9.33H21.5M2.5,14.67H21.5", 1.6f)
+            line("M5.7,6.7H5.9M5.7,12H5.9M5.7,17.3H5.9M9.4,6.7H18.2M9.4,12H18.2M9.4,17.3H18.2", 1.4f)
+        }
+    }
+
+    /** "slider.horizontal.3": three sliders, their knobs open circles. */
+    val SliderHorizontal3: ImageVector by lazy {
+        lineSymbol("SliderHorizontal3", 1f) {
+            line("M1.8,5.4H13.6M18.8,5.4H22.2M16.2,3A2.4,2.4 0 1 1 16.2,7.8A2.4,2.4 0 1 1 16.2,3Z", 1.6f)
+            line("M1.8,12H5.2M10.4,12H22.2M7.8,9.6A2.4,2.4 0 1 1 7.8,14.4A2.4,2.4 0 1 1 7.8,9.6Z", 1.6f)
+            line("M1.8,18.6H13.6M18.8,18.6H22.2M16.2,16.2A2.4,2.4 0 1 1 16.2,21A2.4,2.4 0 1 1 16.2,16.2Z", 1.6f)
+        }
+    }
+
+    /** "dollarsign.arrow.circlepath": a dollar sign in an arrow going round it, its head at the left. */
+    val DollarsignArrowCirclepath: ImageVector by lazy {
+        lineSymbol("DollarsignArrowCirclepath", 1f) {
+            line("M4.6,11.4A8.6,8.6 0 1 1 7.5,18.4", 1.7f)
+            solid("M1.3,11.2H7.9L4.6,15.9Z")
+            line("M15.7,9.7C15.4,8.6 14.5,8 13.2,8C11.8,8 10.8,8.7 10.8,9.8C10.8,12.4 15.8,11 15.8,13.9C15.8,15.1 14.7,15.9 13.2,15.9C11.7,15.9 10.7,15.2 10.5,14", 1.5f)
+            line("M13.2,6.6V17.3", 1.4f)
+        }
+    }
+
+    /** "play.rectangle.on.rectangle": a picture with a play mark in front of another. */
+    val PlayRectangleOnRectangle: ImageVector by lazy {
+        lineSymbol("PlayRectangleOnRectangle", 1f) {
+            line("M4.6,15.9H4.2A2.2,2.2 0 0 1 2,13.7V6.4A2.2,2.2 0 0 1 4.2,4.2H15.4A2.2,2.2 0 0 1 17.6,6.4", 1.6f)
+            line("M8.8,8.6H19.8A2.2,2.2 0 0 1 22,10.8V18A2.2,2.2 0 0 1 19.8,20.2H8.8A2.2,2.2 0 0 1 6.6,18V10.8A2.2,2.2 0 0 1 8.8,8.6Z", 1.6f)
+            solid("M12.6,11.7V17.1L17.2,14.4Z")
+        }
+    }
+
+    /** "face.smiling", filled: the eyes and the smile cut out of a solid face (the composer's emoji button). */
+    val FaceSmilingFill: ImageVector by lazy {
+        lineSymbol("FaceSmilingFill", 1f) {
+            solid(
+                addPathNodes(
+                    "M12,2A10,10 0 1 1 12,22A10,10 0 1 1 12,2Z" +
+                        "M8.8,7.6A1.25,1.6 0 1 1 8.8,10.8A1.25,1.6 0 1 1 8.8,7.6Z" +
+                        "M15.2,7.6A1.25,1.6 0 1 1 15.2,10.8A1.25,1.6 0 1 1 15.2,7.6Z" +
+                        "M7.6,13.6C7.1,13.6 6.8,14.1 7,14.6C7.8,16.5 9.8,17.8 12,17.8C14.2,17.8 16.2,16.5 17,14.6C17.2,14.1 16.9,13.6 16.4,13.6" +
+                        "C16.1,13.6 15.9,13.8 15.7,14.1C15,15.4 13.6,16.2 12,16.2C10.4,16.2 9,15.4 8.3,14.1C8.1,13.8 7.9,13.6 7.6,13.6Z"
+                ),
+                evenOdd = true,
+            )
+        }
+    }
+
+    /** "bubble.left": one speech bubble as an outline, its tail at the lower left. */
+    val BubbleLeft: ImageVector by lazy {
+        lineSymbol("BubbleLeft", 1f) { line(SPEECH_BUBBLE, 1.7f) }
+    }
+
+    /** "questionmark.bubble": the same bubble with a question mark in it. */
+    val QuestionmarkBubble: ImageVector by lazy {
+        lineSymbol("QuestionmarkBubble", 1f) {
+            line(SPEECH_BUBBLE, 1.7f)
+            line("M9.7,8.3C9.9,7.1 10.8,6.5 12,6.5C13.3,6.5 14.3,7.2 14.3,8.4C14.3,10 12,10 12,11.6", 1.6f)
+            solid("M12,13.1A1,1 0 1 1 12,15.1A1,1 0 1 1 12,13.1Z")
+        }
+    }
+
+    /** "text.bubble": the same bubble with three lines of text in it. */
+    val TextBubble: ImageVector by lazy {
+        lineSymbol("TextBubble", 1f) {
+            line(SPEECH_BUBBLE, 1.8f)
+            line("M7.2,7.5H16.8M7.2,10.4H16.8M7.2,13.3H13.6", 1.3f)
+        }
+    }
+
+    private const val SPEECH_BUBBLE =
+        "M5.8,3.6H18.2A3.4,3.4 0 0 1 21.6,7V13.8A3.4,3.4 0 0 1 18.2,17.2H11.4L7,21V1" +
+            "7.2H5.8A3.4,3.4 0 0 1 2.4,13.8V7A3.4,3.4 0 0 1 5.8,3.6Z"
+
+    /** "person.3": three people side by side as outlines, the middle one in front. */
+    val Person3: ImageVector by lazy {
+        lineSymbol("Person3", 1f) {
+            line("M12,6A2.5,2.5 0 1 1 12,11A2.5,2.5 0 1 1 12,6Z", 1.3f)
+            line("M7.2,18C7.2,15.3 9.2,13.3 12,13.3C14.8,13.3 16.8,15.3 16.8,18Z", 1.3f)
+            line("M4.6,7.1A2,2 0 1 1 4.6,11.1A2,2 0 1 1 4.6,7.1Z", 1.3f)
+            line("M19.4,7.1A2,2 0 1 1 19.4,11.1A2,2 0 1 1 19.4,7.1Z", 1.3f)
+            line("M5,18H0.9C0.9,15.4 2.4,13.6 4.7,13.6C5.5,13.6 6.2,13.8 6.8,14.2", 1.3f)
+            line("M19,18H23.1C23.1,15.4 21.6,13.6 19.3,13.6C18.5,13.6 17.8,13.8 17.2,14.2", 1.3f)
+        }
+    }
+
+    /** "chart.line.uptrend.xyaxis": a rising line with an arrow head, over the two axes. */
+    val ChartLineUptrend: ImageVector by lazy {
+        lineSymbol("ChartLineUptrend", 1f) {
+            line("M2.6,3.4V18.2C2.6,19.4 3.2,20 4.4,20H21.6", 1.8f)
+            line("M6,14.8L10.4,9.6L14,12.8L20.4,5.6M15.8,5.4H20.6V10.2", 1.8f)
+        }
+    }
+
+    /** "tray.and.arrow.down.fill": an arrow coming down into a solid tray with a notch in its middle. */
+    val TrayAndArrowDownFill: ImageVector by lazy {
+        lineSymbol("TrayAndArrowDownFill", 1f) {
+            solid(
+                "M1.8,14.2H7.6C8.1,14.2 8.4,14.5 8.5,15C8.9,16.7 10.3,17.7 12,17.7C13.7,17.7 15.1,16.7 15.5,15" +
+                    "C15.6,14.5 15.9,14.2 16.4,14.2H22.2V18.6C22.2,20.1 21.1,21.2 19.6,21.2H4.4C2.9,21.2 1.8,20.1 1.8,18.6Z"
+            )
+            solid("M2.2,12.8L5.3,8.3C5.7,7.7 6.3,7.4 7,7.4H10V8.7H8.6C7.7,8.7 7.2,9.7 7.9,10.4L10.2,12.8Z")
+            solid("M21.8,12.8L18.7,8.3C18.3,7.7 17.7,7.4 17,7.4H14V8.7H15.4C16.3,8.7 16.8,9.7 16.1,10.4L13.8,12.8Z")
+            line("M12,2.8V13.6M9,10.7L12,13.7L15,10.7", 1.9f)
+        }
+    }
+
+    /** "tray.and.arrow.down": the same tray as an outline. */
+    val TrayAndArrowDown: ImageVector by lazy {
+        lineSymbol("TrayAndArrowDown", 1f) {
+            line(
+                "M8.4,7.8H7.2C6.5,7.8 6,8.1 5.6,8.7L2.7,13.6V18.4C2.7,19.6 3.4,20.4 4.6,20.4H19.4C20.6,20.4 21.3,19.6 21.3,18.4" +
+                    "V13.6L18.4,8.7C18,8.1 17.5,7.8 16.8,7.8H15.6",
+                1.7f,
+            )
+            line("M2.7,14H7.8C8.3,16.3 9.9,17.4 12,17.4C14.1,17.4 15.7,16.3 16.2,14H21.3", 1.7f)
+            line("M12,2.8V13.2M9.2,10.5L12,13.3L14.8,10.5", 1.7f)
+        }
+    }
+
+    /** "square.stack.3d.up.fill": a solid sheet over the edges of two more (Material's Layers has one edge). */
+    val SquareStack3dUpFill: ImageVector by lazy { squareStack(filled = true) }
+
+    /** "square.stack.3d.up": the same with the top sheet as an outline. */
+    val SquareStack3dUp: ImageVector by lazy { squareStack(filled = false) }
+
+    private fun squareStack(filled: Boolean): ImageVector =
+        lineSymbol(if (filled) "SquareStack3dUpFill" else "SquareStack3dUp", 1f) {
+            val sheet = "M12,2.6L21.4,7.6L12,12.6L2.6,7.6Z"
+            if (filled) solid(sheet)
+            line(sheet, 1.4f)
+            line("M2.6,12L12,17L21.4,12", 1.8f)
+            line("M2.6,16.4L12,21.4L21.4,16.4", 1.8f)
+        }
+
+    /** "chevron.up", bold. */
+    val ChevronUpBold: ImageVector by lazy {
+        lineSymbol("ChevronUpBold", 1f) { line("M3.6,16L12,7.8L20.4,16", 3f) }
+    }
+
+    /** "arrow.up.arrow.down": an arrow up beside an arrow down, filling the box as iOS's does
+     *  (Material's SwapVert is about two thirds of its size). */
+    val ArrowUpArrowDown: ImageVector by lazy {
+        lineSymbol("ArrowUpArrowDown", 1f) {
+            line("M7,21V3.4M2.4,8L7,3.4L11.6,8", 2.1f)
+            line("M17,3V20.6M12.4,16L17,20.6L21.6,16", 2.1f)
+        }
+    }
+
     /** "lock.shield": a shield outline with a solid lock inside. */
     val LockShield: ImageVector by lazy {
         val builder = ImageVector.Builder(
@@ -648,13 +991,14 @@ object IosSymbols {
     }
 
     /** A 24 grid icon drawn in the symbol's own units and scaled by [scale] about the centre. */
-    private fun lineSymbol(name: String, scale: Float, draw: SymbolDrawing.() -> Unit): ImageVector {
+    private fun lineSymbol(name: String, scale: Float, autoMirror: Boolean = false, draw: SymbolDrawing.() -> Unit): ImageVector {
         val builder = ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f,
+            autoMirror = autoMirror,
         )
         builder.addGroup(scaleX = scale, scaleY = scale, pivotX = 12f, pivotY = 12f)
         SymbolDrawing(builder).draw()
@@ -838,8 +1182,13 @@ object IosSymbols {
                 pathData = card, stroke = black, strokeLineWidth = stroke,
                 strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
             )
-            val line = androidx.compose.ui.graphics.vector.PathBuilder().apply { moveTo(left, 8.75f); lineTo(right, 8.75f) }.nodes
-            builder.addPath(pathData = line, stroke = black, strokeLineWidth = stroke)
+            val line = androidx.compose.ui.graphics.vector.PathBuilder().apply { moveTo(8.5f, 9.5f); lineTo(15.5f, 9.5f)
+                moveTo(8.5f, 12.75f); lineTo(12.5f, 12.75f)
+            }.nodes
+            builder.addPath(
+                pathData = line, stroke = black, strokeLineWidth = stroke,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
         }
         return builder.build()
     }
@@ -990,6 +1339,39 @@ object IosSymbols {
         addFilledPaths(builder, Icons.Filled.VerifiedUser.root)
         builder.clearGroup()
         builder.build()
+    }
+
+    /** iOS "hourglass": sand in both halves. */
+    val Hourglass: ImageVector by lazy {
+        val builder = ImageVector.Builder(name = "Hourglass", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        addFilledPaths(builder, Icons.Filled.HourglassEmpty.root)
+        builder.addPath(pathData = addPathNodes("M9.2,7.6 L14.8,7.6 L12,10.9 Z M8.4,19.4 L15.6,19.4 L12,15.6 Z"), fill = SolidColor(Color.Black))
+        builder.build()
+    }
+
+    /** iOS "smallcircle.filled.circle": a ring round a small dot. */
+    val SmallcircleFilledCircle: ImageVector by lazy {
+        val builder = ImageVector.Builder(name = "SmallcircleFilledCircle", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        builder.addPath(pathData = addPathNodes("M12,2.75 A9.25,9.25 0 1,1 11.99,2.75 Z"), stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f)
+        builder.addPath(pathData = addPathNodes("M12,9.4 A2.6,2.6 0 1,1 11.99,9.4 Z"), fill = SolidColor(Color.Black))
+        builder.build()
+    }
+
+    /** iOS "qrcode.viewfinder": a code inside a camera's corners. */
+    val QrcodeViewfinder: ImageVector by lazy {
+        val builder = ImageVector.Builder(name = "QrcodeViewfinder", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        for (corner in listOf("M2.5,7.5 V5 A2.5,2.5 0 0,1 5,2.5 H7.5", "M16.5,2.5 H19 A2.5,2.5 0 0,1 21.5,5 V7.5", "M21.5,16.5 V19 A2.5,2.5 0 0,1 19,21.5 H16.5", "M7.5,21.5 H5 A2.5,2.5 0 0,1 2.5,19 V16.5")) {
+            builder.addPath(pathData = addPathNodes(corner), stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        builder.addGroup(scaleX = 0.6f, scaleY = 0.6f, pivotX = 12f, pivotY = 12f)
+        addFilledPaths(builder, Icons.Filled.QrCode.root)
+        builder.clearGroup()
+        builder.build()
+    }
+
+    /** iOS "doc.on.clipboard": a page in front of a clipboard. */
+    val DocOnClipboard: ImageVector by lazy {
+        strokedSymbol("DocOnClipboard", "M8.5,18.5 H5.5 A2,2 0 0,1 3.5,16.5 V5.5 A2,2 0 0,1 5.5,3.5 H13 A2,2 0 0,1 15,5.5 V6", "M7,2.5 H11.5 V5 H7 Z", "M10.5,8.5 H16.5 L20.5,12.5 V19.5 A2,2 0 0,1 18.5,21.5 H10.5 A2,2 0 0,1 8.5,19.5 V10.5 A2,2 0 0,1 10.5,8.5 Z", "M16,8.8 V13 H20.2")
     }
 
     /** Lines [d] stroked 1.5 wide with round ends and joins, as an outline symbol. */

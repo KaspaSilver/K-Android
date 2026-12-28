@@ -665,7 +665,17 @@ class AppSettingsRepository @Inject constructor(
     // Write helpers (suspend — call from coroutine / ViewModel)
     // -------------------------------------------------------------------------
 
-    suspend fun setIndexerUrl(value: String) = dataStore.edit { it[KEY_INDEXER_URL] = value }
+    /**
+     * Connection Settings' Save (iOS `ConnectionSettingsView.saveSettings`): the server addresses of the network its fields
+     * show, already with https:// in front. A blank one goes back to the network's default ([ConnectionUrls]).
+     */
+    suspend fun setConnectionUrls(urls: ConnectionUrls) = dataStore.edit { prefs ->
+        fun put(key: Preferences.Key<String>, value: String) { if (value.isBlank()) prefs.remove(key) else prefs[key] = value }
+        put(KEY_INDEXER_URL, urls.indexer)
+        put(KEY_PUSH_INDEXER_URL, urls.push)
+        put(KEY_KACHAT_NAMES_INDEXER_URL, urls.names)
+        put(KEY_KASPA_REST_URL, urls.kaspaRest)
+    }
     /** Connection Settings' Trestly API URL; blank goes back to the network's default. */
     suspend fun setTrestlyApiUrl(value: String) = dataStore.edit { it[KEY_TRESTLY_API_URL] = value.trim() }
 
@@ -1074,6 +1084,20 @@ class AppSettingsRepository @Inject constructor(
         val DEFAULT_TIP_FIAT_CURRENCY = stringPreferencesKey("kaposts_default_tip_fiat_currency")
         val TIP_ASSET = stringPreferencesKey("kaposts_tip_asset")
         val COOLDOWN_ENABLED = booleanPreferencesKey("kaposts_cooldown_on")
+    }
+}
+
+/** The server addresses Connection Settings edits (iOS `ConnectionSettingsView`'s fields); blank: the network's default. */
+data class ConnectionUrls(val indexer: String, val push: String, val names: String, val kaspaRest: String) {
+    /** One asks for cleartext http: nothing is saved while it does. */
+    val hasCleartext: Boolean get() = listOf(indexer, push, names, kaspaRest).any { it.trim().lowercase().startsWith("http://") }
+
+    /** Trimmed, with https:// in front of whatever has no scheme (iOS `normalizedHTTPSURL`). */
+    fun normalized(): ConnectionUrls = ConnectionUrls(https(indexer), https(push), https(names), https(kaspaRest))
+
+    private fun https(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.isEmpty() || trimmed.lowercase().startsWith("https://")) trimmed else "https://$trimmed"
     }
 }
 

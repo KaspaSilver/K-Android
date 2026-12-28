@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FileDownload
@@ -150,7 +149,7 @@ fun AddressBookScreen(
     val shown = remember(entries, search) { AddressBookManager.shared?.search(search) ?: emptyList() }
 
     Scaffold(
-        containerColor = colors.background,
+        containerColor = if (entries.isEmpty() && !colors.isDark) Color.White else colors.background /* iOS: white while empty */,
         // Runs on under the dock, as iOS's content runs on under its tab bar.
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = {
@@ -612,7 +611,7 @@ fun AddressBookEntryDetail(
                     // no chats on a wallet-only account (iOS 8004db51)
                     if (!isOwnAddress && !com.kachat.app.services.WalletOnly.isOn) {
                         SettingsDivider()
-                        AddressBookActionRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.message), enabled = otherNetwork == null) {
+                        AddressBookActionRow(com.kachat.app.ui.theme.IosSymbols.BubbleLeft, stringResource(R.string.message), enabled = otherNetwork == null) {
                             if (KaspaAddress.isValidOnActiveNetwork(entry.address)) onOpenChat(entry.address)
                         }
                     }
@@ -1073,6 +1072,8 @@ fun AddressBookPickerSheet(
     }
 
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
+        // the sheet's own colours, not the page's under it
+        val colors = LocalAppColors.current
         BackHandler(onBack = close)
         Column(Modifier.fillMaxSize()) {
             SheetNavBar(

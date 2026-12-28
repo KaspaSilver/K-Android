@@ -184,6 +184,7 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
         }
         composable("passphrase_import") {
             val importState by viewModel.importWalletState.collectAsState()
+            CompositionLocalProvider(LocalOtherWalletSearch provides { viewModel.findPendingOtherFunds(it) }) {
             PassphraseSetupScreen(
                 mode = PassphraseMode.IMPORT,
                 isBusy = importState.status == WalletViewModel.ImportWalletStatus.IMPORTING,
@@ -202,6 +203,7 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
                 // coming in as a wallet-only account, which has no Chatting Address (iOS 5.6)
                 isWalletOnly = importKind == com.kachat.app.services.AccountKind.WALLET_ONLY.name,
             )
+            }
         }
 
         // App Settings (the gear on the accounts screen, matching iOS's gearshape sheet on
@@ -407,7 +409,7 @@ fun WelcomeScreen(
                 val advancedHaptic = com.kachat.app.util.rememberHaptics()
                 SignInPageButton(
                     title = stringResource(R.string.wo56_advanced_sign_in),
-                    icon = Icons.Default.Tune,
+                    icon = com.kachat.app.ui.theme.IosSymbols.SliderHorizontal3,
                     enabled = !isCreatingAccount,
                     onClick = {
                         advancedHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
@@ -723,7 +725,7 @@ fun ImportKindScreen(onBack: () -> Unit, onNext: (com.kachat.app.services.Accoun
                 color = colors.textSecondary
             )
             choice(
-                com.kachat.app.services.AccountKind.SOCIAL, Icons.Default.Forum,
+                com.kachat.app.services.AccountKind.SOCIAL, com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill,
                 stringResource(R.string.wo56_social_account), stringResource(R.string.wo56_social_account_detail),
             )
             choice(
@@ -1289,6 +1291,9 @@ internal fun PassphraseAddressPreview(
     // The funds search failed or ran out of time: Import goes to #0, and the screen says so
     // (iOS d23e6f7a `searchIncomplete`).
     var searchIncomplete by remember { mutableStateOf(false) }
+    // What the words hold on every address another wallet could have used (iOS 79dc29e8).
+    var otherFunds by remember { mutableStateOf<com.kachat.app.services.OtherWalletFunds?>(null) }
+    val searchOtherFunds = LocalOtherWalletSearch.current
     // Bumped by Search Again, which runs the lookup over for the same passphrase.
     var searchAttempt by remember { mutableStateOf(0) }
 
@@ -1315,6 +1320,7 @@ internal fun PassphraseAddressPreview(
         hasHistory = false
         searchIncomplete = false
         found = emptyList()
+        otherFunds = null
         everyWalletType = emptyList()
         showsEveryWalletType = false
         selection = ImportAccountChoice()
@@ -1364,6 +1370,8 @@ internal fun PassphraseAddressPreview(
                 } else {
                     balanceSompi = 0L
                 }
+                // Import doesn't wait for this one: it runs again once the account is in, which then offers to move it
+                otherFunds = searchOtherFunds?.invoke(passphrase)
             }
             return@LaunchedEffect
         }
@@ -1492,6 +1500,8 @@ internal fun PassphraseAddressPreview(
                 modifier = Modifier.clickable(enabled = enabled) { showsEveryWalletType = true },
             )
         }
+        // all but the address being opened: its own balance is above
+        otherFunds?.without(shownAddress)?.takeIf { !it.isNothing }?.let { OtherWalletImportNote(it) }
         if (searchIncomplete) {
             Spacer(Modifier.height(10.dp))
             Text(

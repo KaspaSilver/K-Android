@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1979,6 +1980,53 @@ class NodePoolManager @Inject constructor(
         }
     }.buffer(64, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
 
+    /**
+     * Coins coming to and leaving [addresses], the moment the pool's primary node says so, for as
+     * long as this is collected (iOS `NodePoolService.subscribeUtxosChanged`). Moves to the best
+     * node when the stream dies, asks anew when the addresses change, waits while there are none,
+     * and pauses in the background, as [liveBlocks].
+     */
+    fun liveUtxoChanges(addresses: Flow<Set<String>>): Flow<com.kachat.app.services.grpc.UtxoChange> = channelFlow {
+        kotlinx.coroutines.flow.combine(notificationHelper.appForegroundFlow, addresses) { foreground, watched ->
+            if (foreground) watched else emptySet()
+        }.distinctUntilChanged().collectLatest { watched ->
+            if (watched.isEmpty()) return@collectLatest
+            val retry = blockStreamRetry(firstDelayMs = 2_000L, maxDelayMs = 60_000L)
+            while (true) {
+                var on: KaspadConnection? = null
+                try {
+                    val connection = getBroadcastConnection()
+                    on = connection
+                    val changes = connection.subscribeToUtxosChanged(watched)
+                    val subscribedGeneration = connection.connectionGeneration.value
+                    if (!connection.hasUtxoSubscriber) throw java.io.IOException("The stream changed while subscribing")
+                    coroutineScope {
+                        val collector = launch { changes.collect { send(it) } }
+                        connection.connectionGeneration.first { it != subscribedGeneration }
+                        collector.cancel()
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // a timed-out subscribe is one too, but nobody cancelled this loop
+                    if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    Log.w("NodePoolManager", "Live coin changes: the node didn't answer, retrying")
+                } catch (e: Exception) {
+                    Log.w("NodePoolManager", "Live coin changes interrupted, retrying: ${e.javaClass.simpleName}: ${e.message}")
+                } finally {
+                    on?.let { used ->
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            try {
+                                withTimeoutOrNull(5_000L) { used.unsubscribeFromUtxosChanged(watched) }
+                            } catch (e: Exception) {
+                                Log.d("NodePoolManager", "Live coin changes stop failed: ${e.message}")
+                            }
+                        }
+                    }
+                }
+                retry.pause()
+            }
+        }
+    }.buffer(64, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+
     /** Suspends until the phone has a network (at once when it has). */
     suspend fun awaitOnline() {
         if (!online.value) online.first { it }
@@ -2028,7 +2076,7 @@ class NodePoolManager @Inject constructor(
         val now = System.currentTimeMillis()
         for ((address, connection) in connections.entries.toList()) {
             if (stop()) return
-            if (connection.hasPendingRequests || connection.hasBlockSubscribers) continue
+            if (connection.hasPendingRequests || connection.hasBlockSubscribers || connection.hasUtxoSubscriber) continue
             if (idleForMs > 0 && connection.usedWithin(idleForMs, now)) continue
             if (connections.remove(address, connection)) {
                 connection.close()

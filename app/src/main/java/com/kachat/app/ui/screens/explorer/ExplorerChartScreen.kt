@@ -633,25 +633,7 @@ private fun ExplorerMiningEstimate(stats: ExplorerNetworkStats?) {
 /** iOS's segmented Picker: the segments on a grey track, the chosen one on a raised thumb. */
 @Composable
 private fun SegmentedPicker(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val colors = LocalAppColors.current
-    val track = Color(0xFF767680).copy(alpha = if (colors.isDark) 0.24f else 0.12f)
-    val thumb = if (colors.isDark) Color(0xFF636366) else Color.White
-    Row(modifier.clip(RoundedCornerShape(9.dp)).background(track).padding(2.dp)) {
-        titles.forEachIndexed { index, title ->
-            val active = index == selected
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (active) thumb else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
-            }
-        }
-    }
+    com.kachat.app.ui.screens.chess.ChessSegmentedPicker(titles, selected, onSelect, modifier)
 }
 
 @Composable

@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
@@ -123,7 +124,7 @@ object AddressOptions {
     )
 
     fun explorer(context: android.content.Context, action: () -> Unit) = FloatingActionItem(
-        context.getString(R.string.view_in_explorer), Icons.Default.Public,
+        context.getString(R.string.view_in_explorer), androidx.compose.material.icons.Icons.Outlined.Explore,
         hint = context.getString(R.string.opens_this_address_on_your_chosen_block), showsHint = true, action = action,
     )
 }

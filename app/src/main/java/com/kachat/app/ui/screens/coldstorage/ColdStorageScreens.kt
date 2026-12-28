@@ -69,12 +69,10 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -328,7 +326,7 @@ fun ColdStorageListScreen(
                     shape = RoundedCornerShape(28.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.Black)
                 ) {
-                    Icon(Icons.Default.ContentPaste, null, modifier = Modifier.size(18.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.DocOnClipboard, null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.paste_kpub), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -339,7 +337,7 @@ fun ColdStorageListScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.Black)
                 ) {
                     val scanContentDescription = stringResource(R.string.scan_kpub_from_kassigner)
-                    Icon(Icons.Default.QrCodeScanner, null, modifier = Modifier.size(18.dp))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.QrcodeViewfinder, null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         stringResource(R.string.scan),
@@ -1509,6 +1507,8 @@ private fun ColdQuantumNumberSheet(
     }
 
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
+        // the sheet's own colours, not the page's under it
+        val colors = LocalAppColors.current
         Column(Modifier.fillMaxSize().background(colors.background)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1597,36 +1597,7 @@ private fun ColdQuantumNumberSheet(
  *  on a raised thumb. */
 @Composable
 internal fun ColdSegmentedPicker(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val colors = LocalAppColors.current
-    val track = Color(0xFF767680).copy(alpha = if (colors.isDark) 0.24f else 0.12f)
-    val thumb = if (colors.isDark) Color(0xFF636366) else Color.White
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(track)
-            .padding(2.dp)
-    ) {
-        titles.forEachIndexed { index, title ->
-            val active = index == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (active) thumb else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    title,
-                    color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    com.kachat.app.ui.screens.chess.ChessSegmentedPicker(titles, selected, onSelect, modifier)
 }
 
 @Composable
@@ -3305,7 +3276,7 @@ private fun androidx.compose.ui.platform.UriHandler.coldOpenUriOrToast(url: Stri
 private fun ColdUtxoListEmptyRow(loadError: String?, retry: () -> Unit) {
     val colors = LocalAppColors.current
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface)
+        val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.surface)
         if (loadError != null) {
             UtxoLoadFailureRow(detail = loadError, retry = retry, modifier = card)
         } else {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_title">Kaspa on Other Addresses</string>
+    <string name="s561_move">Move to This Account</string>
+    <string name="s561_stays_hint">It stays in Manage Addresses.</string>
+    <string name="s561_moving">You\'re moving</string>
+    <string name="s561_import_one">These words also hold %1$s on 1 other address, likely from the wallet you used before. You can move it to this account after you import.</string>
+    <string name="s561_import_many">These words also hold %1$s on %2$d other addresses, likely from the wallet you used before. You can move it to this account after you import.</string>
+    <string name="s561_found_one">Your words also hold %1$s on 1 other address, likely from the wallet you used before.</string>
+    <string name="s561_found_many">Your words also hold %1$s on %2$d other addresses, likely from the wallet you used before.</string>
+    <string name="s561_ecdsa">These words also hold %1$s on ECDSA addresses, a kind K can\'t use. To bring it here, send it from the wallet you used before to an address in K.</string>
+    <string name="s561_discovered">Found Kaspa on another wallet\'s addresses.</string>
+    <string name="s561_account_changed">The account changed, so nothing was sent.</string>
+    <string name="s561_nothing_left">There\'s no Kaspa left to move on those addresses.</string>
+    <string name="s561_no_fresh">Couldn\'t get a fresh address. Try again in a moment.</string>
+    <string name="s561_changed">The Kaspa on those addresses changed. Nothing was sent. Try again to see what\'s there now.</string>
+    <string name="s561_ties">Moving it ties these addresses to each other on chain, where anyone can see it.</string>
+    <string name="s561_stays">%1$s stays where it is: it costs more to move than it\'s worth, or can\'t be spent yet.</string>
+    <string name="s561_lands">It shows in Manage Addresses once it lands.</string>
+    <string name="s561_change_address">Change Address #%1$d</string>
+    <string name="s561_receive_address">Receive Address #%1$d</string>
+    <string name="s561_more_addresses">%1$d more addresses</string>
+</resources>

@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Key
@@ -1692,7 +1691,7 @@ private fun ChessWaitingRoom(
                         }
                     }
                 },
-                FloatingActionItem(ChessText.string("Keep waiting"), Icons.Default.HourglassEmpty),
+                FloatingActionItem(ChessText.string("Keep waiting"), com.kachat.app.ui.theme.IosSymbols.Hourglass),
             ),
             onDone = { showLeaveWarning = false },
         )

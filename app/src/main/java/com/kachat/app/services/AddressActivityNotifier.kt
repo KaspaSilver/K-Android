@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -27,7 +28,8 @@ import javax.inject.Singleton
  * addresses, and plain transfers to the CHATTING address (iOS 56b75c8). Android port of iOS's
  * `AddressActivityNotifier.swift`.
  *
- * iOS drives this from live utxosChanged subscription events plus a foreground catch-up diff.
+ * iOS drives this from live utxosChanged subscription events plus a foreground catch-up diff; so
+ * does this ([watchLive]), with the poll left as the safety net while no node answers.
  * Android has no UTXO push subscription (chat delivery is poll/FCM based), so this runs the same
  * per-wallet BASELINE + DIFF algorithm on a foreground poll on the shared [ForegroundBeat] plus an
  * immediate pass on app-foreground ([onAppForeground]) - the catch-up half of the iOS design is
@@ -71,12 +73,20 @@ class AddressActivityNotifier @Inject constructor(
     private val multisigManager: dagger.Lazy<MultisigManager>,
     /** Whether the push service is this device's notice source ([activeSinceMs]). */
     private val pushState: PushState,
+    /** The balance on screen, read again when the Chatting Address's Kaspa moves. Lazy: it reaches this one through chats. */
+    private val walletService: dagger.Lazy<WalletService>,
+    /** Says at once when coins of ours move ([watchLive]). */
+    private val nodePool: dagger.Lazy<NodePoolManager>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.kachat.app.util.StartupSafety.logOnlyHandler("AddressActivityNotifier"))
     private val runMutex = Mutex()
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
     private var pollJob: Job? = null
+    /** [watchLive]; it pauses itself in the background. */
+    private var liveJob: Job? = null
+    /** The addresses the node is asked to watch, as the last pass read them; none signed out. */
+    private val liveWatched = MutableStateFlow<Set<String>>(emptySet())
 
     /** Always-emitted UI refresh event: the set of watched own addresses whose balance changed
      *  in the last diff pass. NOT gated by the Address Activity setting - consumers (Available
@@ -174,6 +184,7 @@ class AddressActivityNotifier @Inject constructor(
                 Log.w(TAG, "Address activity catch-up failed", e)
             }
         }
+        if (liveJob?.isActive != true) liveJob = scope.launch { watchLive() }
         if (pollJob?.isActive == true) return
         pollJob = scope.launch {
             while (true) {
@@ -211,6 +222,96 @@ class AddressActivityNotifier @Inject constructor(
             return
         }
         runDiffPass()
+    }
+
+    /**
+     * The node's own word that coins of ours moved (iOS `handleUtxoChangeNotification`): the balance
+     * is read again at once, the screens showing an address that moved reload, and each transaction
+     * that paid one of ours is looked up by its id and announced ([resolveAndNotifyLive]). The poll
+     * stays as the safety net: what a look here couldn't settle is left for it, unmarked.
+     */
+    private suspend fun watchLive() {
+        nodePool.get().liveUtxoChanges(liveWatched).collect { change ->
+            val wallet = walletAddressOrNull()
+            if (wallet == null || walletManager.isLoggedOut) return@collect
+            val touched = change.added + change.removed
+            if (wallet in touched) scope.launch { walletService.get().refreshBalance() }
+            // the Chatting Address moves with every message sent, as in [runDiffPass]
+            (touched - wallet).takeIf { it.isNotEmpty() }?.let { _utxoActivityEvents.tryEmit(it) }
+            for ((txId, addresses) in livePayments(change, liveWatched.value)) {
+                if (!inFlight.add(txId)) continue
+                scope.launch {
+                    try {
+                        resolveAndNotifyLive(txId, addresses, wallet)
+                    } finally {
+                        inFlight.remove(txId)
+                    }
+                }
+            }
+        }
+    }
+
+    /** The payments [watchLive] is looking up right now: a coin named twice is looked up once. */
+    private val inFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * One payment the node named (iOS `resolveAndNotifyLive`): its transaction is read by id, never
+     * the address's history, which lists it a moment after the balance has already moved. Left
+     * unmarked for the poll when REST can't read it, or still can't name who paid.
+     */
+    private suspend fun resolveAndNotifyLive(txId: String, paid: Set<String>, walletAddress: String) {
+        val api = networkService.kaspaRestApi.value ?: return
+        suspend fun read(): TransactionResponse? = try {
+            api.getTransactionWithInputAddresses(txId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        var tx = read()
+        var tries = 0
+        while (tx == null && tries++ < LIVE_READ_RETRIES) {
+            kotlinx.coroutines.delay(LIVE_READ_WAIT_MS)
+            if (!isStillCurrent(walletAddress)) return
+            tx = read()
+        }
+        if (tx == null) {
+            Log.i(TAG, "Couldn't read ${txId.take(12)}, leaving it to the catch-up")
+            return
+        }
+        // Seconds old, its senders often aren't named yet, and one of them may be you.
+        tries = 0
+        while (hasUnresolvedInputs(tx!!) && tries++ < LIVE_INPUT_RETRIES) {
+            kotlinx.coroutines.delay(LIVE_INPUT_WAIT_MS)
+            if (!isStillCurrent(walletAddress)) return
+            read()?.let { tx = it }
+        }
+        val full = tx!!
+        val inputs = full.inputs.mapNotNull { it.previousOutpointAddress }.filter { it.isNotEmpty() }
+        val ownAll = liveWatched.value + multisigWalletOf.keys
+        // The amounts are the transaction's own. The chatting address's only for a plain transfer.
+        val hits = paid.filter { it != walletAddress || isPlainTransfer(full) }.associateWith { address ->
+            saturatingSum(full.outputs.filter { it.scriptPublicKeyAddress == address }.map { it.amount })
+        }.filterValues { it > 0L }
+        val outside = hits.filterKeys { !isOwnTransfer(inputs, it, ownAll, multisigWalletOf) }
+        if (outside.isNotEmpty() && hasUnresolvedInputs(full)) {
+            Log.i(TAG, "Inputs of ${txId.take(12)} not resolved yet, leaving it to the catch-up")
+            return
+        }
+        // a Cold Storage account rings by its own switch, whatever the spending one says (as [runDiffPass])
+        val featureOn = settingsRepository.addressActivityNotificationsEnabled.first() && settingsRepository.notificationsEnabled.first()
+        val rings = featureOn && outside.keys.any {
+            (it in coldNotifyAddresses && isAddressSwitchOn(it)) || ringsOnReceiveNow(it, it == walletAddress)
+        }
+        runMutex.withLock {
+            if (!isStillCurrent(walletAddress) || isHandled(txId, walletAddress)) return@withLock
+            markHandled(txId, walletAddress)
+            val listed = outside.filterKeys { listsInBell(it) }
+            // with several, the tap opens the one that got the most (iOS `postReceiveNotification`)
+            val opened = listed.maxByOrNull { it.value }?.key ?: return@withLock
+            postReceive(saturatingSum(listed.values.toList()), opened, txId, banner = rings, landedOn = listed.size)
+        }
+        _ownAddressActivityEvents.tryEmit(Unit)
     }
 
     /** Called on background - the loop freezes with the process, matching the app's
@@ -473,7 +574,7 @@ class AddressActivityNotifier @Inject constructor(
     private suspend fun runDiffPass() = runMutex.withLock {
         // Signed out: the baselines stay put, or what arrives meanwhile would never get its banner
         // once signed back in (iOS runCatchUpIfNeeded guards on the current wallet).
-        if (walletManager.isLoggedOut) return@withLock
+        if (walletManager.isLoggedOut) { liveWatched.value = emptySet(); return@withLock }
         val walletAddress = walletAddressOrNull() ?: return@withLock
         val api = networkService.kaspaRestApi.value ?: return@withLock
 
@@ -489,6 +590,7 @@ class AddressActivityNotifier @Inject constructor(
         val multisig = multisigWalletOf
         val cold = coldLabelByAddress.keys.filterTo(HashSet()) { it !in multisig || it in coldNotifyAddresses } - spending - walletAddress
         val watched = spending + walletAddress + cold
+        liveWatched.value = watched
 
         // NOTIFIABLE = watched, the chatting address included (only its plain transfers count -
         // see attributeAndMaybeNotifyIncrease). Notifiable decides what rings; every own address
@@ -548,6 +650,9 @@ class AddressActivityNotifier @Inject constructor(
             }
             if (balance != previous) {
                 changed = true
+                // The balance on screen is the Chatting Address's: read again at once (iOS `touchesOwnBalance`), before
+                // the slower look at who paid. It stayed at the old figure until another page read it.
+                if (address == walletAddress) scope.launch { walletService.get().refreshBalance() }
                 // The UI refresh signal stays about the spending addresses, as before:
                 // the chatting address's balance moves with every message sent. Its first funds
                 // (0 -> more) do count: they end the zero-balance funding gate (audit 2026-11-25 R2).
@@ -831,6 +936,8 @@ class AddressActivityNotifier @Inject constructor(
         dedupeKey: String,
         banner: Boolean = true,
         happenedAtMs: Long? = null,
+        /** How many of your addresses it paid: more than one says how many, not which (iOS `place(of:)`). */
+        landedOn: Int = 1,
     ) {
         if (totalSompi <= 0) return
         // an address whose notifications are off is left out entirely, bell included (iOS
@@ -843,7 +950,8 @@ class AddressActivityNotifier @Inject constructor(
         // 2026-12-10): the address it landed on, nothing under it - no "Chatting address" label, which read like where it
         // came from. In the notification's body, not its title (iOS b5ca77e2, owner 2026-12-18): a title is one line, so
         // the address was cut off; the body wraps. The bell's row keeps it as its title.
-        val sentence = notice(com.kachat.app.R.string.recv63_received_on, "${com.kachat.app.repository.ChatRepository.formatKas(totalSompi)} ${KaspaUnit.symbol}", shortAddress(address))
+        val sentence = notice(com.kachat.app.R.string.recv63_received_on, "${com.kachat.app.repository.ChatRepository.formatKas(totalSompi)} ${KaspaUnit.symbol}",
+            if (landedOn > 1) notice(com.kachat.app.R.string.s561_of_your_addresses, landedOn) else shortAddress(address))
         val pushShowing = notificationHelper.isReceivedPushShowing(dedupeKey, totalSompi)
         // A Cold Storage address has no history sheet of its own here: the tap opens Wallet (iOS
         // 428a797b).
@@ -1082,6 +1190,19 @@ class AddressActivityNotifier @Inject constructor(
     }
 
     companion object {
+        /** A payment the node named is read again while REST doesn't have it, then while its senders
+         *  aren't named (iOS `resolveAndNotifyLive`). */
+        private const val LIVE_READ_RETRIES = 4
+        private const val LIVE_READ_WAIT_MS = 1_500L
+        private const val LIVE_INPUT_RETRIES = 3
+        private const val LIVE_INPUT_WAIT_MS = 3_000L
+
+        /** The transactions in [change] that paid addresses of [ours], but for an address coins also left
+         *  in the same change: mostly your own send's change, which the poll looks at. */
+        internal fun livePayments(change: com.kachat.app.services.grpc.UtxoChange, ours: Set<String>): Map<String, Set<String>> =
+            change.payments.mapValues { (_, paid) -> paid.filterTo(HashSet()) { it in ours && it !in change.removed } }
+                .filterValues { it.isNotEmpty() }
+
         /** When [noteOwnActivity] with `settling` says it again: 2, 5, 12 and 25 s after the first. */
         internal val SETTLING_REPEATS_MS = longArrayOf(2_000L, 3_000L, 7_000L, 13_000L)
 

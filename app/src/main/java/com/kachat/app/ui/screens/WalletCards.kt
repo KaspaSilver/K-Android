@@ -361,7 +361,7 @@ fun ConnectionStyleCard(
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surface)
-            .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
+            .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, shape)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
