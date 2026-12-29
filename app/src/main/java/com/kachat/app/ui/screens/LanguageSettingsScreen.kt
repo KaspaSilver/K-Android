@@ -43,7 +43,8 @@ import com.kachat.app.ui.theme.LocalAppColors
  * means "follow the device setting" - selecting it clears any override via an empty
  * [LocaleListCompat] instead of pinning to a specific tag. Mirrors the iOS `AppLanguage` enum's
  * shape and the same 19 already-translated languages (`values-<tag>/strings.xml`; note Indonesian
- * uses the BCP 47 tag "id" here but Android's legacy resource qualifier `values-in/`).
+ * uses the BCP 47 tag "id" here but Android's legacy resource qualifier `values-in/`, and
+ * Hebrew "he" but `values-iw/`: filed under `values-he/`, its texts are never found and K stays in English).
  */
 enum class AppLanguage(val tag: String?, val displayName: String) {
     SYSTEM(null, "System"),

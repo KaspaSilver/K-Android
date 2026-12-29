@@ -214,6 +214,12 @@ android {
         buildConfig = true
     }
 
+    // Every language goes to every phone. Split by language (the default), Play gives a phone only its own, and
+    // Settings > Language or the Welcome Guide then shows English for any other one picked there.
+    bundle {
+        language { enableSplit = false }
+    }
+
     lint {
         // Compose 1.6's ComposableCoroutineCreationDetector throws "null cannot be cast to
         // non-null type UParameter" on ChatsScreen.kt and takes the entire lint run down with it,

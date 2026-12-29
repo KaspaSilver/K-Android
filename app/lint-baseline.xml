@@ -156,12 +156,6 @@
             column="33"/>
     </issue>
 
-    <issue
-        id="LocaleFolder"
-        message="The locale folder &quot;`he`&quot; should be called &quot;`iw`&quot; instead; see the `java.util.Locale` documentation">
-        <location
-            file="src/main/res/values-he"/>
-    </issue>
 
     <issue
         id="BatteryLife"
@@ -5151,7 +5145,7 @@
         errorLine1="    &lt;string name=&quot;broadcasting&quot;>משדר...&lt;/string>"
         errorLine2="                                ~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="26"
             column="33"/>
     </issue>
@@ -5327,7 +5321,7 @@
         errorLine1="    &lt;string name=&quot;building_transaction&quot;>בונה עסקה...&lt;/string>"
         errorLine2="                                        ~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="29"
             column="41"/>
     </issue>
@@ -5536,7 +5530,7 @@
         errorLine1="    &lt;string name=&quot;checking_availability&quot;>בודק זמינות...&lt;/string>"
         errorLine2="                                         ~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="42"
             column="42"/>
     </issue>
@@ -5723,7 +5717,7 @@
         errorLine1="    &lt;string name=&quot;checking_your_chatting_address_balance&quot;>בודק את יתרת כתובת הצ\&apos;אט שלך...&lt;/string>"
         errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="43"
             column="59"/>
     </issue>
@@ -5954,7 +5948,7 @@
         errorLine1="    &lt;string name=&quot;enter_a_kaspa_address_kaspa_or&quot;>הזן כתובת Kaspa (kaspa:...) או שם דומיין KNS (למשל alice.kas)&lt;/string>"
         errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="87"
             column="51"/>
     </issue>
@@ -6174,7 +6168,7 @@
         errorLine1="    &lt;string name=&quot;resolving&quot;>פותר...&lt;/string>"
         errorLine2="                             ~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="209"
             column="30"/>
     </issue>
@@ -6361,7 +6355,7 @@
         errorLine1="    &lt;string name=&quot;waiting_for_camera&quot;>ממתין למצלמה...&lt;/string>"
         errorLine2="                                      ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="275"
             column="39"/>
     </issue>
@@ -6537,7 +6531,7 @@
         errorLine1="    &lt;string name=&quot;kaspa_qr_or_name_kas&quot;>kaspa:qr... או name.kas&lt;/string>"
         errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="280"
             column="41"/>
     </issue>
@@ -6713,7 +6707,7 @@
         errorLine1="    &lt;string name=&quot;kpub_2&quot;>kpub...&lt;/string>"
         errorLine2="                          ~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="282"
             column="27"/>
     </issue>
@@ -6889,7 +6883,7 @@
         errorLine1="    &lt;string name=&quot;calculating_fee&quot;>מחשב עמלה...&lt;/string>"
         errorLine2="                                   ~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="303"
             column="36"/>
     </issue>
@@ -7120,7 +7114,7 @@
         errorLine1="    &lt;string name=&quot;sending_2&quot;>שולח...&lt;/string>"
         errorLine2="                             ~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="361"
             column="30"/>
     </issue>
@@ -7296,7 +7290,7 @@
         errorLine1="    &lt;string name=&quot;submitting_commit_transaction&quot;>שולח עסקת התחייבות...&lt;/string>"
         errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="367"
             column="50"/>
     </issue>
@@ -7472,7 +7466,7 @@
         errorLine1="    &lt;string name=&quot;submitting_commit_transaction_this_could_take&quot;>שולח עסקת התחייבות... זה עשוי לקחת כמה דקות בזמן שהיא מתאשרת על השרשרת.&lt;/string>"
         errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="368"
             column="66"/>
     </issue>
@@ -7648,7 +7642,7 @@
         errorLine1="    &lt;string name=&quot;submitting_reveal_transaction&quot;>שולח עסקת חשיפה...&lt;/string>"
         errorLine2="                                                 ~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="369"
             column="50"/>
     </issue>
@@ -7824,7 +7818,7 @@
         errorLine1="    &lt;string name=&quot;submitting_reveal_transaction_this_could_take&quot;>שולח עסקת חשיפה... זה עשוי לקחת כמה דקות בזמן שהיא מתאשרת על השרשרת.&lt;/string>"
         errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="370"
             column="66"/>
     </issue>
@@ -8000,7 +7994,7 @@
         errorLine1="    &lt;string name=&quot;verifying_new_ownership_on_chain_this&quot;>מאמת בעלות חדשה על השרשרת (זה עשוי לקחת דקה)...&lt;/string>"
         errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="378"
             column="58"/>
     </issue>
@@ -8176,7 +8170,7 @@
         errorLine1="    &lt;string name=&quot;verifying_on_chain_this_can_take&quot;>מאמת על השרשרת (זה עשוי לקחת דקה)...&lt;/string>"
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="379"
             column="53"/>
     </issue>
@@ -8363,7 +8357,7 @@
         errorLine1="    &lt;string name=&quot;verifying_on_chain_this_could_take&quot;>מאמת על השרשרת... זה עשוי לקחת כמה דקות.&lt;/string>"
         errorLine2="                                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/values-he/strings.xml"
+            file="src/main/res/values-iw/strings.xml"
             line="380"
             column="55"/>
     </issue>
