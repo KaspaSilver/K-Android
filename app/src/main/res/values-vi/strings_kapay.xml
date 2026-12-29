@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Giữ trong token của bạn</string>
     <string name="kp_kusdt_coin_holds_kas">Mỗi đồng kUSDT giữ 1.5 KAS. Số KAS này đi cùng kUSDT khi bạn gửi.</string>
     <string name="kp_kusdt_guide_combine_detail">Mỗi khoản nhận được là một đồng riêng với 1,5 KAS riêng. Gộp đồng, trong menu của địa chỉ, gộp chúng thành một và trả lại phần KAS dư.</string>
-    <string name="kp_kusdt_guide_help_subtitle">kUSDT là gì, nằm ở đâu, và cách gửi, hoán đổi.</string>
     <string name="kp_kusdt_guide_history_detail">Lịch sử kUSDT được lưu trên điện thoại này: các lần gửi, gộp và khoản nhận từ giờ trở đi. Những gì trước đó, hoặc trong ứng dụng khác, không hiện.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1,5 KAS trong mỗi đồng</string>
     <string name="kp_kusdt_guide_other_apps">Các ứng dụng khác của bạn</string>
     <string name="kp_kusdt_guide_risks">Rủi ro</string>
     <string name="kp_kusdt_guide_sending">Gửi kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">Mỗi lần gửi lấy một ít KAS từ cùng địa chỉ để trả phí mạng, cộng 1,5 KAS cho đồng tiền thối khi bạn giữ lại một phần kUSDT. Nếu thiếu, Nạp cho địa chỉ này sẽ bù từ một địa chỉ khác của bạn.</string>
-    <string name="kp_kusdt_guide_swapping">Hoán đổi</string>
     <string name="kp_kusdt_guide_tagline">Một stablecoin đô la trên Kaspa</string>
     <string name="kp_kusdt_guide_title">Hướng dẫn kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">Là gì</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">Tổng lãi/lỗ</string>
     <string name="transactions">Giao dịch</string>
     <string name="kp_compound_utxos_description_kc">Gộp tất cả UTXO tại địa chỉ này thành một, để giảm số đầu vào mà lần gửi sau cần.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Các ứng dụng khác của bạn dùng cùng bộ từ sẽ hiển thị cùng kUSDT và có thể gửi. Hoán đổi diễn ra ở đây.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Các stablecoin khác sẽ hiện ở đây khi K thêm vào.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Trên Trestly, ngay trong K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Hiện địa chỉ chưa dùng tiếp theo của tài khoản này.</string>

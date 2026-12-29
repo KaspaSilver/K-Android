@@ -126,6 +126,13 @@ class BroadcastViewModel @Inject constructor(
      *  changes (iOS 360e5d2, keyed "room:<name>"). Replaced outright, so nothing carries over. */
     fun openDraft(channelName: String) {
         activeDraftRoom = channelName
+        // an edit left open in another room ends here; what was typed before it is that room's draft (iOS 3404f8b7 `acquire`)
+        _editingMessage.value?.takeIf { it.channelName != channelName }?.let { left ->
+            _editingMessage.value = null
+            val key = com.kachat.app.services.DraftStore.roomKey(left.channelName)
+            val typed = walletManager.activeAddressFlow.value?.let { com.kachat.app.services.TextBeforeEdit.take(it, key) }.orEmpty()
+            if (typed.isNotBlank() && draftStore.draft(key).isEmpty()) draftStore.setDraft(key, typed)
+        }
         // Back from a screen over the room with an edit still open: its text is still here.
         if (_editingMessage.value == null) _messageText.value = draftStore.draft(com.kachat.app.services.DraftStore.roomKey(channelName))
         _feePreviewForce.value++

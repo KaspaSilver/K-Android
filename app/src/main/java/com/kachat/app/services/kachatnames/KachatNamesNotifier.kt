@@ -147,21 +147,12 @@ class KachatNamesNotifier @Inject constructor(
                 catchingUp = true
             }
             val now = KachatNames.nowMs()
-            // A failed history read isn't "nothing happened": saving that diff forgets the name
-            // and a later real sale is never told, so the last snapshot is kept for the next check.
-            var historyFailed = false
             val (next, news) = diff(
                 old = old, owned = owned, offersOnMine = offersOnMine, myOpenOffers = myOpenOffers,
                 params = p, nowMs = now, selfClosed = selfClosedOffers,
                 offersAreComplete = registry.source.value != KachatNamesRegistry.Source.Chain,
-                history = { name ->
-                    orNull { registry.history(name) } ?: run {
-                        historyFailed = true
-                        emptyList<Event>()
-                    }
-                }
+                history = { name -> orNull { registry.history(name) } }
             )
-            if (historyFailed) return
             // the history reads above can outlast a sign-out: the bell is the signed-in account's (iOS 2da5f4b)
             if (actions.myAddress != wallet) return
             for (n in news) {
@@ -347,7 +338,8 @@ class KachatNamesNotifier @Inject constructor(
         /**
          * The news since [old] and the snapshot to keep (iOS `KachatNamesNotifier.check`). [old]
          * null = the wallet's first check: the snapshot only, no news. [history] answers a name's
-         * history newest first (empty when it can't be read). [offersAreComplete] false (read from
+         * history newest first, null when it can't be read: that name (or offer) stays as it was saved and is looked at
+         * again next time, and the rest goes on (iOS 3404f8b7; it held back everything). [offersAreComplete] false (read from
          * the chain copy, which knows only the offers this device tracked): another device's offer
          * isn't gone, so the saved offers stay as they were and are compared once the indexer is
          * back (iOS 2da5f4b).
@@ -361,7 +353,7 @@ class KachatNamesNotifier @Inject constructor(
             nowMs: Long,
             selfClosed: Set<String>,
             offersAreComplete: Boolean = true,
-            history: suspend (String) -> List<Event>,
+            history: suspend (String) -> List<Event>?,
         ): Pair<Snapshot, List<News>> {
             val news = ArrayList<News>()
             val names = LinkedHashMap<String, NameNote>()
@@ -395,9 +387,14 @@ class KachatNamesNotifier @Inject constructor(
 
             // Names that left this wallet: sold, bought through an offer, or reclaimed by someone.
             // A transfer or release is your own doing and needs no notice.
-            for (name in old?.names?.keys ?: emptySet()) {
+            for ((name, noted) in old?.names ?: emptyMap()) {
                 if (names.containsKey(name)) continue
-                val last = history(name).firstOrNull { it.op in LEFT_OPS } ?: continue
+                val events = history(name)
+                if (events == null) {
+                    names[name] = noted
+                    continue
+                }
+                val last = events.firstOrNull { it.op in LEFT_OPS } ?: continue
                 when (last.op) {
                     "sale" -> news += News.Sold(name, last.txId, last.price)
                     "offer_accepted", "offer_accept" -> news += News.SoldByOffer(name, last.txId)
@@ -425,7 +422,12 @@ class KachatNamesNotifier @Inject constructor(
                     news += News.MyOfferAccepted(name, id)
                     continue
                 }
-                news += when (history(name).firstOrNull { it.op in MY_OFFER_OPS }?.op) {
+                val events = history(name)
+                if (events == null) {
+                    mine[id] = name
+                    continue
+                }
+                news += when (events.firstOrNull { it.op in MY_OFFER_OPS }?.op) {
                     "offer_decline" -> News.MyOfferDeclined(name, id)
                     "offer_refund" -> News.MyOfferExpired(name, id)
                     else -> News.MyOfferReturned(name, id)

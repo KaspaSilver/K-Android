@@ -191,6 +191,46 @@ data class ExplorerNetworkStats(
     }
 }
 
+/** Everything put on chain in a window by anyone, not only K: the Network Activity card (iOS 3404f8b7, owner 2026-12-29). */
+data class ExplorerNetworkActivity(
+    val period: ExplorerKPeriod,
+    /** Accepted transactions, each counted once; block rewards left out. */
+    val total: Long,
+    /** The window before this one; null for all time, or when it isn't all there. */
+    val previous: Long? = null,
+    /** Per hour or per day, oldest first; null for all time. */
+    val bars: List<Int>? = null,
+    val source: Source,
+) {
+    enum class Source { KASPA_STREAM, KASPALYTICS }
+
+    /** Percent up (or down) on the window before. */
+    val change: Double?
+        get() {
+            val before = previous?.takeIf { it > 0 } ?: return null
+            return (total.toDouble() - before) / before * 100
+        }
+
+    companion object {
+        /** The last [length] of [counts] (an hour or a day each, oldest first) against the [length] before them, in [bars]
+         *  bars. Null when there aren't that many. Pure. */
+        fun window(period: ExplorerKPeriod, counts: List<Long>, length: Int, bars: Int, source: Source): ExplorerNetworkActivity? {
+            if (length <= 0 || bars <= 0 || length % bars != 0 || counts.size < length) return null
+            // a server's numbers never wrap
+            fun sum(some: List<Long>) = some.fold(0L) { s, v -> ExplorerMath.add(s, maxOf(0L, v)) }
+            val last = counts.takeLast(length)
+            val before = counts.dropLast(length).takeLast(length)
+            return ExplorerNetworkActivity(
+                period = period,
+                total = sum(last),
+                previous = if (before.size == length) sum(before) else null,
+                bars = last.chunked(length / bars) { sum(it).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() },
+                source = source,
+            )
+        }
+    }
+}
+
 /** The windows K's activity card and the charts cycle through (owner, 2026-11-25). */
 enum class ExplorerKPeriod(
     /** The cycle button's label. */

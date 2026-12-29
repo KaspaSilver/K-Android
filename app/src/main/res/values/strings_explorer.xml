@@ -110,6 +110,11 @@
     <string name="ex_circulating_supply">Circulating Supply</string>
     <string name="ex_of_supply">of %1$s</string>
     <string name="ex_k_activity">K Activity</string>
+    <string name="ex_network_activity">Network Activity</string>
+    <string name="ex_unique_transactions">unique transactions</string>
+    <string name="ex_bars_yesterday">yesterday</string>
+    <string name="ex_network_source_kaspalytics">Full days, block rewards left out. Data: Kaspalytics</string>
+    <string name="ex_network_source_stream">Block rewards left out. Data: kaspa.stream</string>
     <string name="ex_switches_period">Switches the time period</string>
     <string name="ex_demo_numbers">Demo numbers until K\'s indexer answers</string>
     <string name="ex_transactions_lower">transactions</string>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">일반 주소 중 어디로든 받을 수 있습니다.</string>
+    <string name="s561_guide_subtitle">kUSDT가 무엇인지, 어디에 있는지, 보내기가 어떻게 되는지.</string>
+    <string name="s561_not_counted">여기에 포함되지 않음: %1$s.</string>
+    <string name="s561_kusdt_not_counted">kUSDT는 여기에 포함되지 않습니다.</string>
+    <string name="s561_ig_post">Instagram 게시물</string>
+    <string name="s561_ig_reel">Instagram 릴스</string>
+    <string name="s561_ig_story">Instagram 스토리</string>
+    <string name="s561_ig_on">Instagram의 %1$s</string>
+    <string name="s561_ig_open">Instagram에서 열기.</string>
+    <string name="s561_other_apps">같은 단어를 쓰는 다른 앱에도 같은 kUSDT가 보이고 보낼 수 있습니다.</string>
+    <string name="s561_fresh_failed">다음 주소를 준비하지 못했습니다. 다시 시도하세요.</string>
+</resources>

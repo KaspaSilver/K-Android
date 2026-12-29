@@ -1218,6 +1218,7 @@ fun DeleteAccountSheet(
         if (accountAddress != null) {
             DeleteAccountTotalBalanceCard(accountAddress)
             DeleteAccountCovenantsNote(accountAddress)
+            DeleteAccountTokenNote(accountAddress)
         }
         if (notBackedUp && onBackUp != null) {
             ActionSheetRow(

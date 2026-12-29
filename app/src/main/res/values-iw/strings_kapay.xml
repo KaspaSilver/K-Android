@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">נשמר בטוקן שלכם</string>
     <string name="kp_kusdt_coin_holds_kas">כל מטבע kUSDT מחזיק 1.5 KAS. הוא עובר יחד עם ה-kUSDT כששולחים אותו.</string>
     <string name="kp_kusdt_guide_combine_detail">כל תשלום שמתקבל הוא מטבע נפרד עם 1.5 KAS משלו. «איחוד מטבעות» בתפריט הכתובת מאחד אותם לאחד ומחזיר את ה-KAS העודף.</string>
-    <string name="kp_kusdt_guide_help_subtitle">מה זה kUSDT, איפה הוא נשמר ואיך עובדות שליחה והחלפה.</string>
     <string name="kp_kusdt_guide_history_detail">היסטוריית kUSDT נשמרת בטלפון הזה: שליחות, איחודים ותשלומים שהתקבלו מעכשיו. מה שקרה קודם, או באפליקציה אחרת, לא מוצג.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1.5 KAS בכל מטבע</string>
     <string name="kp_kusdt_guide_other_apps">האפליקציות האחרות שלכם</string>
     <string name="kp_kusdt_guide_risks">הסיכונים</string>
     <string name="kp_kusdt_guide_sending">שליחת kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">שליחה לוקחת מעט KAS מאותה כתובת לעמלת הרשת, ועוד 1.5 KAS למטבע העודף כשנשאר אצלכם חלק מה-kUSDT. אם חסר, «טעינת הכתובת הזו» משלימה מכתובת אחרת שלכם.</string>
-    <string name="kp_kusdt_guide_swapping">החלפה</string>
     <string name="kp_kusdt_guide_tagline">מטבע יציב בדולר על Kaspa</string>
     <string name="kp_kusdt_guide_title">מדריך kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">מה זה</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">רווח/הפסד כולל</string>
     <string name="transactions">עסקאות</string>
     <string name="kp_compound_utxos_description_kc">מאחד את כל ה-UTXO בכתובת הזו לאחד, כדי להפחית את מספר הקלטים שיידרשו בשליחה עתידית.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">האפליקציות האחרות שלך עם אותן מילים מציגות את אותם kUSDT ויכולות לשלוח אותם. ההחלפה נעשית כאן.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">מטבעות יציבים נוספים יופיעו כאן כש-K יוסיף אותם.</string>
     <string name="kp_on_trestly_inside_kachat_kc">ב-Trestly, בתוך K</string>
     <string name="kp_reveals_next_unused_address_account_kc">מציג את הכתובת הבאה שלא נעשה בה שימוש בחשבון הזה.</string>

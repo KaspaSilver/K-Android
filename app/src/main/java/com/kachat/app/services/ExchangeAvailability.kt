@@ -69,6 +69,8 @@ object ExchangeAvailability {
             }
         }
         refresh()
+        // the dock may have been worked out before the country was read
+        com.kachat.app.ui.DockLayout.offeredHereChanged()
     }
 
     /** Reads the country again (iOS follows `Storefront.updates` while K runs): on each start of the main screens. */
@@ -76,7 +78,10 @@ object ExchangeAvailability {
         val app = appContext ?: return
         readCountry(app)?.let { set(app, it) }
         // a debug build with no SIM or network (an emulator) acts as the US, where review usually tests (iOS's DEBUG)
-        if (_country.value == null && com.kachat.app.BuildConfig.DEBUG) _country.value = "USA"
+        if (_country.value == null && com.kachat.app.BuildConfig.DEBUG) {
+            _country.value = "USA"
+            com.kachat.app.ui.DockLayout.offeredHereChanged()
+        }
     }
 
     fun allows(feature: Feature): Boolean = allows(feature, _country.value)
@@ -97,6 +102,7 @@ object ExchangeAvailability {
         if (upper.isEmpty() || upper == _country.value) return
         _country.value = upper
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVED_KEY, upper).apply()
+        com.kachat.app.ui.DockLayout.offeredHereChanged()
     }
 
     /** The SIM's country, else the mobile network's, as alpha-3; null with neither (no SIM, Wi-Fi only, airplane mode). */

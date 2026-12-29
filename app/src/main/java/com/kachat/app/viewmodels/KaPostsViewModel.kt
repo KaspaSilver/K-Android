@@ -3217,9 +3217,14 @@ class KaPostsViewModel @Inject constructor(
                 com.kachat.app.ui.screens.KaPostsDeepLink.openProfile(owner, me)
                 return@launch
             }
+            _mentionProfileOpened.tryEmit(Unit)
             openPosterProfile(owner, null)
         }
     }
+
+    /** A tapped @mention is opening a profile: Bookmarks and Search, windows over the feed, close for it (iOS 3404f8b7). */
+    private val _mentionProfileOpened = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val mentionProfileOpened: kotlinx.coroutines.flow.SharedFlow<Unit> = _mentionProfileOpened
 
     // MARK: - X-style threads (posting)
 
@@ -4406,7 +4411,30 @@ class KaPostsViewModel @Inject constructor(
         val followersCount: Int? = null,
         val followingCount: Int? = null,
         val isLoading: Boolean = true,
+        /** New each time one is opened: its page's tab and place belong to that opening. */
+        val openedId: Long = 0L,
     )
+
+    /** The open profile waits, loaded, under a post opened from it: Back shows it where it was (iOS 3404f8b7, audit
+     *  2026-12-29: it loaded again from the top). */
+    private val _posterProfileHidden = MutableStateFlow(false)
+    val posterProfileHidden: StateFlow<Boolean> = _posterProfileHidden.asStateFlow()
+    private var posterProfilesOpened = 0L
+
+    fun hidePosterProfile() {
+        if (_posterProfile.value != null) _posterProfileHidden.value = true
+    }
+
+    /** Back from the post: the same profile, as it was left; loaded again only when another took its place or its load
+     *  failed. */
+    fun returnToPosterProfile(address: String, pubkey: String?) {
+        val waiting = _posterProfile.value
+        if (_posterProfileHidden.value && waiting != null && waiting.address == address && (waiting.isLoading || waiting.followersCount != null)) {
+            _posterProfileHidden.value = false
+        } else {
+            openPosterProfile(address, pubkey)
+        }
+    }
 
     private val _posterProfile = MutableStateFlow<PosterProfile?>(null)
     val posterProfile: StateFlow<PosterProfile?> = _posterProfile.asStateFlow()
@@ -4469,7 +4497,9 @@ class KaPostsViewModel @Inject constructor(
         // outgoing profile's paging surfaces: an in-flight load-more for the previous account
         // must not append its rows into the account now on screen.
         retirePosterProfileSurfaces()
-        _posterProfile.value = PosterProfile(address = address, pubkey = handedPubkey)
+        posterProfilesOpened++
+        _posterProfileHidden.value = false
+        _posterProfile.value = PosterProfile(address = address, pubkey = handedPubkey, openedId = posterProfilesOpened)
         _posterProfilePosts.value = emptyList()
         _posterProfileReplies.value = emptyList()
         posterProfileJob = viewModelScope.launch {
@@ -4557,6 +4587,7 @@ class KaPostsViewModel @Inject constructor(
         posterProfileJob?.cancel()
         posterProfileJob = null
         retirePosterProfileSurfaces()
+        _posterProfileHidden.value = false
         _posterProfile.value = null
     }
 

@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Остаётся в вашем токене</string>
     <string name="kp_kusdt_coin_holds_kas">Каждая монета kUSDT содержит 1.5 KAS. Они уходят вместе с kUSDT, когда вы его отправляете.</string>
     <string name="kp_kusdt_guide_combine_detail">Каждый полученный платёж — отдельная монета со своими 1,5 KAS. «Объединить монеты» в меню адреса сводит их в одну и возвращает лишние KAS.</string>
-    <string name="kp_kusdt_guide_help_subtitle">Что такое kUSDT, где он хранится и как работают отправка и обмен.</string>
     <string name="kp_kusdt_guide_history_detail">История kUSDT хранится на этом телефоне: отправки, объединения и полученные платежи с этого момента. Более ранние операции и сделанное в другом приложении не показываются.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1,5 KAS в каждой монете</string>
     <string name="kp_kusdt_guide_other_apps">Другие ваши приложения</string>
     <string name="kp_kusdt_guide_risks">Риски</string>
     <string name="kp_kusdt_guide_sending">Отправка kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">Отправка берёт немного KAS с того же адреса на комиссию сети и 1,5 KAS на монету сдачи, если часть kUSDT остаётся у вас. Если KAS не хватает, «Пополнить этот адрес» пополнит его с другого вашего адреса.</string>
-    <string name="kp_kusdt_guide_swapping">Обмен</string>
     <string name="kp_kusdt_guide_tagline">Долларовый стейблкоин на Kaspa</string>
     <string name="kp_kusdt_guide_title">Руководство по kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">Что это</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">Общая прибыль/убыток</string>
     <string name="transactions">Транзакции</string>
     <string name="kp_compound_utxos_description_kc">Объединяет все UTXO этого адреса в один, чтобы для будущей отправки требовалось меньше входов.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Другие ваши приложения с теми же словами показывают те же kUSDT и могут их отправлять. Обмен — здесь.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Другие стейблкоины появятся здесь, когда K их добавит.</string>
     <string name="kp_on_trestly_inside_kachat_kc">На Trestly, внутри K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Показывает следующий неиспользованный адрес этого аккаунта.</string>

@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Kept in Your Token</string>
     <string name="kp_kusdt_coin_holds_kas">Every kUSDT coin holds 1.5 KAS. It goes along with the kUSDT when you send it.</string>
     <string name="kp_kusdt_guide_combine_detail">Each payment you receive is its own coin with its own 1.5 KAS. Combine Coins, in an address\'s menu, merges them into one and gives the extra KAS back.</string>
-    <string name="kp_kusdt_guide_help_subtitle">What kUSDT is, where it lives, and how sending and swapping work.</string>
     <string name="kp_kusdt_guide_history_detail">kUSDT history is kept on this phone: sends, combines and payments received from now on. What happened before, or in another app, isn\'t shown.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1.5 KAS in Every Coin</string>
     <string name="kp_kusdt_guide_other_apps">Your Other Apps</string>
     <string name="kp_kusdt_guide_risks">The Risks</string>
     <string name="kp_kusdt_guide_sending">Sending kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">A send takes a little KAS from the same address for the network fee, plus 1.5 KAS for your change coin when you keep some kUSDT. If the address is short, Fund This Address tops it up from another of your addresses.</string>
-    <string name="kp_kusdt_guide_swapping">Swapping</string>
     <string name="kp_kusdt_guide_tagline">A dollar stablecoin on Kaspa</string>
     <string name="kp_kusdt_guide_title">kUSDT Guide</string>
     <string name="kp_kusdt_guide_what_it_is">What It Is</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">Total P&amp;L</string>
     <string name="transactions">Transactions</string>
     <string name="kp_compound_utxos_description_kc">Combines all UTXOs at this address into a single one, to reduce the number of inputs a future send needs.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Your other apps on the same words show the same kUSDT and can send it. Swapping happens here.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">More stablecoins will show here as K adds them.</string>
     <string name="kp_on_trestly_inside_kachat_kc">On Trestly, inside K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Reveals the next unused address in this account.</string>

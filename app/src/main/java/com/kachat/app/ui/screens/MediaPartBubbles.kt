@@ -308,7 +308,7 @@ fun MultipartAudioBubble(input: MediaPartsInput, isSent: Boolean, onLongPress: (
                 ) {
                     Icon(
                         if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        contentDescription = stringResource(if (isPlaying) com.kachat.app.R.string.kpui_pause else com.kachat.app.R.string.kpui_play),
                         tint = KaspaTeal
                     )
                 }

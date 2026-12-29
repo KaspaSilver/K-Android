@@ -122,6 +122,9 @@ object PaymentNoticeProof {
     fun shouldGiveUp(verdict: Verdict, filedAt: Long, now: Long): Boolean =
         verdict is Verdict.Unknown && verdict.settled && filedAt > 0L && now - filedAt >= UNVERIFIED_GIVE_UP_MS
 
+    /** An amount a payment can have: above nothing, and never more than all the Kaspa there is (iOS 3404f8b7). */
+    fun isRealAmount(sompi: Long): Boolean = sompi in 1L..KsptCodec.MAX_SOMPI
+
     /** The payment sync looks at unverified notice bubbles again at most this often (iOS 47463893: five minutes). */
     const val RECHECK_INTERVAL_MS = 5 * 60 * 1000L
     /** An unverified claim nobody holds is let go of only this long after it was filed: nodes keep a waiting payment

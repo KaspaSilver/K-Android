@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Trattenuto nel tuo token</string>
     <string name="kp_kusdt_coin_holds_kas">Ogni moneta kUSDT contiene 1.5 KAS. Vanno insieme al kUSDT quando lo invii.</string>
     <string name="kp_kusdt_guide_combine_detail">Ogni pagamento ricevuto è una moneta a sé con i suoi 1,5 KAS. Unisci monete, nel menu di un indirizzo, le riunisce in una e restituisce i KAS in più.</string>
-    <string name="kp_kusdt_guide_help_subtitle">Cos’è kUSDT, dove si trova e come funzionano invii e scambi.</string>
     <string name="kp_kusdt_guide_history_detail">La cronologia kUSDT è salvata su questo telefono: invii, unioni e pagamenti ricevuti da ora in poi. Ciò che è successo prima, o in un’altra app, non compare.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1,5 KAS in ogni moneta</string>
     <string name="kp_kusdt_guide_other_apps">Le tue altre app</string>
     <string name="kp_kusdt_guide_risks">I rischi</string>
     <string name="kp_kusdt_guide_sending">Inviare kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">Un invio prende un po’ di KAS dallo stesso indirizzo per la commissione di rete, più 1,5 KAS per la tua moneta di resto quando tieni parte dei kUSDT. Se all’indirizzo manca, Ricarica questo indirizzo lo completa da un altro tuo indirizzo.</string>
-    <string name="kp_kusdt_guide_swapping">Scambi</string>
     <string name="kp_kusdt_guide_tagline">Una stablecoin in dollari su Kaspa</string>
     <string name="kp_kusdt_guide_title">Guida kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">Cos’è</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">P&amp;L totale</string>
     <string name="transactions">Transazioni</string>
     <string name="kp_compound_utxos_description_kc">Unisce tutti gli UTXO di questo indirizzo in uno solo, per ridurre il numero di input necessari per un futuro invio.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Le tue altre app con le stesse parole mostrano gli stessi kUSDT e possono inviarli. Lo scambio avviene qui.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Altre stablecoin appariranno qui quando K le aggiungerà.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Su Trestly, dentro K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Mostra il prossimo indirizzo inutilizzato di questo account.</string>

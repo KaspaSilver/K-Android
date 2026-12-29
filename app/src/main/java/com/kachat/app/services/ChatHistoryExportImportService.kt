@@ -228,7 +228,8 @@ class ChatHistoryExportImportService @Inject constructor(
                 tombstones = archive.addressBookDeleted.orEmpty()
             )
         }
-        if (archive.conversations.all { it.messages.isEmpty() }) {
+        // a backup with only groups is one too (iOS 3404f8b7, audit 2026-12-29)
+        if (archive.conversations.all { it.messages.isEmpty() } && archive.groups.isNullOrEmpty()) {
             throw UnreadableBackupException("This file has no chat history to import")
         }
 

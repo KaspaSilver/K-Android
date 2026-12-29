@@ -2591,7 +2591,9 @@ private fun TransactionDialog(
                 Spacer(Modifier.height(12.dp))
                 com.kachat.app.ui.theme.IosTextField(
                     value = priceText,
-                    onValueChange = { priceText = it },
+                    // grouped as you type, as the quantity (iOS 3404f8b7)
+                    onValueChange = { priceText = KaspaAmountGrouping.ungrouped(it, previous = priceText) },
+                    visualTransformation = KaspaAmountGrouping.visualTransformation,
                     label = { Text(stringResource(R.string.price_per_coin)) },
                     leadingIcon = { Text(currencySymbolFor(currencyCode), color = LocalAppColors.current.textSecondary) },
                     singleLine = true,
@@ -2619,7 +2621,8 @@ private fun TransactionDialog(
                 if (!isTransfer) {
                     com.kachat.app.ui.theme.IosTextField(
                         value = feeText,
-                        onValueChange = { feeText = it },
+                        onValueChange = { feeText = KaspaAmountGrouping.ungrouped(it, previous = feeText) },
+                        visualTransformation = KaspaAmountGrouping.visualTransformation,
                         label = { Text(stringResource(R.string.fee_usd_optional)) },
                         leadingIcon = { Text(currencySymbolFor(currencyCode), color = LocalAppColors.current.textSecondary) },
                         singleLine = true,

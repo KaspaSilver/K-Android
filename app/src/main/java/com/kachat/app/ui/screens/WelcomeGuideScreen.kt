@@ -429,6 +429,9 @@ private fun GuideChoiceRow(title: String, isSelected: Boolean, onClick: () -> Un
     }
 }
 
+/** Text sizes from here up are the accessibility ones: the steps go without their picture. */
+private const val GUIDE_LARGE_TEXT = 1.5f
+
 /** Language and Currency: a list that scrolls, between the title and the fixed bar. */
 @Composable
 private fun GuideListStep(
@@ -443,8 +446,11 @@ private fun GuideListStep(
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
-        GuideHero(icon, 80.dp)
-        Spacer(Modifier.height(18.dp))
+        // at the largest text sizes its room goes to the words, so Next stays on screen (iOS 3404f8b7)
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale < GUIDE_LARGE_TEXT) {
+            GuideHero(icon, 80.dp)
+            Spacer(Modifier.height(18.dp))
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             GuideTitle(title)
             GuideBody(body)

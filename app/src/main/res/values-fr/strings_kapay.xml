@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Conservé dans votre jeton</string>
     <string name="kp_kusdt_coin_holds_kas">Chaque kUSDT contient 1.5 KAS. Ils accompagnent le kUSDT quand vous l’envoyez.</string>
     <string name="kp_kusdt_guide_combine_detail">Chaque paiement reçu est une pièce à part avec ses propres 1,5 KAS. Fusionner les pièces, dans le menu d’une adresse, les réunit en une seule et rend le KAS en trop.</string>
-    <string name="kp_kusdt_guide_help_subtitle">Ce qu’est kUSDT, où il se trouve, et comment fonctionnent les envois et les échanges.</string>
     <string name="kp_kusdt_guide_history_detail">L’historique kUSDT est gardé sur ce téléphone : envois, fusions et paiements reçus à partir de maintenant. Ce qui précède, ou ce qui se passe dans une autre app, n’apparaît pas.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1,5 KAS dans chaque pièce</string>
     <string name="kp_kusdt_guide_other_apps">Vos autres apps</string>
     <string name="kp_kusdt_guide_risks">Les risques</string>
     <string name="kp_kusdt_guide_sending">Envoyer des kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">Un envoi prend un peu de KAS sur la même adresse pour les frais de réseau, plus 1,5 KAS pour votre pièce de monnaie quand vous gardez une partie des kUSDT. S’il en manque, Approvisionner cette adresse la complète depuis une autre de vos adresses.</string>
-    <string name="kp_kusdt_guide_swapping">Échanger</string>
     <string name="kp_kusdt_guide_tagline">Un stablecoin en dollars sur Kaspa</string>
     <string name="kp_kusdt_guide_title">Guide kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">Ce que c’est</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">P&amp;L total</string>
     <string name="transactions">Transactions</string>
     <string name="kp_compound_utxos_description_kc">Regroupe tous les UTXO de cette adresse en un seul, pour réduire le nombre d\'entrées dont un futur envoi a besoin.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Vos autres apps avec les mêmes mots affichent les mêmes kUSDT et peuvent les envoyer. L’échange se fait ici.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">D\'autres stablecoins apparaîtront ici quand K les ajoutera.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Sur Trestly, dans K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Affiche la prochaine adresse inutilisée de ce compte.</string>

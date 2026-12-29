@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">通常のアドレスのどれでも受け取れます。</string>
+    <string name="s561_guide_subtitle">kUSDT とは何か、どこにあるか、送金の仕組み。</string>
+    <string name="s561_not_counted">ここに含まれていないもの：%1$s。</string>
+    <string name="s561_kusdt_not_counted">kUSDT はここに含まれていません。</string>
+    <string name="s561_ig_post">Instagram の投稿</string>
+    <string name="s561_ig_reel">Instagram のリール</string>
+    <string name="s561_ig_story">Instagram のストーリー</string>
+    <string name="s561_ig_on">Instagram の %1$s</string>
+    <string name="s561_ig_open">Instagram で開く。</string>
+    <string name="s561_other_apps">同じ単語を使う他のアプリにも同じ kUSDT が表示され、送ることもできます。</string>
+    <string name="s561_fresh_failed">次のアドレスを準備できませんでした。もう一度お試しください。</string>
+</resources>

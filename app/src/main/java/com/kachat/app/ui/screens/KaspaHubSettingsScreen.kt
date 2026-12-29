@@ -58,6 +58,12 @@ internal object HubSectionsDraft {
     /** [tab]'s switch set to [on]: off adds it to the hidden set, on takes it out. */
     fun toggled(hidden: Set<AppTab>, tab: AppTab, on: Boolean): Set<AppTab> = if (on) hidden - tab else hidden + tab
 
+    /** The sections the list shows: those offered here. */
+    fun shown(order: List<AppTab>, offered: (AppTab) -> Boolean): List<AppTab> = order.filter(offered)
+
+    /** The order to save: what's shown, and one not offered here at the end (the saved order has every section). */
+    fun whole(shown: List<AppTab>, all: List<AppTab>): List<AppTab> = shown + all.filter { it !in shown }
+
     /** [order] with the section at [from] moved to [to] (both indices in [order]). */
     fun moved(order: List<AppTab>, from: Int, to: Int): List<AppTab> {
         if (from !in order.indices || to !in order.indices || from == to) return order
@@ -123,7 +129,9 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit, inSheet: Boolean = false) {
     var draftOrderKeys by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val draftHidden = draftHiddenKeys?.mapNotNull { AppTab.fromKey(it) }?.toSet()
     val draftOrder = draftOrderKeys?.mapNotNull { AppTab.fromKey(it) }
-    val sections = draftOrder ?: savedOrder
+    val allSections = draftOrder ?: savedOrder
+    // Trestly's site only where it's offered (iOS 3404f8b7)
+    val sections = HubSectionsDraft.shown(allSections, DockLayout::offeredHere)
     val hidden = draftHidden ?: savedHidden
     val save = {
         draftOrder?.let { DockLayout.setHubOrder(it) }
@@ -155,6 +163,7 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit, inSheet: Boolean = false) {
             val rowHeights = remember { mutableStateMapOf<AppTab, Int>() }
             val dividerPx = with(LocalDensity.current) { 0.5.dp.roundToPx() }
             val latestSections by rememberUpdatedState(sections)
+            val latestAll by rememberUpdatedState(allSections)
             val moveUp = stringResource(R.string.fix29_hub_move_up)
             val moveDown = stringResource(R.string.fix29_hub_move_down)
             val liftedShape = RoundedCornerShape(12.dp)
@@ -175,11 +184,11 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit, inSheet: Boolean = false) {
                         .semantics(mergeDescendants = true) {
                             customActions = listOfNotNull(
                                 if (index > 0) CustomAccessibilityAction(moveUp) {
-                                    draftOrderKeys = HubSectionsDraft.moved(sections, index, index - 1).map { it.key }
+                                    draftOrderKeys = HubSectionsDraft.whole(HubSectionsDraft.moved(sections, index, index - 1), allSections).map { it.key }
                                     true
                                 } else null,
                                 if (index < sections.lastIndex) CustomAccessibilityAction(moveDown) {
-                                    draftOrderKeys = HubSectionsDraft.moved(sections, index, index + 1).map { it.key }
+                                    draftOrderKeys = HubSectionsDraft.whole(HubSectionsDraft.moved(sections, index, index + 1), allSections).map { it.key }
                                     true
                                 } else null,
                             )
@@ -202,7 +211,7 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit, inSheet: Boolean = false) {
                                     )
                                     dragOffset = step.offset
                                     if (step.swaps > 0) {
-                                        draftOrderKeys = step.order.map { it.key }
+                                        draftOrderKeys = HubSectionsDraft.whole(step.order, latestAll).map { it.key }
                                         haptic(IosHaptic.SELECTION)
                                     }
                                 },

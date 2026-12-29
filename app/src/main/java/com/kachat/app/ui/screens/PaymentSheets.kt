@@ -226,6 +226,19 @@ fun SendKasSheet(
         val toLabel = stringResource(R.string.to)
         val fromLabel = stringResource(R.string.from)
         val sourceName = sendSourceTitle(source)
+        val useFee: (Long) -> Unit = { typed ->
+            if (baseFeeSompi != null) onFeeTyped(typed)
+            go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW)
+        }
+        var pendingHighFee by remember { mutableStateOf<Long?>(null) }
+        pendingHighFee.let { high ->
+            com.kachat.app.ui.components.HighFeeQuestion(
+                isPresented = high != null,
+                note = stringResource(R.string.send_fee_much_more),
+                onDone = { pendingHighFee = null },
+                onUse = { if (high != null) useFee(high) },
+            )
+        }
         SendStepTransition(step, order = { it.ordinal }) { shown ->
             when (shown) {
                 // Step 1 - From. The first step: Cancel sits at the bottom.
@@ -354,9 +367,10 @@ fun SendKasSheet(
                     onDraftChange = { feeDraft = it },
                     minimumSompi = baseFeeSompi,
                     onCancel = { go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW) },
+                    // past 1 KAS it's asked first, a tip's too (iOS 3404f8b7)
                     onConfirm = { typed ->
-                        if (baseFeeSompi != null) onFeeTyped(typed)
-                        go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW)
+                        if (baseFeeSompi != null && typed > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI) pendingHighFee = typed
+                        else useFee(typed)
                     },
                     compact = inPanel,
                 )

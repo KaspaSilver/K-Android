@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">Nhận vào bất kỳ địa chỉ thường nào của bạn.</string>
+    <string name="s561_guide_subtitle">kUSDT là gì, nằm ở đâu, và cách gửi.</string>
+    <string name="s561_not_counted">Không tính ở đây: %1$s.</string>
+    <string name="s561_kusdt_not_counted">kUSDT không được tính ở đây.</string>
+    <string name="s561_ig_post">Bài viết Instagram</string>
+    <string name="s561_ig_reel">Reel Instagram</string>
+    <string name="s561_ig_story">Story Instagram</string>
+    <string name="s561_ig_on">%1$s trên Instagram</string>
+    <string name="s561_ig_open">Mở trong Instagram.</string>
+    <string name="s561_other_apps">Các ứng dụng khác của bạn dùng cùng bộ từ sẽ hiển thị cùng kUSDT và có thể gửi.</string>
+    <string name="s561_fresh_failed">Không thể chuẩn bị địa chỉ tiếp theo. Hãy thử lại.</string>
+</resources>

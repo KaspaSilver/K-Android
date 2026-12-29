@@ -701,18 +701,19 @@ object LinkPreviewService {
         val parts = runCatching { java.net.URI(url).path.orEmpty() }.getOrDefault("")
             .split('/').filter { it.isNotEmpty() }
         val first = parts.firstOrNull()?.lowercase()
-        val (title, description) = when {
-            first == "p" -> "Instagram post" to "Open in Instagram to see the post."
-            first == "reel" || first == "reels" -> "Instagram reel" to "Open in Instagram to watch the reel."
-            first == "stories" -> "Instagram story" to "Open in Instagram to see the story."
+        // in the app's language (iOS 3404f8b7)
+        val title = when {
+            first == "p" -> com.kachat.app.util.tr(com.kachat.app.R.string.s561_ig_post)
+            first == "reel" || first == "reels" -> com.kachat.app.util.tr(com.kachat.app.R.string.s561_ig_reel)
+            first == "stories" -> com.kachat.app.util.tr(com.kachat.app.R.string.s561_ig_story)
             first != null && first !in setOf("explore", "accounts", "direct") ->
-                "@${parts.first()} on Instagram" to "Open in Instagram to see the profile."
-            else -> "Instagram" to "Open in Instagram."
+                com.kachat.app.util.tr(com.kachat.app.R.string.s561_ig_on, "@${parts.first()}")
+            else -> "Instagram"
         }
         return LinkPreviewData(
             url = url,
             title = scraped?.title?.takeIf { it != "Instagram" } ?: title,
-            description = scraped?.description ?: description,
+            description = scraped?.description ?: com.kachat.app.util.tr(com.kachat.app.R.string.s561_ig_open),
             imageUrl = null,
             siteName = "Instagram",
         )
@@ -1098,15 +1099,42 @@ object LinkPreviewService {
         }
     }
 
-    private fun String.decodeHtmlEntities(): String {
-        return this
-            .replace("&amp;", "&")
-            .replace("&#38;", "&")
-            .replace("&#x26;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&apos;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
+    private fun String.decodeHtmlEntities(): String = decodeEntities(this)
+
+    private val namedEntities = mapOf(
+        "amp" to "&", "quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "nbsp" to " ",
+        "ndash" to "\u2013", "mdash" to "\u2014", "lsquo" to "\u2018", "rsquo" to "\u2019",
+        "ldquo" to "\u201C", "rdquo" to "\u201D", "hellip" to "\u2026",
+    )
+
+    /** A page's character references as the characters they stand for, each read once (iOS 3404f8b7): every number, and the
+     *  names pages use. What isn't one stays as it was. Pure. */
+    internal fun decodeEntities(text: String): String {
+        if ('&' !in text) return text
+        val out = StringBuilder(text.length)
+        var at = 0
+        while (at < text.length) {
+            val c = text[at]
+            val end = if (c == '&') text.indexOf(';', at + 1).takeIf { it in (at + 2)..(at + 12) } else null
+            val decoded = end?.let { entity(text.substring(at + 1, it)) }
+            if (end == null || decoded == null) {
+                out.append(c)
+                at++
+            } else {
+                out.append(decoded)
+                at = end + 1
+            }
+        }
+        return out.toString()
+    }
+
+    private fun entity(name: String): String? {
+        if (!name.startsWith("#")) return namedEntities[name]
+        val isHex = name.startsWith("#x") || name.startsWith("#X")
+        val digits = name.drop(if (isHex) 2 else 1)
+        if (digits.isEmpty() || !digits.all { it in '0'..'9' || (isHex && it.lowercaseChar() in 'a'..'f') }) return null
+        val code = digits.toIntOrNull(if (isHex) 16 else 10) ?: return null
+        if (code < 32 || code > 0x10FFFF || code in 0xD800..0xDFFF) return null
+        return String(Character.toChars(code))
     }
 }

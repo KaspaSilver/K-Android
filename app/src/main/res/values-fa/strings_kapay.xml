@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">نگه‌داشته در توکن شما</string>
     <string name="kp_kusdt_coin_holds_kas">هر سکه kUSDT مقدار 1.5 KAS در خود دارد. وقتی kUSDT را می‌فرستید، همراه آن می‌رود.</string>
     <string name="kp_kusdt_guide_combine_detail">هر پرداختی که دریافت می‌کنید سکه‌ای جدا با ۱٫۵ KAS خودش است. «ادغام سکه‌ها» در منوی آدرس آن‌ها را یکی می‌کند و KAS اضافه را برمی‌گرداند.</string>
-    <string name="kp_kusdt_guide_help_subtitle">kUSDT چیست، کجا نگه داشته می‌شود و ارسال و مبادله چطور کار می‌کند.</string>
     <string name="kp_kusdt_guide_history_detail">تاریخچهٔ kUSDT روی همین گوشی نگه داشته می‌شود: ارسال‌ها، ادغام‌ها و پرداخت‌های دریافتی از این به بعد. آنچه قبلاً یا در برنامهٔ دیگری رخ داده نشان داده نمی‌شود.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">۱٫۵ KAS در هر سکه</string>
     <string name="kp_kusdt_guide_other_apps">برنامه‌های دیگر شما</string>
     <string name="kp_kusdt_guide_risks">ریسک‌ها</string>
     <string name="kp_kusdt_guide_sending">ارسال kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">ارسال کمی KAS از همان آدرس برای کارمزد شبکه برمی‌دارد، و اگر بخشی از kUSDT را نگه دارید ۱٫۵ KAS هم برای سکهٔ باقی‌مانده. اگر کم باشد، «شارژ این آدرس» آن را از آدرس دیگری از شما پر می‌کند.</string>
-    <string name="kp_kusdt_guide_swapping">مبادله</string>
     <string name="kp_kusdt_guide_tagline">استیبل‌کوین دلاری روی Kaspa</string>
     <string name="kp_kusdt_guide_title">راهنمای kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">چیست</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">سود و زیان کل</string>
     <string name="transactions">تراکنش‌ها</string>
     <string name="kp_compound_utxos_description_kc">همه UTXOهای این آدرس را در یکی ادغام می‌کند تا تعداد ورودی‌های لازم برای ارسال‌های بعدی کمتر شود.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">برنامه‌های دیگر شما با همین کلمات همان kUSDT را نشان می‌دهند و می‌توانند آن را بفرستند. مبادله همین‌جا انجام می‌شود.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">با اضافه شدن استیبل‌کوین‌های دیگر به K، اینجا نمایش داده می‌شوند.</string>
     <string name="kp_on_trestly_inside_kachat_kc">در Trestly، درون K</string>
     <string name="kp_reveals_next_unused_address_account_kc">آدرس استفاده‌نشدهٔ بعدی این حساب را نشان می‌دهد.</string>

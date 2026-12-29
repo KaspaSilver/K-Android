@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">محفوظ في رمزك</string>
     <string name="kp_kusdt_coin_holds_kas">كل عملة kUSDT شايلة 1.5 KAS. بتروح مع الـ kUSDT لما تبعتها.</string>
     <string name="kp_kusdt_guide_combine_detail">كل دفعة بتستلمها عملة لوحدها بـ 1.5 KAS بتاعتها. «ادمج العملات» في قايمة العنوان بيخليهم عملة واحدة ويرجّع الـ KAS الزيادة.</string>
-    <string name="kp_kusdt_guide_help_subtitle">يعني إيه kUSDT، بيتحفظ فين، والإرسال والتبديل بيشتغلوا إزاي.</string>
     <string name="kp_kusdt_guide_history_detail">سجل kUSDT بيتحفظ على الموبايل ده: الإرسال والدمج والمدفوعات اللي وصلت من دلوقتي. اللي حصل قبل كده أو في تطبيق تاني مش بيظهر.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1.5 KAS في كل عملة</string>
     <string name="kp_kusdt_guide_other_apps">تطبيقاتك التانية</string>
     <string name="kp_kusdt_guide_risks">المخاطر</string>
     <string name="kp_kusdt_guide_sending">إرسال kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">الإرسال بياخد شوية KAS من نفس العنوان لرسوم الشبكة، و1.5 KAS لعملة الباقي لو هتفضل معاك حتة من الـ kUSDT. لو العنوان ناقص، «موّل العنوان ده» بيكمّله من عنوان تاني ليك.</string>
-    <string name="kp_kusdt_guide_swapping">التبديل</string>
     <string name="kp_kusdt_guide_tagline">عملة مستقرة بالدولار على Kaspa</string>
     <string name="kp_kusdt_guide_title">دليل kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">هو إيه</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">إجمالي الأرباح والخسائر</string>
     <string name="transactions">المعاملات</string>
     <string name="kp_compound_utxos_description_kc">بيدمج كل الـ UTXOs اللي في العنوان ده في واحدة، علشان يقلل عدد المدخلات اللي أي إرسال جاي محتاجها.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">تطبيقاتك التانية بنفس الكلمات بتظهر نفس kUSDT وتقدر تبعته. التبديل بيحصل هنا.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">هتظهر هنا عملات مستقرة تانية لما K يضيفها.</string>
     <string name="kp_on_trestly_inside_kachat_kc">على Trestly، جوه K</string>
     <string name="kp_reveals_next_unused_address_account_kc">بيظهر العنوان اللي بعده اللي لسه ما اتستخدمش في الحساب ده.</string>

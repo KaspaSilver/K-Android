@@ -528,6 +528,7 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     val isVideo = data.nextcloudMedia == "video"
+    val couldNotLoad = stringResource(R.string.nc_could_not_load_file)
 
     // No Open Link: the viewer is this card's tap (iOS 1e8a5e22 `menuActions()`).
     val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 18.dp, onReply = onReply)
@@ -553,7 +554,8 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
                                     // it follows any redirect: a link's server must be a public one first
                                     val playable = LinkPreviewService.mediaUrlSafeForPlayer(download)
                                     try {
-                                        if (playable == null) uriHandler.openUri(url)
+                                        // refused: said, never a link that opens nothing (iOS 3404f8b7)
+                                        if (playable == null) IosToasts.error(couldNotLoad)
                                         else context.startActivity(Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(android.net.Uri.parse(playable), "video/*")
                                         })

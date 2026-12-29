@@ -637,7 +637,11 @@ class KachatLiveViewModel @Inject constructor(
     }
 
     suspend fun refresh() {
-        if (!isLive) return
+        // it couldn't be reached: tried again (iOS 3404f8b7)
+        if (!isLive) {
+            start()
+            return
+        }
         registry.refresh()
         reload()
     }

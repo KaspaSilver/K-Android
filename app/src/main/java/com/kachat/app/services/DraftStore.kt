@@ -36,6 +36,25 @@ class DraftStore @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var saveJob: Job? = null
 
+    init {
+        TextBeforeEdit.storage = object : TextBeforeEdit.Storage {
+            override fun read(account: String): Map<String, String> = runCatching {
+                val saved = JSONObject(prefs.getString(textBeforeEditKey(account), null) ?: "{}")
+                saved.keys().asSequence().associateWith { saved.getString(it) }
+            }.getOrDefault(emptyMap())
+
+            override fun write(account: String, texts: Map<String, String>) {
+                if (texts.isEmpty()) {
+                    prefs.edit().remove(textBeforeEditKey(account)).apply()
+                    return
+                }
+                val json = JSONObject()
+                texts.forEach { (chat, text) -> json.put(chat, text) }
+                prefs.edit().putString(textBeforeEditKey(account), json.toString()).apply()
+            }
+        }
+    }
+
     private val drafts = ConcurrentHashMap<String, String>()
 
     /** The account (lowercased address) whose drafts [drafts] holds; null when none is loaded. */
@@ -74,6 +93,7 @@ class DraftStore @Inject constructor(
             owner = null
         }
         prefs.edit().remove(storageKey(account)).apply()
+        TextBeforeEdit.forget(account)
     }
 
     /** The drafts in memory belong to the active account: reloaded when it changes (an account
@@ -103,6 +123,12 @@ class DraftStore @Inject constructor(
         runCatching {
             val obj = JSONObject(json ?: "{}")
             obj.keys().forEach { key -> drafts[key] = obj.getString(key) }
+        }
+        // K was closed on an edit: what was typed before it is the draft again (iOS 3404f8b7)
+        val leftOver = TextBeforeEdit.takeLeftOver(account)
+        if (leftOver.isNotEmpty()) {
+            leftOver.forEach { (key, text) -> if (text.isBlank()) drafts.remove(key) else drafts[key] = text }
+            write(account, snapshot())
         }
         // With more than one account the old store's owner is unknown: dropped, never shown.
         if (legacy != null) prefs.edit().remove(LEGACY_KEY).apply()
@@ -150,6 +176,8 @@ class DraftStore @Inject constructor(
 
         /** One account's drafts (iOS `draftsStorageKey(forWallet:)`). */
         internal fun storageKey(walletAddress: String) = "drafts_${walletAddress.trim().lowercase()}"
+
+        private fun textBeforeEditKey(account: String) = "text_before_edit_$account"
 
         fun groupKey(groupId: String) = "group:$groupId"
         fun roomKey(channelName: String) = "room:${channelName.trim().lowercase()}"

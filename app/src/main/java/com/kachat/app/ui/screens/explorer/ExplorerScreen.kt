@@ -105,6 +105,7 @@ import com.kachat.app.services.explorer.ExplorerKActivity
 import com.kachat.app.services.explorer.ExplorerKPeriod
 import com.kachat.app.services.explorer.ExplorerKStats
 import com.kachat.app.services.explorer.ExplorerLive
+import com.kachat.app.services.explorer.ExplorerNetworkActivity
 import com.kachat.app.services.explorer.ExplorerNetworkStats
 import com.kachat.app.services.explorer.ExplorerParsing
 import com.kachat.app.services.explorer.ExplorerRoute
@@ -319,6 +320,7 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
     val latestTransactions by viewModel.live.latestTransactions.collectAsState()
     val activity by viewModel.kStats.activity.collectAsState()
     val periods by viewModel.kStats.periods.collectAsState()
+    val networkActivity by viewModel.kStats.networkActivity.collectAsState()
     val lastDayFee by viewModel.kStats.lastDayAverageFee.collectAsState()
     val ownAddress by viewModel.ownAddress.collectAsState()
 
@@ -330,6 +332,8 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
     com.kachat.app.ui.screens.OnHubSectionLeft { notFound = false }
     var page by rememberSaveable { mutableStateOf(ExplorerHomePage.BLOCKS) }
     var kPeriod by rememberSaveable { mutableStateOf(ExplorerKPeriod.DAY) }
+    /** The Network Activity card's. */
+    var networkPeriod by rememberSaveable { mutableStateOf(ExplorerKPeriod.DAY) }
     var typedMatch by remember { mutableStateOf<TypedMatch>(TypedMatch.None) }
 
     fun openRoute(route: ExplorerRoute) {
@@ -511,6 +515,9 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
                                 activity = activity[shownPeriod] ?: kActivityFallback(shownPeriod),
                                 onPeriod = { kPeriod = it },
                             )
+                            Spacer(Modifier.height(16.dp))
+                            // and the whole network's under it (iOS 3404f8b7, owner 2026-12-29)
+                            ExplorerNetworkActivityCard(networkPeriod, networkActivity[networkPeriod], onPeriod = { networkPeriod = it })
                         }
                     }
                     PageCycleBar(
@@ -1017,43 +1024,12 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        if (activity.unavailable) "–" else ExplorerFormat.grouped(activity.total.toLong()),
-                        color = colors.textPrimary,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = Rounded,
-                        style = Tabular,
-                        modifier = Modifier.explorerRedacted(),
-                    )
-                    Text(stringResource(R.string.ex_transactions_lower), color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.explorerRedacted())
-                }
-                val change = activity.change
-                val comparison = activity.period.comparison
-                if (change != null && comparison != null) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(
-                                if (change >= 0) Icons.Filled.NorthEast else Icons.Filled.SouthEast,
-                                contentDescription = null,
-                                tint = KaspaTeal,
-                                modifier = Modifier.size(15.dp).explorerRedacted(KaspaTeal, image = true),
-                            )
-                            Text(
-                                String.format(Locale.US, "%.1f%%", kotlin.math.abs(change)),
-                                color = KaspaTeal,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = Tabular,
-                                modifier = Modifier.explorerRedacted(KaspaTeal),
-                            )
-                        }
-                        Text(stringResource(comparison), color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.explorerRedacted())
-                    }
-                }
-            }
+            ActivityTotal(
+                total = if (activity.unavailable) null else activity.total.toLong(),
+                meaning = stringResource(R.string.ex_transactions_lower),
+                period = activity.period,
+                change = activity.change,
+            )
             // the bars, active addresses and fees once K's indexer serves them
             activity.bars?.let { bars -> ActivityBars(activity.period, bars) }
             ExplorerDivider(0.dp)
@@ -1074,8 +1050,96 @@ private fun ExplorerKActivityCard(periods: List<ExplorerKPeriod>, activity: Expl
     }
 }
 
+/** A window's transactions (null reads "–"), and how they compare with the window before. */
 @Composable
-private fun ActivityBars(period: ExplorerKPeriod, bars: List<Int>) {
+private fun ActivityTotal(total: Long?, meaning: String, period: ExplorerKPeriod, change: Double?) {
+    val colors = LocalAppColors.current
+    Row(verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                total?.let(ExplorerFormat::grouped) ?: "–",
+                color = colors.textPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = Rounded,
+                style = Tabular,
+                modifier = Modifier.explorerRedacted(),
+            )
+            Text(meaning, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.explorerRedacted())
+        }
+        val comparison = period.comparison
+        if (change != null && comparison != null) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(
+                        if (change >= 0) Icons.Filled.NorthEast else Icons.Filled.SouthEast,
+                        contentDescription = null,
+                        tint = KaspaTeal,
+                        modifier = Modifier.size(15.dp).explorerRedacted(KaspaTeal, image = true),
+                    )
+                    Text(
+                        String.format(Locale.US, "%.1f%%", kotlin.math.abs(change)),
+                        color = KaspaTeal,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = Tabular,
+                        modifier = Modifier.explorerRedacted(KaspaTeal),
+                    )
+                }
+                Text(stringResource(comparison), color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.explorerRedacted())
+            }
+        }
+    }
+}
+
+/** Every transaction on Kaspa, whoever made it: K Activity's look, for the whole network (iOS 3404f8b7, owner 2026-12-29).
+ *  [activity] null until it's read: "–". */
+@Composable
+private fun ExplorerNetworkActivityCard(period: ExplorerKPeriod, activity: ExplorerNetworkActivity?, onPeriod: (ExplorerKPeriod) -> Unit) {
+    val colors = LocalAppColors.current
+    val isKaspalytics = activity?.source == ExplorerNetworkActivity.Source.KASPALYTICS
+    ExplorerCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painterResource(R.drawable.ic_kaspa_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp).clip(CircleShape).explorerRedacted(image = true),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.ex_network_activity),
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start).explorerRedacted(),
+                )
+                CycleCapsuleButton(
+                    options = ExplorerKStats.CARD_PERIODS,
+                    selection = period,
+                    onSelect = onPeriod,
+                    title = { stringResource(it.title) },
+                    hint = stringResource(R.string.ex_switches_period),
+                )
+            }
+            ActivityTotal(activity?.total, stringResource(R.string.ex_unique_transactions), period, activity?.change)
+            activity?.bars?.let { bars ->
+                ActivityBars(period, bars, end = if (isKaspalytics) stringResource(R.string.ex_bars_yesterday) else null)
+            }
+            Text(
+                stringResource(if (isKaspalytics) R.string.ex_network_source_kaspalytics else R.string.ex_network_source_stream),
+                color = colors.textSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.explorerRedacted(),
+            )
+        }
+    }
+}
+
+/** [end]: what the last bar is, when it isn't the period's own (full days end yesterday). */
+@Composable
+private fun ActivityBars(period: ExplorerKPeriod, bars: List<Int>, end: String? = null) {
     val colors = LocalAppColors.current
     val peak = (bars.maxOrNull() ?: 1).coerceAtLeast(1)
     val meaning = stringResource(period.barMeaning)
@@ -1101,7 +1165,7 @@ private fun ActivityBars(period: ExplorerKPeriod, bars: List<Int>) {
         Row {
             Text(stringResource(period.chartStart), color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.explorerRedacted())
             Spacer(Modifier.weight(1f))
-            Text(stringResource(period.chartEnd), color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.explorerRedacted())
+            Text(end ?: stringResource(period.chartEnd), color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.explorerRedacted())
         }
     }
 }

@@ -677,6 +677,13 @@ private fun pagingStateOf(viewModel: KaPostsViewModel, key: String): KaPostsView
  * close-then-open comments at the overlay call sites), so without remembering it, backing
  * out of that thread dumped the user on the main feed instead of the profile they came from.
  */
+/** A profile page's tab and place, held by whoever shows the page when it may come back to it. */
+class KaPostsProfilePageState {
+    /** 0 = Posts, 1 = Replies */
+    var tab by mutableStateOf(0)
+    val list = androidx.compose.foundation.lazy.LazyListState()
+}
+
 private sealed interface KaPostsProfileReturn {
     /** My own profile (the side menu's Profile entry). */
     object Mine : KaPostsProfileReturn
@@ -1174,7 +1181,17 @@ private fun KaPostsFeedScreen(
         drafts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KaPostDraftStore.load(draftContext, account) }
     }
 
-    val posterProfile by viewModel.posterProfile.collectAsState()
+    val loadedPosterProfile by viewModel.posterProfile.collectAsState()
+    val posterProfileHidden by viewModel.posterProfileHidden.collectAsState()
+    // on screen: not while it waits under a post opened from it
+    val posterProfile = loadedPosterProfile.takeUnless { posterProfileHidden }
+    val posterPageState = remember(loadedPosterProfile?.openedId) { KaPostsProfilePageState() }
+    LaunchedEffect(viewModel) {
+        viewModel.mentionProfileOpened.collect {
+            showBookmarks = false
+            showSearch = false
+        }
+    }
     val deepLinkTxId by KaPostsDeepLink.pendingPostTxId.collectAsState()
 
     // One LazyListState per feed, hoisted here rather than remembered inside the faded page, so
@@ -1254,7 +1271,7 @@ private fun KaPostsFeedScreen(
                 showMyProfile = true
                 viewModel.loadMyProfile()
             }
-            is KaPostsProfileReturn.Poster -> viewModel.openPosterProfile(returnTo.address, returnTo.pubkey)
+            is KaPostsProfileReturn.Poster -> viewModel.returnToPosterProfile(returnTo.address, returnTo.pubkey)
         }
     }
 
@@ -1263,7 +1280,7 @@ private fun KaPostsFeedScreen(
         profileReturns = profileReturns + (threadStack.size to returnTo)
         when (returnTo) {
             KaPostsProfileReturn.Mine -> showMyProfile = false
-            is KaPostsProfileReturn.Poster -> viewModel.closePosterProfile()
+            is KaPostsProfileReturn.Poster -> viewModel.hidePosterProfile()
         }
         openLanding(landing)
     }
@@ -2313,6 +2330,7 @@ private fun KaPostsFeedScreen(
             viewModel = viewModel,
             navController = navController,
             onClose = { viewModel.closePosterProfile() },
+            pageState = posterPageState,
             // Same close-then-open as the my-profile/bookmarks overlays: the thread composes
             // behind this Dialog window, so commenting from a profile showed nothing. The
             // helper also remembers the way back, so closing that thread returns to this
@@ -6323,6 +6341,8 @@ private fun ThreadCommentNode(
             onViewEngagement = { onViewEngagement(comment) },
             onReply = { onReplyTo(comment) },
             onTip = onTip?.let { t -> { t(comment) } },
+            // a long reply folds, as in the feed (iOS 3404f8b7)
+            truncatesLongText = true,
         )
         if (replyCount > 0) {
             if (expanded) {
@@ -6383,6 +6403,7 @@ private fun ThreadCommentNode(
                                     onViewEngagement = { onViewEngagement(reply) },
                                     onReply = { onReplyTo(reply) },
                                     onTip = onTip?.let { t -> { t(reply) } },
+                                    truncatesLongText = true,
                                 )
                             }
                             // Inline chains page endlessly too (long comment threads). Not its
@@ -6463,6 +6484,7 @@ fun KaPostsProfileOverlay(
     /** Someone else's profile: Tip beside Chat, a tip to the person (owner, 2026-12-01; iOS
      *  46bde0ad `profileTipTarget`). */
     onTipPerson: ((String) -> Unit)? = null,
+    pageState: KaPostsProfilePageState = remember { KaPostsProfilePageState() },
 ) {
     val colors = LocalAppColors.current
     // Their Chatting Address as a QR, from the bar's top right (owner, 2026-12-01; iOS 46bde0ad).
@@ -6519,6 +6541,7 @@ fun KaPostsProfileOverlay(
                     // The last posts scroll clear of the dock copy.
                     bottomInset = kaPostsDockCopyInsetAboveNavBar(),
                     onTipPerson = onTipPerson,
+                    pageState = pageState,
                 )
             }
             // The feed's toast layer sits behind this window, Undo included (iOS ee5ec98).
@@ -6634,6 +6657,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     /** Share Profile in the row under your name; the Profile tab has it top left instead (iOS
      *  8cb4c88e), the profile overlay, which has no title, keeps it here. */
     shareInHeaderRow: Boolean = true,
+    pageState: KaPostsProfilePageState = remember { KaPostsProfilePageState() },
     /** Someone else's profile: Tip beside Chat, the tip sheet as Tip In sets (owner, 2026-12-01;
      *  iOS 46bde0ad). Null, no Tip. */
     onTipPerson: ((String) -> Unit)? = null,
@@ -6683,7 +6707,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     val isOwnAddress = address == viewModel.myAddress()
     val hapticView = LocalView.current
 
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Posts, 1 = Replies
+    var selectedTab by pageState::tab // 0 = Posts, 1 = Replies
     // the posts under the header fade when the cycle button switches Posts and Replies (iOS
     // 518fdc8c: no sideways swipe)
     val tabFade = rememberProfileTabFade(selectedTab)
@@ -6691,7 +6715,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     // One list for the whole page, header included, rather than a pager holding two. The banner,
     // bio and tab row are the list's first item, so they scroll up out of the way while reading
     // instead of holding most of a phone screen for a name already read.
-    val profileListState = rememberLazyListState()
+    val profileListState = pageState.list
     // Posts and Replies are separate paging surfaces (separate endpoints, separate cursors), so
     // each pager page carries its own load-more trigger and footer.
     val profilePubkey = remember(isMine, pubkey, posterProfile?.pubkey) { viewModel.profilePubkey(isMine) }
@@ -6816,18 +6840,20 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (!postsHidden) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        // someone else's lists once their key is known: without it, it was yours that opened (iOS 3404f8b7)
+                        val opensFollowList = onOpenFollowList != null && (isMine || posterProfile?.pubkey != null)
                         val followingCount = if (isMine) following.size else posterProfile?.followingCount ?: 0
                         val followersCount = if (isMine) (myFollowersCount ?: 0) else posterProfile?.followersCount ?: 0
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.clickable(enabled = onOpenFollowList != null) { onOpenFollowList?.invoke(false) },
+                            modifier = Modifier.clickable(enabled = opensFollowList) { onOpenFollowList?.invoke(false) },
                         ) {
                             Text(java.text.NumberFormat.getIntegerInstance().format(followingCount), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text(stringResource(R.string.l53_feed_tab_following), color = colors.textSecondary, fontSize = 15.sp)
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.clickable(enabled = onOpenFollowList != null) { onOpenFollowList?.invoke(true) },
+                            modifier = Modifier.clickable(enabled = opensFollowList) { onOpenFollowList?.invoke(true) },
                         ) {
                             Text(java.text.NumberFormat.getIntegerInstance().format(followersCount), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text(stringResource(R.string.kpui_followers), color = colors.textSecondary, fontSize = 15.sp)
@@ -7958,7 +7984,7 @@ private fun KaPostsFollowListContent(
                             val isFollowing = entry.address in following
                             TextButton(onClick = { viewModel.toggleFollow(entry.address, entry.pubkey) }) {
                                 Text(
-                                    if (isFollowing) stringResource(R.string.kpui_unfollow) else (if (followers) stringResource(R.string.kpui_follow_back) else stringResource(R.string.kpui_follow)),
+                                    if (isFollowing) stringResource(R.string.kpui_unfollow) else (if (followers && targetPubkey == null) stringResource(R.string.kpui_follow_back) else stringResource(R.string.kpui_follow)),
                                     color = if (isFollowing) colors.textSecondary else KaspaTeal,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,

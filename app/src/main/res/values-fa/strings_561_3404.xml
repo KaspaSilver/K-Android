@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">آن را روی هر یک از نشانی‌های معمولی خود دریافت کنید.</string>
+    <string name="s561_guide_subtitle">kUSDT چیست، کجا نگه داشته می‌شود و ارسال چطور کار می‌کند.</string>
+    <string name="s561_not_counted">اینجا حساب نشده: %1$s.</string>
+    <string name="s561_kusdt_not_counted">kUSDT اینجا حساب نشده است.</string>
+    <string name="s561_ig_post">پست Instagram</string>
+    <string name="s561_ig_reel">ریل Instagram</string>
+    <string name="s561_ig_story">استوری Instagram</string>
+    <string name="s561_ig_on">%1$s در Instagram</string>
+    <string name="s561_ig_open">در Instagram باز کنید.</string>
+    <string name="s561_other_apps">برنامه‌های دیگر شما با همین کلمات همان kUSDT را نشان می‌دهند و می‌توانند آن را بفرستند.</string>
+    <string name="s561_fresh_failed">آماده‌سازی آدرس بعدی ممکن نشد. دوباره تلاش کنید.</string>
+</resources>

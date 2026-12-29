@@ -1218,6 +1218,16 @@ class TokenWallet @Inject constructor(
         if (clearActivity) _activity.value = emptyMap()
     }
 
+    /** Whether [account] ever had [token] on this phone, by what's saved here (iOS 3404f8b7 `hasEverHeld`): nothing is
+     *  asked, so a signed-out account's answer works too. */
+    fun hasEverHeld(account: String, token: WalletToken): Boolean =
+        com.kachat.app.util.KaspaNetwork.accountAddressVariants(account).any { address ->
+            // "[]" and "{}" are none
+            runCatching { prefs.getString(activityKey(address, token), null) }.getOrNull().orEmpty().length > 2 ||
+                runCatching { prefs.getString(seenMapKey(address, token), null) }.getOrNull().orEmpty().length > 2 ||
+                runCatching { prefs.getStringSet(seenKey(address, token), null) }.getOrNull().orEmpty().isNotEmpty()
+        }
+
     // MARK: History (kept on this phone)
 
     /** Trestly's API keeps no history and a token coin never sits at your own address, so the

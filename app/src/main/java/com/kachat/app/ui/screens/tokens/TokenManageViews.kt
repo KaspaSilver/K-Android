@@ -629,7 +629,7 @@ private fun TokenManageEmptyState(token: WalletToken) {
         TokenIcon(token, size = 48.dp)
         Text(stringResource(R.string.token_no_token_yet, token.symbol), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            stringResource(R.string.shell345_token_empty),
+            stringResource(R.string.s561_token_empty),
             color = colors.textSecondary,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,

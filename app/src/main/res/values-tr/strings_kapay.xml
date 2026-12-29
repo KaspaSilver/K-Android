@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Token\'ınızda Tutulan</string>
     <string name="kp_kusdt_coin_holds_kas">Her kUSDT coini 1.5 KAS içerir. Gönderdiğinde kUSDT ile birlikte gider.</string>
     <string name="kp_kusdt_guide_combine_detail">Aldığın her ödeme kendi 1,5 KAS’ı olan ayrı bir coin’dir. Bir adresin menüsündeki Coin’leri Birleştir onları tek coin yapar ve fazla KAS’ı geri verir.</string>
-    <string name="kp_kusdt_guide_help_subtitle">kUSDT nedir, nerede durur, gönderme ve takas nasıl çalışır.</string>
     <string name="kp_kusdt_guide_history_detail">kUSDT geçmişi bu telefonda tutulur: bundan sonraki gönderimler, birleştirmeler ve alınan ödemeler. Öncesi ya da başka bir uygulamada olanlar görünmez.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">Her Coin’de 1,5 KAS</string>
     <string name="kp_kusdt_guide_other_apps">Diğer Uygulamaların</string>
     <string name="kp_kusdt_guide_risks">Riskler</string>
     <string name="kp_kusdt_guide_sending">kUSDT Gönderme</string>
     <string name="kp_kusdt_guide_sending_detail">Bir gönderim, ağ ücreti için aynı adresten biraz KAS alır; kUSDT’nin bir kısmını tutarsan para üstü coin’in için 1,5 KAS daha. Adreste yetmezse Bu Adrese KAS Ekle başka bir adresinden tamamlar.</string>
-    <string name="kp_kusdt_guide_swapping">Takas</string>
     <string name="kp_kusdt_guide_tagline">Kaspa üzerinde dolar sabit coin’i</string>
     <string name="kp_kusdt_guide_title">kUSDT Rehberi</string>
     <string name="kp_kusdt_guide_what_it_is">Nedir</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">Toplam K/Z</string>
     <string name="transactions">Islemler</string>
     <string name="kp_compound_utxos_description_kc">Bu adresteki tüm UTXO\'ları tek bir UTXO\'da birleştirir; böylece sonraki bir gönderimin ihtiyaç duyduğu girdi sayısı azalır.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Aynı kelimeleri kullanan diğer uygulamalarınız aynı kUSDT\'yi gösterir ve gönderebilir. Takas burada yapılır.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K ekledikçe daha fazla stablecoin burada görünecek.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Trestly\'de, K içinde</string>
     <string name="kp_reveals_next_unused_address_account_kc">Bu hesaptaki bir sonraki kullanılmamış adresi gösterir.</string>

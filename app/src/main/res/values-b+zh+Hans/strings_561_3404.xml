@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">可用您的任意普通地址接收。</string>
+    <string name="s561_guide_subtitle">kUSDT 是什么、存放在哪里，以及如何发送。</string>
+    <string name="s561_not_counted">未计入此处：%1$s。</string>
+    <string name="s561_kusdt_not_counted">kUSDT 未计入此处。</string>
+    <string name="s561_ig_post">Instagram 帖子</string>
+    <string name="s561_ig_reel">Instagram Reels 短片</string>
+    <string name="s561_ig_story">Instagram 快拍</string>
+    <string name="s561_ig_on">Instagram 上的 %1$s</string>
+    <string name="s561_ig_open">在 Instagram 中打开。</string>
+    <string name="s561_other_apps">使用相同助记词的其他应用会显示相同的 kUSDT，也能发送。</string>
+    <string name="s561_fresh_failed">无法准备下一个地址。请重试。</string>
+</resources>

@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">আপনার টোকেনে রাখা</string>
     <string name="kp_kusdt_coin_holds_kas">প্রতিটি kUSDT কয়েনে 1.5 KAS থাকে। আপনি kUSDT পাঠালে এটিও সাথে যায়।</string>
     <string name="kp_kusdt_guide_combine_detail">প্রতিটি প্রাপ্ত পেমেন্ট নিজের 1.5 KAS সহ আলাদা কয়েন। ঠিকানার মেনুতে \'কয়েন একত্র করুন\' সেগুলো একটিতে মিলিয়ে বাড়তি KAS ফেরত দেয়।</string>
-    <string name="kp_kusdt_guide_help_subtitle">kUSDT কী, কোথায় থাকে, আর পাঠানো ও বিনিময় কীভাবে হয়।</string>
     <string name="kp_kusdt_guide_history_detail">kUSDT ইতিহাস এই ফোনে রাখা হয়: এখন থেকে পাঠানো, একত্র করা ও পাওয়া পেমেন্ট। আগের বা অন্য অ্যাপের কিছু দেখানো হয় না।</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">প্রতিটি কয়েনে 1.5 KAS</string>
     <string name="kp_kusdt_guide_other_apps">আপনার অন্য অ্যাপ</string>
     <string name="kp_kusdt_guide_risks">ঝুঁকি</string>
     <string name="kp_kusdt_guide_sending">kUSDT পাঠানো</string>
     <string name="kp_kusdt_guide_sending_detail">পাঠাতে একই ঠিকানা থেকে নেটওয়ার্ক ফি-র জন্য একটু KAS লাগে, আর কিছু kUSDT রাখলে ফেরত কয়েনের জন্য 1.5 KAS। কম পড়লে \'এই ঠিকানায় যোগ করুন\' আপনার অন্য ঠিকানা থেকে পূরণ করে।</string>
-    <string name="kp_kusdt_guide_swapping">বিনিময়</string>
     <string name="kp_kusdt_guide_tagline">Kaspa-য় একটি ডলার স্টেবলকয়েন</string>
     <string name="kp_kusdt_guide_title">kUSDT নির্দেশিকা</string>
     <string name="kp_kusdt_guide_what_it_is">এটা কী</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">মোট লাভ/ক্ষতি</string>
     <string name="transactions">লেনদেন</string>
     <string name="kp_compound_utxos_description_kc">এই ঠিকানার সব UTXO একটিতে মিলিয়ে দেয়, যাতে ভবিষ্যতে পাঠানোর সময় কম ইনপুট লাগে।</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">একই শব্দের আপনার অন্য অ্যাপগুলো একই kUSDT দেখায় ও পাঠাতে পারে। সোয়াপ এখানেই হয়।</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K আরও স্টেবলকয়েন যোগ করলে সেগুলো এখানে দেখাবে।</string>
     <string name="kp_on_trestly_inside_kachat_kc">Trestly-তে, K-এর ভেতরে</string>
     <string name="kp_reveals_next_unused_address_account_kc">এই অ্যাকাউন্টের পরের অব্যবহৃত ঠিকানাটি দেখায়।</string>

@@ -53,6 +53,7 @@ interface DeleteAccountBalanceDeps {
     fun waitingPeriodManager(): com.kachat.app.services.covenants.WaitingPeriodManager
     fun inheritanceManager(): com.kachat.app.services.covenants.InheritanceManager
     fun kaspaGiftManager(): com.kachat.app.services.covenants.KaspaGiftManager
+    fun tokenWallet(): com.kachat.app.services.tokens.TokenWallet
 }
 
 /**
@@ -226,4 +227,41 @@ fun DeleteAccountCovenantsNote(accountAddress: String) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/**
+ * kUSDT isn't in Total Balance either (iOS 3404f8b7 `DeleteAccountSheet.tokenNote`, audit 2026-12-29). Signed in and looked
+ * up, how much; else only that it isn't counted, when the account ever had some here.
+ */
+@Composable
+fun DeleteAccountTokenNote(accountAddress: String) {
+    val context = LocalContext.current
+    val deps = remember {
+        runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DeleteAccountBalanceDeps::class.java)
+        }.getOrNull()
+    } ?: return
+    val wallet = deps.tokenWallet()
+    val active by deps.walletManager().activeAddressFlow.collectAsState()
+    val loggedOut by deps.walletManager().loggedOutFlow.collectAsState()
+    val held by wallet.holdingsFlow.collectAsState()
+    val token = com.kachat.app.services.tokens.WalletToken.KUSDT
+    val isSignedIn = !loggedOut && active?.let { KaspaNetwork.isSameAccount(it, accountAddress) } == true
+    val hadSome = remember(accountAddress) { wallet.hasEverHeld(accountAddress, token) }
+    val note = when {
+        isSignedIn && wallet.holdingsKnown -> {
+            val units = remember(held) { wallet.holdings(token).fold(0L) { sum, one -> UtxoMath.addingSaturated(sum, one.units) } }
+            if (units > 0L) stringResource(R.string.s561_not_counted, com.kachat.app.services.tokens.TokenAmount.amount(units, token)) else null
+        }
+        hadSome -> stringResource(R.string.s561_kusdt_not_counted)
+        else -> null
+    } ?: return
+    Text(
+        note,
+        color = LocalAppColors.current.warning,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

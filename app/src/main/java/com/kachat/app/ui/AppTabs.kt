@@ -311,11 +311,22 @@ object DockLayout {
     internal fun dockFor(dock: List<AppTab>, hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> =
         // a wallet-only account has its own (iOS 5.6, owner 2026-12-16)
         if (com.kachat.app.services.WalletOnly.isOn) AppTab.WALLET_ONLY_DOCK
-        else dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden } }
+        // a section not offered here is no reason for a Kaspa Hub, which opened empty (iOS 3404f8b7, audit 2026-12-29)
+        else dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden && offeredHere(it) } }
 
     /** Another kind of account signed in: its dock (iOS 5.6 `accountKindChanged`). */
     fun accountKindChanged() {
         KaPostsFeature.accountKindChanged()
+        refreshDock()
+    }
+
+    /** The country is known or changed: Kaspa Hub may have a section to show now, or none (iOS 3404f8b7). */
+    fun offeredHereChanged() {
+        // not read yet: [init] works it out
+        if (prefs != null) refreshDock()
+    }
+
+    private fun refreshDock() {
         val newDock = dockFor(AppTab.DEFAULT_DOCK, _hub.value, _hidden.value)
         if (newDock != _dock.value) _dock.value = newDock
     }

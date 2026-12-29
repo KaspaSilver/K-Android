@@ -4526,7 +4526,8 @@ class ChatRepository @Inject constructor(
         plaintext: String,
     ) {
         val txId = com.kachat.app.util.PaymentPoolProtocol.noticeTxId(notice.txId) ?: return
-        if (notice.amountSompi <= 0) return
+        // never more than all the Kaspa there is (iOS 3404f8b7, audit 2026-12-29)
+        if (!com.kachat.app.util.PaymentNoticeProof.isRealAmount(notice.amountSompi)) return
         val paidAddress = if (isOutgoing) contact.id else myAddress
         if (!notice.address.trim().equals(paidAddress, ignoreCase = true)) {
             Log.i("ChatRepository", "Dropped payment_notice ${txId.take(12)} - not a payment to the chatting address")
@@ -5256,6 +5257,13 @@ class ChatRepository @Inject constructor(
                 if (row == null || row.type != "pay" || row.direction != "received" || row.deliveryStatus != "warning" ||
                     !noticeBubbleStore.isNoticeBubble(myAddress, claim.txId)
                 ) {
+                    noticeBubbleStore.forgetClaim(myAddress, claim.txId)
+                    continue
+                }
+                // one a build before this check saved: no payment is that large, so its unverified bubble goes with it
+                // (iOS 3404f8b7, audit 2026-12-29)
+                if (!com.kachat.app.util.PaymentNoticeProof.isRealAmount(claim.sompi)) {
+                    if (dao.deleteUnverifiedPayment(claim.txId, myAddress, row.contactId) > 0) noticeBubbleStore.unmark(myAddress, claim.txId)
                     noticeBubbleStore.forgetClaim(myAddress, claim.txId)
                     continue
                 }

@@ -855,10 +855,11 @@ class InviteManager @Inject constructor(
             )
         }
         val landed = spend.outputs.fold(0L) { sum, output -> ContractSpend.plus(sum, output.amount) }
-        if (!wentBack && !isOurs && _made.value.any { it.address == address }) {
+        val madeHere = _made.value.firstOrNull { it.address == address }
+        if (!wentBack && !isOurs && madeHere != null) {
             // who opened it, in the bell and as a banner, unless its push (`gift_opened`) already said so (owner, 2026-12-05;
             // iOS d866f750)
-            val at = spend.blockTime ?: System.currentTimeMillis()
+            val at = spend.blockTime ?: openedAt(madeHere.createdAt, known, System.currentTimeMillis())
             val opener = GiftLinkWatchRules.opener(spend.outputs.map { it.scriptPublicKeyAddress to it.amount }, address)
             giftLinkWatch.get().announceOpened(GiftLinkWatch.INVITE, spend.transactionId, opener, null, at, owner = owner)
         }
@@ -1378,6 +1379,11 @@ class InviteManager @Inject constructor(
     }
 
     companion object {
+        /** When an invite opened at a time nobody knows is said to have been: now, or, for an old one this phone knew nothing
+         *  of yet (K just reopened), the day it was made (iOS 3404f8b7). Pure. */
+        internal fun openedAt(createdAt: Long, known: KaspaGiftState, nowMs: Long): Long =
+            if (known == KaspaGiftState.Unknown && nowMs - createdAt > 3 * 86_400_000L) createdAt else nowMs
+
         private const val TAG = "Invites"
 
         fun madeKey(wallet: String): String = "invites_made_${wallet.lowercase()}"

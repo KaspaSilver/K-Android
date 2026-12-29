@@ -104,6 +104,20 @@ class ExplorerApi @Inject constructor(
     suspend fun getObject(path: String, query: List<Pair<String, String>> = emptyList()): JsonObject =
         get(path, query) as? JsonObject ?: throw ExplorerFailure.BadAnswer()
 
+    // MARK: Transaction counts (iOS 3404f8b7)
+
+    /** Every transaction since Kaspa's launch, each counted once, block rewards left out. */
+    suspend fun transactionsEver(): Long =
+        ExplorerKStatsParsing.regularCount(getObject("/transactions/count/")) ?: throw ExplorerFailure.BadAnswer()
+
+    /** The network's transactions per hour, oldest first, up to the newest full hour: two weeks of them, as the server
+     *  answers a month at a time. Throws unless every hour is there, so a missing month never reads as a quiet one. */
+    suspend fun hourlyTransactions(): List<Long> {
+        val now = System.currentTimeMillis()
+        val answers = ExplorerKStatsParsing.monthsOfHours(now).map { get("/transactions/count/$it") }
+        return withContext(Dispatchers.Default) { ExplorerKStatsParsing.hourlyCounts(answers, now) } ?: throw ExplorerFailure.BadAnswer()
+    }
+
     // MARK: Pages
 
     suspend fun transaction(id: String): ExplorerTransaction {

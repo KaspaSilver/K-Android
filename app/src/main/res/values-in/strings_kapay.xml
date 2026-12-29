@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">Disimpan di Token Anda</string>
     <string name="kp_kusdt_coin_holds_kas">Setiap koin kUSDT menyimpan 1.5 KAS. KAS itu ikut terkirim bersama kUSDT saat kamu mengirimnya.</string>
     <string name="kp_kusdt_guide_combine_detail">Setiap pembayaran yang kamu terima adalah koin tersendiri dengan 1,5 KAS-nya sendiri. Gabungkan Koin, di menu alamat, menyatukannya dan mengembalikan sisa KAS.</string>
-    <string name="kp_kusdt_guide_help_subtitle">Apa itu kUSDT, di mana disimpan, dan cara kerja kirim dan tukar.</string>
     <string name="kp_kusdt_guide_history_detail">Riwayat kUSDT disimpan di ponsel ini: kiriman, penggabungan, dan pembayaran yang diterima mulai sekarang. Yang terjadi sebelumnya, atau di aplikasi lain, tidak ditampilkan.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1,5 KAS di Setiap Koin</string>
     <string name="kp_kusdt_guide_other_apps">Aplikasi Lainmu</string>
     <string name="kp_kusdt_guide_risks">Risikonya</string>
     <string name="kp_kusdt_guide_sending">Mengirim kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">Pengiriman mengambil sedikit KAS dari alamat yang sama untuk biaya jaringan, ditambah 1,5 KAS untuk koin kembalian saat kamu menyimpan sebagian kUSDT. Jika kurang, Isi Alamat Ini menambahkannya dari alamatmu yang lain.</string>
-    <string name="kp_kusdt_guide_swapping">Tukar</string>
     <string name="kp_kusdt_guide_tagline">Stablecoin dolar di Kaspa</string>
     <string name="kp_kusdt_guide_title">Panduan kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">Apa Itu</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">Total Laba/Rugi (P&amp;L)</string>
     <string name="transactions">Transaksi</string>
     <string name="kp_compound_utxos_description_kc">Menggabungkan semua UTXO di alamat ini menjadi satu, untuk mengurangi jumlah input yang dibutuhkan pengiriman berikutnya.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">Aplikasi Anda yang lain dengan kata yang sama menampilkan kUSDT yang sama dan bisa mengirimnya. Penukaran dilakukan di sini.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Stablecoin lain akan muncul di sini saat K menambahkannya.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Di Trestly, di dalam K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Menampilkan alamat berikutnya yang belum dipakai di akun ini.</string>

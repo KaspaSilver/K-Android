@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">আপনার যেকোনো সাধারণ ঠিকানায় এটি গ্রহণ করুন।</string>
+    <string name="s561_guide_subtitle">kUSDT কী, কোথায় থাকে, আর পাঠানো কীভাবে হয়।</string>
+    <string name="s561_not_counted">এখানে গণনা করা হয়নি: %1$s।</string>
+    <string name="s561_kusdt_not_counted">kUSDT এখানে গণনা করা হয়নি।</string>
+    <string name="s561_ig_post">Instagram পোস্ট</string>
+    <string name="s561_ig_reel">Instagram রিল</string>
+    <string name="s561_ig_story">Instagram স্টোরি</string>
+    <string name="s561_ig_on">Instagram-এ %1$s</string>
+    <string name="s561_ig_open">Instagram-এ খুলুন।</string>
+    <string name="s561_other_apps">একই শব্দের আপনার অন্য অ্যাপগুলো একই kUSDT দেখায় ও পাঠাতে পারে।</string>
+    <string name="s561_fresh_failed">পরবর্তী ঠিকানা প্রস্তুত করা যায়নি। আবার চেষ্টা করুন।</string>
+</resources>

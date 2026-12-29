@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_token_empty">Empfange es auf einer deiner normalen Adressen.</string>
+    <string name="s561_guide_subtitle">Was kUSDT ist, wo es liegt und wie das Senden funktioniert.</string>
+    <string name="s561_not_counted">Hier nicht mitgezählt: %1$s.</string>
+    <string name="s561_kusdt_not_counted">kUSDT ist hier nicht mitgezählt.</string>
+    <string name="s561_ig_post">Instagram-Beitrag</string>
+    <string name="s561_ig_reel">Instagram-Reel</string>
+    <string name="s561_ig_story">Instagram-Story</string>
+    <string name="s561_ig_on">%1$s auf Instagram</string>
+    <string name="s561_ig_open">In Instagram öffnen.</string>
+    <string name="s561_other_apps">Deine anderen Apps mit denselben Wörtern zeigen dieselben kUSDT und können sie senden.</string>
+    <string name="s561_fresh_failed">Die nächste Adresse konnte nicht vorbereitet werden. Versuche es erneut.</string>
+</resources>

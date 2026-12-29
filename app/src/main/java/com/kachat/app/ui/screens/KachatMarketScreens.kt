@@ -212,8 +212,9 @@ fun KachatMarketScreen(
     )
     // (smart-casts `live` to non-null where it is true)
     val isLive = live?.isLive == true
-    // Pull to refresh on testnet only; mainnet has nothing to refresh.
-    val pullState = rememberPullToRefreshState(enabled = { isLive })
+    // Pull to refresh once it's up, and to try again when it couldn't be reached (iOS 3404f8b7)
+    val canRefresh = isLive || live?.ready == false
+    val pullState = rememberPullToRefreshState(enabled = { canRefresh })
     LaunchedEffect(pullState.isRefreshing) {
         if (pullState.isRefreshing) {
             live?.refresh()
@@ -276,7 +277,7 @@ fun KachatMarketScreen(
             }
         }
     ) { padding ->
-      Box(Modifier.fillMaxSize().padding(padding).then(if (isLive) Modifier.nestedScroll(pullState.nestedScrollConnection) else Modifier)) {
+      Box(Modifier.fillMaxSize().padding(padding).then(if (canRefresh) Modifier.nestedScroll(pullState.nestedScrollConnection) else Modifier)) {
         Column(
             // a swipe down takes the search keyboard away (owner 2026-12-09, iOS 22ddf6e1)
             modifier = Modifier.fillMaxSize().dismissKeyboardOnScroll(downOnly = true).verticalScroll(rememberScrollState())
@@ -316,19 +317,12 @@ fun KachatMarketScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 32.dp)
                         )
-                    } else if (KachatLive.isEnabled && live != null && live.ready != false) {
-                        // Live here and still checking (a cold start on a slow connection): a
-                        // spinner, not "Coming soon" - names are live on this network.
-                        androidx.compose.material3.CircularProgressIndicator(
-                            color = KaspaTeal,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    } else if (!KachatLive.isEnabled) {
+                        // only where names haven't launched
+                        ComingSoonPill()
                     } else {
-                        // Only where names haven't launched; a failed setup on a live network
-                        // says why, and retries on its own.
-                        if (!KachatLive.isEnabled || live == null) ComingSoonPill()
-                        // Testnet, but the manifest did not verify: the mockup, and why.
+                        // still connecting, or it couldn't be reached: the network, and why (iOS 3404f8b7)
+                        KachatTestnetBadge()
                         val setupError = live?.setupError
                         if (live != null && live.ready == false && setupError != null) {
                             Text(
@@ -359,10 +353,18 @@ fun KachatMarketScreen(
                     )
                 }
             } else {
+                if (KachatLive.isEnabled && !isLive && live?.upgrading != true) {
+                    // on its way, or unreachable (the header says why): never the placeholders (iOS 3404f8b7)
+                    if (live?.ready == null) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                            com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary)
+                        }
+                    }
+                }
                 // Live, or not launched here (mainnet): the same pages - empty on mainnet, where `live`
                 // is null (iOS 7227d69). The placeholder pages remain only for a testnet registry that
                 // is setting up.
-                if (isLive || !com.kachat.app.services.kachatnames.KachatNamesService.isLaunched) {
+                else if (isLive || !com.kachat.app.services.kachatnames.KachatNamesService.isLaunched) {
                     when (shownPage) {
                         0 -> KachatLiveMarketPage(live, onOpen = { liveSheet = KachatHubSheet.Detail(it) })
                         1 -> KachatLiveAvailablePage(
@@ -383,7 +385,7 @@ fun KachatMarketScreen(
                 }
             }
         }
-        if (isLive) PullToRefreshContainer(state = pullState, modifier = Modifier.align(Alignment.TopCenter))
+        if (canRefresh) PullToRefreshContainer(state = pullState, modifier = Modifier.align(Alignment.TopCenter))
       }
     }
 
@@ -395,7 +397,7 @@ fun KachatMarketScreen(
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
-            KachatHelpScreen(isLive = isLive, service = live?.service, onClose = { showHowItWorks = false })
+            KachatHelpScreen(isLive = KachatLive.isEnabled && live?.upgrading != true, service = live?.service, onClose = { showHowItWorks = false })
         }
     }
 }
@@ -472,7 +474,14 @@ private fun KachatNameSearchCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(com.kachat.app.models.KachatNameLabel.display(typed), color = colors.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(stringResource(R.string.km_registration_not_open), color = colors.textSecondary, fontSize = 12.sp)
+                    // still connecting isn't "not open" (iOS 3404f8b7)
+                    val setupError = live?.setupError
+                    val why = when {
+                        KachatLive.isEnabled && live?.ready == null -> stringResource(R.string.indexer_status_checking)
+                        KachatLive.isEnabled && live?.upgrading != true && setupError != null -> LocalContext.current.kachatErrorText(setupError)
+                        else -> stringResource(R.string.km_registration_not_open)
+                    }
+                    Text(why, color = colors.textSecondary, fontSize = 12.sp)
                 }
                 Button(onClick = {}, enabled = false) { Text(stringResource(R.string.km_claim)) }
             }

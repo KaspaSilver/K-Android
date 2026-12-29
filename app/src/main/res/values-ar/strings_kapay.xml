@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">محفوظ في رمزك</string>
     <string name="kp_kusdt_coin_holds_kas">كل عملة kUSDT تحمل 1.5 KAS. تنتقل مع kUSDT عند إرسالها.</string>
     <string name="kp_kusdt_guide_combine_detail">كل دفعة تستلمها عملة مستقلة بـ 1.5 KAS خاصة بها. «دمج العملات» في قائمة العنوان يجمعها في عملة واحدة ويعيد KAS الزائد.</string>
-    <string name="kp_kusdt_guide_help_subtitle">ما هو kUSDT، وأين يُحفظ، وكيف يعمل الإرسال والمبادلة.</string>
     <string name="kp_kusdt_guide_history_detail">يُحفظ سجل kUSDT على هذا الهاتف: عمليات الإرسال والدمج والمدفوعات المستلمة من الآن. ما حدث قبل ذلك أو في تطبيق آخر لا يظهر.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">1.5 KAS في كل عملة</string>
     <string name="kp_kusdt_guide_other_apps">تطبيقاتك الأخرى</string>
     <string name="kp_kusdt_guide_risks">المخاطر</string>
     <string name="kp_kusdt_guide_sending">إرسال kUSDT</string>
     <string name="kp_kusdt_guide_sending_detail">يأخذ الإرسال قليلًا من KAS من العنوان نفسه لرسوم الشبكة، و1.5 KAS لعملة الباقي إن احتفظت بجزء من kUSDT. وإن نقص العنوان، يكمله «تمويل هذا العنوان» من عنوان آخر لك.</string>
-    <string name="kp_kusdt_guide_swapping">المبادلة</string>
     <string name="kp_kusdt_guide_tagline">عملة مستقرة بالدولار على Kaspa</string>
     <string name="kp_kusdt_guide_title">دليل kUSDT</string>
     <string name="kp_kusdt_guide_what_it_is">ما هو</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">إجمالي الأرباح والخسائر</string>
     <string name="transactions">المعاملات</string>
     <string name="kp_compound_utxos_description_kc">يدمج كل UTXOs في هذا العنوان في واحد، لتقليل عدد المدخلات التي يحتاجها أي إرسال لاحق.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">تطبيقاتك الأخرى بنفس الكلمات تعرض نفس kUSDT ويمكنها إرساله. التبديل يتم هنا.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">ستظهر عملات مستقرة أخرى هنا عندما يضيفها K.</string>
     <string name="kp_on_trestly_inside_kachat_kc">على Trestly، داخل K</string>
     <string name="kp_reveals_next_unused_address_account_kc">يعرض العنوان غير المستخدم التالي في هذا الحساب.</string>

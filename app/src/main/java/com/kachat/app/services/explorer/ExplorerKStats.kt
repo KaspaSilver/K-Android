@@ -8,10 +8,13 @@ import com.kachat.app.repository.AppSettingsRepository
 import com.kachat.app.util.KaspaNetwork
 import com.kachat.app.util.capResponseBodies
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,6 +39,7 @@ import javax.inject.Singleton
 @Singleton
 class ExplorerKStats @Inject constructor(
     private val settings: AppSettingsRepository,
+    private val api: dagger.Lazy<ExplorerApi>,
 ) {
     /** Each period's numbers, as last fetched. */
     private val _activity = MutableStateFlow<Map<ExplorerKPeriod, ExplorerKActivity>>(emptyMap())
@@ -50,6 +54,14 @@ class ExplorerKStats @Inject constructor(
     /** Kaspalytics' average fee per transaction on the last full day, in sompi. */
     private val _lastDayAverageFee = MutableStateFlow<Long?>(null)
     val lastDayAverageFee: StateFlow<Long?> = _lastDayAverageFee.asStateFlow()
+
+    /** Every transaction on Kaspa, not only K's (iOS 3404f8b7, owner 2026-12-29). 24 Hours and All Time are kaspa.stream's,
+     *  which counts by the hour and from the launch on; 7 Days is Kaspalytics', whose days are full ones, or kaspa.stream's
+     *  when it doesn't answer and on testnet, which it doesn't cover. */
+    private val _networkActivity = MutableStateFlow<Map<ExplorerKPeriod, ExplorerNetworkActivity>>(emptyMap())
+    val networkActivity: StateFlow<Map<ExplorerKPeriod, ExplorerNetworkActivity>> = _networkActivity.asStateFlow()
+    private var networkActivityAt = 0L
+    private var kaspalyticsDays: Pair<Long, List<Long>>? = null
 
     private var fetchedAt = 0L
     /** `/stats/activity` answered 404: not served by this indexer, so not asked again this
@@ -87,14 +99,15 @@ class ExplorerKStats @Inject constructor(
     }
 
     /** At most once a minute (Kaspalytics at most once an hour). Main thread. */
-    suspend fun refresh() {
+    suspend fun refresh(): Unit = coroutineScope {
         resetIfNetworkChanged()
         val now = System.currentTimeMillis()
-        if (now - fetchedAt <= 60_000) return
+        if (now - fetchedAt <= 60_000) return@coroutineScope
         fetchedAt = now
+        launch { loadNetworkActivity() }
         if (KaspaNetwork.launch == KaspaNetwork.Type.MAINNET && now - kaspalyticsAt > 3_600_000) loadKaspalytics()
-        val base = runCatchingNonCancel { settings.indexerUrl.first() }?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return
-        loadActivity(base)
+        val base = runCatchingNonCancel { settings.indexerUrl.first() }?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+        if (base != null) loadActivity(base)
     }
 
     /** Forgets everything fetched for another network: mainnet's fees and K Activity must not show
@@ -113,6 +126,29 @@ class ExplorerKStats @Inject constructor(
         _dailyFees.value = emptyList()
         _lastDayAverageFee.value = null
         kaspalyticsAt = 0L
+        _networkActivity.value = emptyMap()
+        networkActivityAt = 0L
+        kaspalyticsDays = null
+    }
+
+    /** At most every ten minutes, the days every hour; what can't be read now keeps its last numbers. */
+    private suspend fun loadNetworkActivity(): Unit = coroutineScope {
+        val now = System.currentTimeMillis()
+        if (now - networkActivityAt <= 600_000) return@coroutineScope
+        val started = generation
+        val ever = async { runCatchingNonCancel { api.get().transactionsEver() } }
+        val hourly = async { runCatchingNonCancel { api.get().hourlyTransactions() } }
+        if (KaspaNetwork.launch == KaspaNetwork.Type.MAINNET && now - (kaspalyticsDays?.first ?: 0L) > 3_600_000) {
+            val answer = fetch("https://www.kaspalytics.com/api/charts/transactions/accepted/count").first
+            val days = answer?.let { withContext(Dispatchers.Default) { ExplorerKStatsParsing.lastFullDays(it, now) } }
+            if (started != generation) return@coroutineScope
+            kaspalyticsDays = days?.let { now to it }
+        }
+        val total = ever.await()
+        val hours = hourly.await()
+        if (started != generation) return@coroutineScope
+        _networkActivity.value = _networkActivity.value + ExplorerKStatsParsing.networkActivity(total, hours, kaspalyticsDays?.second)
+        if (total != null && hours != null) networkActivityAt = System.currentTimeMillis()
     }
 
     private suspend fun loadKaspalytics() {
@@ -183,6 +219,53 @@ class ExplorerKStats @Inject constructor(
 
 /** The pure parts of [ExplorerKStats]: reading `/stats`, `/stats/activity` and Kaspalytics' charts. */
 object ExplorerKStatsParsing {
+    private const val HOUR_MS = 3_600_000L
+    private const val DAY_MS = 86_400_000L
+    /** Two weeks: this one and the one before it. */
+    private const val HOURS = 14 * 24
+
+    /** One count's `regular`: transactions without block rewards. */
+    fun regularCount(json: JsonElement?): Long? = ExplorerParsing.long((json as? JsonObject)?.get("regular"))
+
+    /** The months to ask for: a few hours more than needed, as the newest hour served may be a couple behind. */
+    fun monthsOfHours(now: Long): List<String> =
+        listOf(ExplorerParsing.utcMonth(now - (HOURS + 6) * HOUR_MS), ExplorerParsing.utcMonth(now)).distinct()
+
+    /** Two weeks of hours, oldest first, out of [answers] (a month each); null unless every hour is there and the newest
+     *  is under six hours old. */
+    fun hourlyCounts(answers: List<JsonElement>, now: Long): List<Long>? {
+        val byHour = HashMap<Long, Long>()
+        for (answer in answers) for (hour in answer as? JsonArray ?: return null) {
+            val at = ExplorerParsing.long((hour as? JsonObject)?.get("timestamp")) ?: return null
+            byHour[at] = regularCount(hour) ?: return null
+        }
+        val newest = byHour.keys.maxOrNull() ?: return null
+        if (now - newest >= 6 * HOUR_MS) return null
+        return (HOURS - 1 downTo 0).map { back -> byHour[newest - back * HOUR_MS] ?: return null }
+    }
+
+    /** Kaspalytics' last two weeks of full days, oldest first; null unless every day is there. */
+    fun lastFullDays(json: JsonElement, now: Long): List<Long>? {
+        val today = Math.floorDiv(now, DAY_MS) * DAY_MS
+        val days = chartSeries(json, "Standard")
+            .filter { it.value >= 0 && it.value < 1e15 && it.date < today }
+            .sortedBy { it.date }.takeLast(14)
+        if (days.size != 14 || days.last().date - days.first().date != 13 * DAY_MS || today - days.last().date > 2 * DAY_MS) return null
+        return days.map { it.value.toLong() }
+    }
+
+    /** The card's periods out of what was read; a period nothing was read for is left out (its last numbers stay). */
+    fun networkActivity(total: Long?, hours: List<Long>?, days: List<Long>?): Map<ExplorerKPeriod, ExplorerNetworkActivity> {
+        val next = mutableMapOf<ExplorerKPeriod, ExplorerNetworkActivity>()
+        val stream = ExplorerNetworkActivity.Source.KASPA_STREAM
+        total?.let { next[ExplorerKPeriod.ALL_TIME] = ExplorerNetworkActivity(ExplorerKPeriod.ALL_TIME, it, source = stream) }
+        hours?.let { h -> ExplorerNetworkActivity.window(ExplorerKPeriod.DAY, h, 24, 24, stream)?.let { next[ExplorerKPeriod.DAY] = it } }
+        val week = days?.let { ExplorerNetworkActivity.window(ExplorerKPeriod.WEEK, it, 7, 7, ExplorerNetworkActivity.Source.KASPALYTICS) }
+            ?: hours?.let { ExplorerNetworkActivity.window(ExplorerKPeriod.WEEK, it, 7 * 24, 7, stream) }
+        week?.let { next[ExplorerKPeriod.WEEK] = it }
+        return next
+    }
+
     /**
      * `/stats` keys -> what the card calls them. `selfStash` and `groupUpdates` are machinery (a
      * handshake's saved copy, group control), not left out by accident.

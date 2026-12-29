@@ -302,7 +302,14 @@ fun CreatePaymentRequestSheet(
         var qrRequest by remember { mutableStateOf<PaymentRequest?>(null) }
 
         // derived, not reserved: opening the screen and cancelling uses no address up
-        LaunchedEffect(Unit) { nextFreshAddress = walletViewModel.nextFreshSpendingAddress() }
+        /** It couldn't be found: said, with Try Again, never an endless spinner (iOS 3404f8b7). */
+        var freshAddressFailed by remember { mutableStateOf(false) }
+        var freshAddressTry by remember { mutableStateOf(0) }
+        LaunchedEffect(freshAddressTry) {
+            freshAddressFailed = false
+            nextFreshAddress = walletViewModel.nextFreshSpendingAddress()
+            freshAddressFailed = nextFreshAddress == null
+        }
 
         val amountSompi = KaspaUnit.sompiFromUserText(amountInput)?.takeIf { it > 0 }
         /** Ready to hand out: an amount, and an address (or a fresh one to be made). */
@@ -431,6 +438,17 @@ fun CreatePaymentRequestSheet(
                                 if (shownAddress != null) {
                                     AddressResolutionCard(address = shownAddress, domain = stringResource(R.string.w56_fresh_address))
                                     Text(stringResource(R.string.pr_fresh_footer), color = colors.textSecondary, fontSize = 13.sp)
+                                } else if (freshAddressFailed) {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(stringResource(R.string.s561_fresh_failed), color = colors.textSecondary, fontSize = 13.sp)
+                                        Text(
+                                            stringResource(R.string.try_again),
+                                            color = KaspaTeal,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.clickable { freshAddressTry++ },
+                                        )
+                                    }
                                 } else {
                                     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                                         com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary)

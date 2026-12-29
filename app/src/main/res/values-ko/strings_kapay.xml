@@ -92,14 +92,12 @@
     <string name="kp_kept_in_your_token">토큰에 보관</string>
     <string name="kp_kusdt_coin_holds_kas">kUSDT 코인 하나에는 1.5 KAS씩 들어 있습니다. kUSDT를 보낼 때 함께 전송됩니다.</string>
     <string name="kp_kusdt_guide_combine_detail">받은 결제는 각각 1.5 KAS를 가진 별도의 코인이에요. 주소 메뉴의 \'코인 합치기\'로 하나로 합치고 남는 KAS를 돌려받아요.</string>
-    <string name="kp_kusdt_guide_help_subtitle">kUSDT가 무엇인지, 어디에 있는지, 보내기와 교환이 어떻게 되는지.</string>
     <string name="kp_kusdt_guide_history_detail">kUSDT 내역은 이 휴대폰에 저장돼요. 지금부터의 보내기, 합치기, 받은 결제예요. 이전 내역이나 다른 앱에서 한 일은 보이지 않아요.</string>
     <string name="kp_kusdt_guide_kas_in_every_coin">코인마다 1.5 KAS</string>
     <string name="kp_kusdt_guide_other_apps">다른 앱</string>
     <string name="kp_kusdt_guide_risks">위험</string>
     <string name="kp_kusdt_guide_sending">kUSDT 보내기</string>
     <string name="kp_kusdt_guide_sending_detail">보낼 때 같은 주소에서 네트워크 수수료용 KAS를 조금 쓰고, kUSDT 일부를 남기면 잔돈 코인용 1.5 KAS도 써요. 부족하면 \'이 주소 충전\'으로 다른 주소에서 채울 수 있어요.</string>
-    <string name="kp_kusdt_guide_swapping">교환</string>
     <string name="kp_kusdt_guide_tagline">Kaspa 위의 달러 스테이블코인</string>
     <string name="kp_kusdt_guide_title">kUSDT 가이드</string>
     <string name="kp_kusdt_guide_what_it_is">무엇인가요</string>
@@ -245,7 +243,6 @@
     <string name="total_p_l">총 손익</string>
     <string name="transactions">거래</string>
     <string name="kp_compound_utxos_description_kc">이 주소의 모든 UTXO를 하나로 합쳐, 이후 보내기에 필요한 입력 수를 줄입니다.</string>
-    <string name="kp_kusdt_guide_other_apps_detail_kc">같은 단어를 쓰는 다른 앱에도 같은 kUSDT가 보이고 보낼 수 있습니다. 스왑은 여기서 합니다.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K가 추가하면 다른 스테이블코인도 여기에 표시됩니다.</string>
     <string name="kp_on_trestly_inside_kachat_kc">K 안의 Trestly에서</string>
     <string name="kp_reveals_next_unused_address_account_kc">이 계정의 다음 미사용 주소를 보여줍니다.</string>

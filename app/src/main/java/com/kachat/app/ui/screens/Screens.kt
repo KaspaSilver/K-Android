@@ -561,9 +561,11 @@ fun ChatThreadScreen(
                 IosToasts.error(stagedTokenNotConfirmed)
                 return@stage
             }
+            // an edit begun while the steps were open gives its place to the memo too (iOS 3404f8b7)
+            chatViewModel.endEditForPayment(contactId)
             paymentStaged = true
             chatViewModel.composerTextIsMemo = true
-            paymentNote = com.kachat.app.util.ChatStaging.memo(messageTextState.value, MAX_PAYMENT_MEMO_LENGTH)
+            paymentNote = com.kachat.app.util.ChatStaging.memo(chatViewModel.messageText.value, MAX_PAYMENT_MEMO_LENGTH)
             paymentError = null
         }
     }
@@ -4359,6 +4361,8 @@ fun AudioBubble(voiceContent: VoiceMessageContent, isSent: Boolean, onLongPress:
             try {
                 val prepared = withContext(Dispatchers.IO) {
                     val bytes = android.util.Base64.decode(VoiceMessage.base64Payload(voiceContent), android.util.Base64.DEFAULT)
+                    // by its bytes, never the type its sender names (iOS 3404f8b7)
+                    if (!com.kachat.app.util.ReceivedAudioCheck.isPlayable(bytes)) throw java.io.IOException("Unreadable audio")
                     val written = java.io.File(context.cacheDir, "voice_playback_${System.nanoTime()}.webm")
                     file = written
                     written.writeBytes(bytes)
@@ -4423,7 +4427,7 @@ fun AudioBubble(voiceContent: VoiceMessageContent, isSent: Boolean, onLongPress:
                 } else {
                     Icon(
                         if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        contentDescription = stringResource(if (isPlaying) R.string.kpui_pause else R.string.kpui_play),
                         tint = if (isReady) KaspaTeal else LocalAppColors.current.textSecondary
                     )
                 }
@@ -4432,7 +4436,7 @@ fun AudioBubble(voiceContent: VoiceMessageContent, isSent: Boolean, onLongPress:
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isReady && durationMs > 0) VoiceMessage.formatBubbleDuration(durationMs) else "...", // "00:14", as iOS's AudioBubble
+                text = if (isReady && durationMs > 0 && com.kachat.app.util.ReceivedAudioCheck.isShownLength(durationMs.toLong())) VoiceMessage.formatBubbleDuration(durationMs) else "...", // "00:14", as iOS's AudioBubble
                 color = LocalAppColors.current.textPrimary,
                 fontSize = 13.sp
             )
@@ -4579,7 +4583,7 @@ fun AudioFileBubble(file: java.io.File, isSent: Boolean, onLongPress: () -> Unit
             ) {
                 Icon(
                     if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription = stringResource(if (isPlaying) R.string.kpui_pause else R.string.kpui_play),
                     tint = if (isReady) KaspaTeal else LocalAppColors.current.textSecondary
                 )
             }
@@ -4587,7 +4591,7 @@ fun AudioFileBubble(file: java.io.File, isSent: Boolean, onLongPress: () -> Unit
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isReady) VoiceMessage.formatBubbleDuration(durationMs) else "...", // "00:14", as iOS's AudioBubble
+                text = if (isReady && com.kachat.app.util.ReceivedAudioCheck.isShownLength(durationMs.toLong())) VoiceMessage.formatBubbleDuration(durationMs) else "...", // "00:14", as iOS's AudioBubble
                 color = LocalAppColors.current.textPrimary,
                 fontSize = 13.sp
             )
@@ -13875,16 +13879,17 @@ fun ChatInfoScreen(
     LaunchedEffect(contactId, isSelf, chatInfoPostsOn) {
         if (isBot || !chatInfoPostsOn) return@LaunchedEffect
         val counts = UserInfoKaPosts.load(kaPostsContext, contactId, isSelf)
-        kaPostsPubkey = counts.pubkey
+        // a look that finds nothing never undoes one that did (iOS 3404f8b7)
+        counts.pubkey?.let { kaPostsPubkey = it }
         kaPostsFollowers = counts.followers
         if (!isSelf) kaPostsFollowing = counts.following
     }
 
-    var contactName by remember { mutableStateOf("") }
+    var contactName by remember(contactId) { mutableStateOf("") }
     // The name as the screen showed it: Save writes only when it changed, so looking at someone
     // (a room member) and tapping Save never makes them a contact (iOS 5d9bb760 `shownAlias`,
     // audit 2026-12-01 M6).
-    var shownContactName by remember { mutableStateOf("") }
+    var shownContactName by remember(contactId) { mutableStateOf("") }
     // Why a save didn't happen (the add was refused: one of your own accounts), for the alert.
     var saveRefusal by remember { mutableStateOf<String?>(null) }
     var asksToBlock by remember { mutableStateOf(false) }
@@ -13907,7 +13912,7 @@ fun ChatInfoScreen(
 
     // Synchronize local state with database when it loads: the name you gave them, wherever you
     // gave it (the chat or the Address Book, iOS 2831fab).
-    LaunchedEffect(conversation?.contact?.alias) {
+    LaunchedEffect(contactId, conversation?.contact?.alias) {
         contactName = conversation?.contact?.alias?.takeIf { it.isNotBlank() }
             ?: com.kachat.app.services.AddressBookManager.shared?.entry(contactId)?.customName
             ?: ""
