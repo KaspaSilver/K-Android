@@ -51,8 +51,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
@@ -765,6 +767,13 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
     var shareJob by remember { mutableStateOf<ArcadeStampJob?>(null) }
     var composing by remember { mutableStateOf<Pair<ArcadeStampJob, String>?>(null) }
     val latestFinished by rememberUpdatedState(finished)
+    /** The round's score so far, read as Done is tapped, and Done tapped with one (iOS 38e3570e `ArcadeRoundScoreKey`). */
+    val roundScore = remember { arrayOf<() -> Int>({ 0 }) }
+    var asksToEnd by remember { mutableStateOf(false) }
+    val close = {
+        // a round under way is asked about first: it ended with no score (iOS audit 2026-12-28)
+        if (finished == null && roundScore[0]() > 0) asksToEnd = true else onDismiss()
+    }
 
     // A round on screen holds challenge links until it closes (audit 2026-11-24 #11).
     // Explorer links wait for it too, instead of closing it (iOS 5d9bb760, audit 2026-12-01 L17).
@@ -783,12 +792,14 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
     )
 
     fun over(score: Int, seed: Long, moves: String) {
+        // it ended by itself behind the question
+        asksToEnd = false
         haptic(IosHaptic.ERROR)
         // a game of nothing isn't worth a fee
         finished = if (score <= 0) ArcadeStampJob.notStamped(game) else service.stamp(game, score, seed, moves)
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = ArcadeDialogProperties) {
+    Dialog(onDismissRequest = close, properties = ArcadeDialogProperties) {
         ArcadeFullScreenWindow()
         Box(Modifier.fillMaxSize()) {
         Column(
@@ -799,7 +810,7 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
         ) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 44.dp)) {
                 Box(Modifier.align(Alignment.CenterStart)) {
-                    com.kachat.app.ui.screens.SheetBarButton(stringResource(R.string.done), onClick = onDismiss)
+                    com.kachat.app.ui.screens.SheetBarButton(stringResource(R.string.done), onClick = close)
                 }
                 Text(
                     ArcadeText.title(game),
@@ -809,13 +820,30 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
             }
             key(round) {
                 when (game) {
-                    ArcadeGame.SNAKE -> SnakePlay(onOver = { score, seed, moves -> over(score, seed, moves) })
-                    ArcadeGame.G2048 -> Game2048Play(onOver = { score, seed, moves -> over(score, seed, moves) })
-                    ArcadeGame.BLOCKS -> BlocksPlay(onOver = { score, seed, moves -> over(score, seed, moves) })
+                    ArcadeGame.SNAKE -> SnakePlay(paused = asksToEnd, score = roundScore, onOver = { score, seed, moves -> over(score, seed, moves) })
+                    ArcadeGame.G2048 -> Game2048Play(score = roundScore, onOver = { score, seed, moves -> over(score, seed, moves) })
+                    ArcadeGame.BLOCKS -> BlocksPlay(paused = asksToEnd, score = roundScore, onOver = { score, seed, moves -> over(score, seed, moves) })
                 }
             }
         }
         IosToastHost()
+        }
+
+        if (asksToEnd) {
+            com.kachat.app.ui.components.PanelQuestion(
+                question = com.kachat.app.ui.components.PanelMenu.Question(
+                    stringResource(R.string.s561_end_round_question), stringResource(R.string.s561_end_round_note),
+                ),
+                choices = listOf(
+                    com.kachat.app.ui.components.FloatingActionItem(
+                        stringResource(R.string.s561_end_round), Icons.Default.SportsScore, isDestructive = true,
+                    ) { onDismiss() },
+                    com.kachat.app.ui.components.FloatingActionItem(
+                        stringResource(R.string.s561_keep_playing), Icons.Default.PlayArrow, startsGroup = true,
+                    ),
+                ),
+                onDone = { asksToEnd = false },
+            )
         }
 
         finished?.takeIf { composing == null }?.let { job ->
@@ -1110,12 +1138,16 @@ private fun swipeDirection(dx: Float, dy: Float): ArcadeDirection =
 internal fun snakeStepMillis(score: Int): Long = max(85, 240 - score * 5).toLong()
 
 @Composable
-private fun SnakePlay(onOver: (score: Int, seed: Long, moves: String) -> Unit) {
+private fun SnakePlay(
+    /** Done's question is up: nothing falls or moves behind it. */
+    paused: Boolean,
+    score: Array<() -> Int>,
+    onOver: (score: Int, seed: Long, moves: String) -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
     val seed = remember { ArcadeRandom.newSeed() }
-    val engine = remember { SnakeEngine(seed) }
+    val engine = remember { SnakeEngine(seed).also { engine -> score[0] = { engine.score } } }
     /** Bumped on every tick: the engine changes in place. */
     var frame by remember { mutableIntStateOf(0) }
     /** Turns asked for, taken one per tick. */
@@ -1125,7 +1157,7 @@ private fun SnakePlay(onOver: (score: Int, seed: Long, moves: String) -> Unit) {
     val latestOnOver by rememberUpdatedState(onOver)
     val density = LocalDensity.current
     val minimumSwipe = with(density) { 14.dp.toPx() }
-    val active = rememberAppActive()
+    val active = rememberAppActive() && !paused
 
     fun run() {
         loop[0]?.cancel()
@@ -1323,12 +1355,12 @@ private fun tilesFrom(engine: Game2048Engine): List<VisualTile> =
     }
 
 @Composable
-private fun Game2048Play(onOver: (score: Int, seed: Long, moves: String) -> Unit) {
+private fun Game2048Play(score: Array<() -> Int>, onOver: (score: Int, seed: Long, moves: String) -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
     val seed = remember { ArcadeRandom.newSeed() }
-    val engine = remember { Game2048Engine(seed) }
+    val engine = remember { Game2048Engine(seed).also { engine -> score[0] = { engine.score } } }
     var frame by remember { mutableIntStateOf(0) }
     var reported by remember { mutableStateOf(false) }
     /** Kept equal to `engine.tiles` between moves. */
@@ -1558,12 +1590,16 @@ private fun DrawScope.blocksSquare(square: BlocksEngine.Cell, cell: Float, color
 
 /** Blocks (iOS 5f571d4d `BlocksPlayView`): the board, what comes next, and the buttons. */
 @Composable
-private fun BlocksPlay(onOver: (score: Int, seed: Long, moves: String) -> Unit) {
+private fun BlocksPlay(
+    /** Done's question is up: nothing falls behind it. */
+    paused: Boolean,
+    score: Array<() -> Int>,
+    onOver: (score: Int, seed: Long, moves: String) -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
     val seed = remember { ArcadeRandom.newSeed() }
-    val engine = remember { BlocksEngine(seed) }
+    val engine = remember { BlocksEngine(seed).also { engine -> score[0] = { engine.score } } }
     /** Bumped on every change: the engine changes in place. */
     var frame by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
@@ -1571,7 +1607,7 @@ private fun BlocksPlay(onOver: (score: Int, seed: Long, moves: String) -> Unit) 
     /** Columns this drag has already moved the piece. */
     var dragged by remember { mutableIntStateOf(0) }
     val latestOnOver by rememberUpdatedState(onOver)
-    val active = rememberAppActive()
+    val active = rememberAppActive() && !paused
 
     fun pause() {
         loop[0]?.cancel()

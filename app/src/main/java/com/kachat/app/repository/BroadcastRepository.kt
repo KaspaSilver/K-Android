@@ -164,6 +164,8 @@ class BroadcastRepository @Inject constructor(
     private val roomDeletes: com.kachat.app.services.publicchats.RoomDeleteStore,
     // Which rooms K joined for the account: posting in one makes it the person's own (iOS 65f8a765).
     private val readState: com.kachat.app.services.BroadcastReadStateStore,
+    // Reactions to your messages, counted as unread (iOS 5455cd09).
+    private val unreadReactions: com.kachat.app.services.UnreadReactions,
     // A new message that @'s you: a row in Profile's bell (iOS d089011f `insertRoomMessages`).
     private val roomMentionBell: dagger.Lazy<com.kachat.app.services.RoomMentionBell>,
     // Which room is open: a late row there isn't unread (iOS e0ecf6ec `noteLateUnread`).
@@ -372,7 +374,12 @@ class BroadcastRepository @Inject constructor(
                     if (last == null || !com.kachat.app.util.MessageEdit.isEditable(last.content)) flowOf(last to null)
                     else dao.summaryEditsOf(channelName, last.senderAddress, last.id, sinceMillis = last.blockTimestamp - SETTLE_DELIVERED_WINDOW_MS).map { rows -> last to newestEditText(rows, last.id) }
                 }
-                combine(lastWithEdit, unread) { (last, edit), count -> RoomSummary(lastMessage = last, unreadCount = count, lastEditText = edit) }
+                // and reactions to your messages there, marker or not (iOS 5455cd09)
+                val reactions = if (myAddress == null) flowOf(0)
+                else unreadReactions.counts(myAddress, com.kachat.app.services.UnreadReactions.Place.room(channelName))
+                combine(lastWithEdit, unread, reactions) { (last, edit), count, reacted ->
+                    RoomSummary(lastMessage = last, unreadCount = count + reacted, lastEditText = edit)
+                }
             }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
@@ -707,7 +714,7 @@ class BroadcastRepository @Inject constructor(
      *  supersedes a mute. */
     suspend fun blockSender(senderAddress: String) {
         val wallet = walletManager.activeAddressFlow.value ?: return
-        settings.setKapostsBlocked(wallet, settings.kapostsBlocked(wallet).first() + senderAddress)
+        settings.setKapostsBlocked(wallet, settings.kapostsBlocked(wallet).first() + senderAddress.lowercase())
         settings.setKapostsMuted(wallet, settings.kapostsMuted(wallet).first() - senderAddress)
     }
 
@@ -1821,6 +1828,7 @@ class BroadcastRepository @Inject constructor(
         if (inserted.isNotEmpty() && stillWanted()) roomMentionBell.get().recordMentions(inserted)
         // rows served late count as unread (iOS e0ecf6ec `noteLateUnread`)
         if (inserted.isNotEmpty() && stillWanted()) noteLateUnread(inserted)
+        if (inserted.isNotEmpty() && stillWanted()) countReactions(inserted)
         return Admitted(inserted, unknown, recentUnknown)
     }
 
@@ -1852,6 +1860,32 @@ class BroadcastRepository @Inject constructor(
         }
         for ((channel, rows) in late.groupBy { it.channelName }) {
             readState.noteLateUnread(owner, channel, rows.map { it.id })
+        }
+    }
+
+    /**
+     * Counts people's reactions to messages of yours as unread (iOS 5455cd09 `countReactions`), the open room's and a closed
+     * one's, block scan or indexer page alike (38e3570e, audit 2026-12-28 M6). [stored]: rows just stored.
+     */
+    suspend fun countReactions(stored: List<BroadcastMessageEntity>) {
+        val owner = myAddress() ?: return
+        val reactions = stored.filter { it.content.contains("\"reaction\"") }.sortedBy { it.blockTimestamp }
+        if (reactions.isEmpty()) return
+        val hiddenRows = getHiddenSenders().first()
+        for (row in reactions) {
+            val channel = row.channelName
+            if (channel in FeaturedBroadcastChannels.SERVICE_CHANNELS || channel in FeaturedBroadcastChannels.HIDDEN_INDEXER_ROOMS) continue
+            if (com.kachat.app.util.KaspaNetwork.isSameAccount(row.senderAddress, owner)) continue
+            if (!unreadReactions.isNew(owner, row.id, row.blockTimestamp)) continue
+            val reaction = MessageReaction.parseOrNull(row.content) ?: continue
+            if (row.senderAddress in hiddenAddressesIn(channel, hiddenRows)) continue
+            val target = database.broadcastDao().getMessage(reaction.targetTxId)?.takeIf { it.channelName == channel } ?: continue
+            if (!target.senderAddress.equals(owner, ignoreCase = true)) continue
+            unreadReactions.note(
+                owner, com.kachat.app.services.UnreadReactions.Place.room(channel), reaction.targetTxId, row.senderAddress, row.id,
+                row.blockTimestamp, isAdded = reaction.action != "remove",
+                isOnScreen = broadcastNotifier.get().let { it.isViewingChannel(channel) && it.isAppInForeground },
+            )
         }
     }
 

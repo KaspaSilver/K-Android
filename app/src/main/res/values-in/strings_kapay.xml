@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly meminta K untuk</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Kode pool Trestly tidak dapat dimulai di K.</string>
     <string name="kp_trestly_pool_note_kc">Dibuat dan diperiksa oleh kode Trestly sendiri di dalam K. Jika pool bergerak lebih dulu dan memberi lebih sedikit, K bertanya lagi; tidak pernah di bawah 99% dari penawaran ini.</string>
-    <string name="kp_trestly_site_footer_kc">Situs yang ditampilkan Tukar Stablecoin di dalam K, terhubung ke alamat yang Anda pilih. Kosongkan untuk bawaan jaringan ini.</string>
     <string name="kp_trestly_site_kc">Situs Trestly</string>
     <string name="kp_trestly_site_url_kc">URL Situs Trestly</string>
     <string name="kp_trestly_swap_note_kc">Dibuat dan diperiksa oleh kode Trestly sendiri di dalam K. Jika pool bergerak lebih dulu, harga dihitung ulang: hanya lanjut pada harga ini atau lebih baik, bertanya lagi jika lebih rendah, dan tidak pernah di bawah minimum situs.</string>

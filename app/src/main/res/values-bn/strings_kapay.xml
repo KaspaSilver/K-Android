@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly, K-কে বলছে:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly-র পুল কোড K-তে চালু হতে পারেনি।</string>
     <string name="kp_trestly_pool_note_kc">K-এর ভেতরে Trestly-র নিজস্ব কোড দিয়ে তৈরি ও যাচাই। পুল আগে বদলে কম দিলে K আবার জিজ্ঞেস করে; এই দামের 99%-এর কম কখনো নয়।</string>
-    <string name="kp_trestly_site_footer_kc">স্টেবলকয়েন সোয়াপ K-এর ভেতরে যে সাইট দেখায়, আপনার বেছে নেওয়া ঠিকানার সঙ্গে যুক্ত। এই নেটওয়ার্কের ডিফল্টের জন্য খালি রাখুন।</string>
     <string name="kp_trestly_site_kc">Trestly সাইট</string>
     <string name="kp_trestly_site_url_kc">Trestly সাইট URL</string>
     <string name="kp_trestly_swap_note_kc">K-এর ভেতরে Trestly-র নিজস্ব কোড দিয়ে তৈরি ও যাচাই। পুল আগে বদলালে আবার দাম নেয়: শুধু এই দাম বা ভালো হলে এগোয়, কম হলে আবার জিজ্ঞেস করে এবং সাইটের ন্যূনতমের নিচে কখনো যায় না।</string>

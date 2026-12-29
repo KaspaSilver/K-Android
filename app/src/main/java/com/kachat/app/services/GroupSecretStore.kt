@@ -354,11 +354,32 @@ class GroupSecretStore @Inject constructor(
         return true
     }
 
+    // [PendingGroupInvite.key] -> the first epoch this account isn't in, from that admin's signed notice (iOS 38e3570e
+    // `groupRemovals`, audit 2026-12-28 M10). Being added again brings a root of a later epoch, which outdates it by itself.
+    private fun removalsKey(walletAddress: String) = "group_removals_$walletAddress"
+    private val removalsType = object : TypeToken<Map<String, Long>>() {}.type
+
+    @Synchronized
+    fun loadRemovals(walletAddress: String): Map<String, Long> {
+        val json = sharedPrefs.getString(removalsKey(walletAddress), null) ?: return emptyMap()
+        return try { gson.fromJson<Map<String, Long>>(json, removalsType) ?: emptyMap() } catch (e: Exception) { emptyMap() }
+    }
+
+    /** False when a notice for that epoch or a later one is kept already. */
+    @Synchronized
+    fun noteRemoval(walletAddress: String, key: String, epoch: Long): Boolean {
+        val all = loadRemovals(walletAddress)
+        if (epoch <= (all[key] ?: 0L)) return false
+        sharedPrefs.edit().putString(removalsKey(walletAddress), gson.toJson(all + (key to epoch))).apply()
+        return true
+    }
+
     /** Everything above, for wiping an account's group data. */
     @Synchronized
     fun clearInviteData(walletAddress: String) {
         sharedPrefs.edit()
             .remove(rootOwedKey(walletAddress))
+            .remove(removalsKey(walletAddress))
             .remove(invitesKey(walletAddress))
             .remove(inviteAnswersKey(walletAddress))
             .remove(memberStatusesKey(walletAddress))

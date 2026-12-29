@@ -1115,6 +1115,10 @@ class WalletViewModel @Inject constructor(
                         val changeSlot = fresh ?: emptiedPick
                         noChangeOnFresh = changeSlot != null && !tx.pays(changeSlot.address)
                         spentOutpoints = tx.inputs.map { "${it.previousOutpoint.transactionId}:${it.previousOutpoint.index}" }.toSet()
+                        // and once more after the waits since: nothing goes out for an account that was left (iOS 38e3570e)
+                        if (walletManager.getActiveAccount()?.address != owner) {
+                            throw IllegalStateException(appContext.getString(R.string.not_sent_you_switched_accounts))
+                        }
                     },
                     spendEveryCoin = isQuantumSource,
                     // a self-send (Compound) moves nothing out, so its coins don't steer the next

@@ -310,6 +310,8 @@ fun GroupChatThreadScreen(
     val withEdit: (GroupMessage) -> GroupMessage = { original ->
         groupEditsByTxId[original.txId]?.let { original.copy(content = com.kachat.app.util.MessageEdit.apply(it.text, original.content)) } ?: original
     }
+    // the admin took this account out: the composer gives way to a line saying so (iOS 38e3570e)
+    val isRemovedFromGroup by remember(groupId) { chatViewModel.isRemovedFromGroup(groupId) }.collectAsState(initial = false)
     val anyGroupEditingMessage by chatViewModel.groupEditingMessage.collectAsState()
     val groupEditingMessage = anyGroupEditingMessage?.takeIf { it.groupId == groupId }
     /** The message reply mode shows over the blurred chat (iOS 0cfb9cd4 `replyMode`). */
@@ -512,6 +514,11 @@ fun GroupChatThreadScreen(
             feeSpeeds.syncTier(feeSubject, typed = false)
         }
     }
+    /** What was typed when an edit began goes back in the field, unless something was typed since (iOS 38e3570e). */
+    val bringBackTextBeforeEdit: () -> Unit = {
+        val typed = chatViewModel.takeGroupTextBeforeEdit(groupId)
+        if (typed.isNotBlank() && draftState.value.text.isEmpty()) draftState.value = TextFieldValue(typed, TextRange(typed.length))
+    }
     /** The composer's Send for its text: an edit, or a new message at the text's speed. */
     val sendGroupText: () -> Unit = send@{
         // Each member with a username: "@alice" or "@alice.kachat" (any case) becomes "@<their address>", the group
@@ -544,7 +551,8 @@ fun GroupChatThreadScreen(
         errorMessage = null
         feeSpeeds.close()
         if (editing != null) {
-            chatViewModel.sendGroupEdit(groupId, editing.txId, text) { error -> errorMessage = error }
+            // what was typed before comes back once it has gone, never with the tap: a second tap would send it
+            chatViewModel.sendGroupEdit(groupId, editing.txId, text, onDone = bringBackTextBeforeEdit) { error -> errorMessage = error }
         } else {
             chatViewModel.sendGroupMessage(
                 text, groupId,
@@ -930,6 +938,17 @@ fun GroupChatThreadScreen(
                     )
                     .imePadding()
             ) {
+            if (isRemovedFromGroup) {
+                // nothing sent here can be read any more (iOS 38e3570e, audit 2026-12-28 M10)
+                Text(
+                    stringResource(R.string.s561_removed_from_group),
+                    color = LocalAppColors.current.textSecondary,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+                return@Column
+            }
             // the funding card over the composer is the slim banner under the header now (iOS 4b37172c)
             Column(modifier = Modifier.zeroBalanceComposerGate(fundingGate.active)) {
                 errorMessage?.let { message ->
@@ -1044,6 +1063,7 @@ fun GroupChatThreadScreen(
                                     onClick = {
                                         chatViewModel.cancelGroupEditing()
                                         draft = TextFieldValue("")
+                                        bringBackTextBeforeEdit()
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -1302,7 +1322,7 @@ fun GroupChatThreadScreen(
                             onEdit = if (message.isOutgoing && message.deliveryStatus == "sent" &&
                                 com.kachat.app.util.MessageEdit.isEditable(message.content)) {
                                 {
-                                    chatViewModel.startGroupEditing(message)
+                                    chatViewModel.startGroupEditing(message, draftState.value.text)
                                     // Mentions read as names while editing, exactly as they are
                                     // typed - encodeUsernames puts the wire form back on send.
                                     draft = TextFieldValue(
@@ -2626,7 +2646,7 @@ fun GroupChatInfoScreen(
             ?: KaspaAddress.shortDisplay(member.address)
         val afterN = (members.size - 2).coerceAtLeast(0)
         val hasPhoto = group?.photoHex != null
-        stringResource(R.string.remove_from_the_group_chat_a_fresh, label, groupFeeText(2 * afterN + 1, if (hasPhoto) afterN else 0))
+        stringResource(R.string.remove_from_the_group_chat_a_fresh, label, groupFeeText(2 * afterN + 2, if (hasPhoto) afterN else 0))
     }
     com.kachat.app.ui.components.PanelQuestion(
         question = if (removingMember != null && removeMemberNote != null) com.kachat.app.ui.components.PanelMenu.Question(

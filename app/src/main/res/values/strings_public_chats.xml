@@ -42,7 +42,6 @@
     <string name="pc_report">Report</string>
     <string name="pc_report_subtitle">Report abusive or objectionable content. Opens an email with this message attached.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Hides their posts and room messages, and stops them interacting with you.</string>
     <string name="pc_sender_view_profile_subtitle">Their profile: posts, replies and followers.</string>
     <string name="pc_sender_send_kaspa_subtitle">Send Kaspa to their address.</string>
     <string name="pc_sender_copy_address_subtitle">Copy their Kaspa address.</string>

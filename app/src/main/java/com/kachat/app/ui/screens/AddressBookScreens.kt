@@ -839,7 +839,10 @@ fun AddressBookEntryEditor(
                                     pendingRemoved -> AddressBookManager.PhotoChange.Removed
                                     else -> AddressBookManager.PhotoChange.Unchanged
                                 }
-                                val saved = book.save(effectiveAddress, name, note, photo)
+                                // Add Contact with an address already saved: its note stays unless one was typed
+                                // (iOS 38e3570e, audit 2026-12-28)
+                                val savedNote = AddressBookManager.noteToSave(opened = address != null, typed = note, saved = existing?.note)
+                                val saved = book.save(effectiveAddress, name, savedNote, photo)
                                 // One name per person: a chat with them goes by the same one - so
                                 // clearing it here really clears it (iOS 2831fab).
                                 book.applyNameToChat(saved)

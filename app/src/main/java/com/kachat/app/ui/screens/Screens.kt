@@ -499,6 +499,8 @@ fun ChatThreadScreen(
         paymentSheetFeeOptions = false
         paymentPanelOpenings++
         paymentInFullSheet = isMessageRequest
+        // an edit under way gives way: its text is never the payment's memo (iOS 38e3570e, audit 2026-12-28)
+        chatViewModel.endEditForPayment(contactId)
         // a payment staged before gives way; its memo stays as text
         paymentStaged = false
         chatViewModel.composerTextIsMemo = false
@@ -820,9 +822,11 @@ fun ChatThreadScreen(
     // edit ended (cancelled with the field already empty too), or a waiting Send went (iOS audit 2026-12-08-5 M3; iOS
     // 7612c310, audit 2026-12-08-6 L3, L9)
     val sendWaitsForEstimate = sendAfterEstimateText != null
-    LaunchedEffect(paymentStaged, stagedTokenHere == null, editingMessage == null, sendWaitsForEstimate) {
+    LaunchedEffect(paymentStaged, stagedTokenHere == null, editingMessage == null, sendWaitsForEstimate, showPaymentSheet) {
         chatViewModel.composerSendWaitsForEstimate = sendWaitsForEstimate
         if (!paymentStaged && stagedTokenHere == null && editingMessage == null && !sendWaitsForEstimate) {
+            // what was typed before an edit, once the edit is cancelled or the payment that took its place is done
+            if (!showPaymentSheet) chatViewModel.bringBackTextBeforeEdit(contactId)
             chatViewModel.placePendingGiftLink(contactId)
         }
     }
@@ -1410,6 +1414,7 @@ fun ChatThreadScreen(
                                     onClick = {
                                         chatViewModel.cancelEditing()
                                         chatViewModel.setMessageText("")
+                                        chatViewModel.bringBackTextBeforeEdit(contactId)
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -1845,6 +1850,7 @@ fun ChatThreadScreen(
                                 }
                                 // one card at a time: a staged Kaspa payment gives way, its memo back as text
                                 if (paymentStaged && !paymentSending) cancelStagedPayment()
+                                chatViewModel.endEditForPayment(stageChat)
                                 chatViewModel.stageToken(com.kachat.app.util.StagedTokenSend(chat = stageChat.lowercase(), token = token, prepared = prepared))
                             }
                         },
@@ -2253,8 +2259,18 @@ fun ChatThreadScreen(
                                 onEdit = if (msg.direction == "sent" && msg.type == MessageProtocol.TYPE_COMM &&
                                     msg.deliveryStatus == "sent" && com.kachat.app.util.MessageEdit.isEditable(msg.plaintextBody)) {
                                     {
-                                        chatViewModel.startEditing(msg)
-                                        chatViewModel.setMessageText(com.kachat.app.util.MessageEdit.unwrappedText(msg.plaintextBody))
+                                        // Send would pay what's staged, the edit as its memo: its card goes first (iOS
+                                        // 38e3570e, audit 2026-12-28)
+                                        when {
+                                            paymentSending || isSendingToken -> Unit
+                                            stagedTokenHere?.outcomeUnknown == true -> IosToasts.error(stagedTokenNotConfirmed)
+                                            else -> {
+                                                if (paymentStaged) cancelStagedPayment()
+                                                stagedTokenHere?.let { chatViewModel.clearStagedToken(it.prepared.txid) }
+                                                chatViewModel.startEditing(msg)
+                                                chatViewModel.setMessageText(com.kachat.app.util.MessageEdit.unwrappedText(msg.plaintextBody))
+                                            }
+                                        }
                                     }
                                 } else null,
                                 reactions = reactionsByTxId[msg.id] ?: emptyList(),
@@ -5037,14 +5053,15 @@ fun ManageAddressesScreen(
         if (pullRefreshState.isRefreshing) {
             var answered: Int? = null
             // another wallet's addresses of the same words too (iOS 79dc29e8)
-            val lookedAtOthers = kotlinx.coroutines.coroutineScope {
+            kotlinx.coroutines.coroutineScope {
                 val otherLook = async { viewModel.otherWallet.look(asks = false) }
                 awaitManageAddressesDiscovery(viewModel) { answered = it }
                 otherLook.await()
             }
             answered?.let { count ->
-                // A balance read failed: the scan stopped short, so never "nothing found" (iOS f5def5c8).
-                if (count == com.kachat.app.services.SpendingAddressDiscovery.BALANCES_UNAVAILABLE || !lookedAtOthers) {
+                // A balance read failed: the scan stopped short, so never "nothing found" (iOS f5def5c8). K's own scan only: the
+                // other wallet's look failing isn't the network's word on this one (iOS 38e3570e)
+                if (count == com.kachat.app.services.SpendingAddressDiscovery.BALANCES_UNAVAILABLE) {
                     IosToasts.error(context.getString(R.string.send_failure_network_hint))
                     return@let
                 }
@@ -6525,7 +6542,7 @@ fun SpendingAddressSendFlow(
                                 val now = slowSends.landing(txId, withinMs = 500)
                                 if (now is com.kachat.app.services.SlowSendRules.Landing.Landed && stillWaiting != null && waitingRound == round) {
                                     stillWaiting = null
-                                    sentTransaction = shown.copy(txId = now.txId)
+                                    sentTransaction = shown.copy(txId = now.txId, amountSompi = slowSends.landedSompi(now.txId) ?: shown.amountSompi)
                                 }
                             }
                         }
@@ -13870,6 +13887,23 @@ fun ChatInfoScreen(
     var shownContactName by remember { mutableStateOf("") }
     // Why a save didn't happen (the add was refused: one of your own accounts), for the alert.
     var saveRefusal by remember { mutableStateOf<String?>(null) }
+    var asksToBlock by remember { mutableStateOf(false) }
+    val chatRequests by chatViewModel.chatRequestState.collectAsState()
+    val isChatBlocked = contactId.lowercase() in chatRequests.blocked
+    val blockTitle = stringResource(R.string.pc_block_name, headerDisplayName)
+    if (asksToBlock) {
+        com.kachat.app.ui.components.PanelQuestion(
+            question = com.kachat.app.ui.components.PanelMenu.Question(blockTitle, stringResource(R.string.s561_block_hint)),
+            choices = listOf(
+                com.kachat.app.ui.components.FloatingActionItem(blockTitle, androidx.compose.material.icons.Icons.Default.PanTool, isDestructive = true) {
+                    kaPostsViewModel.block(contactId.lowercase())
+                    IosToasts.show(com.kachat.app.util.tr(R.string.kpui_blocked_undo_toast), durationMs = IosToastDuration.LONG)
+                },
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+            ),
+            onDone = { asksToBlock = false },
+        )
+    }
 
     // Synchronize local state with database when it loads: the name you gave them, wherever you
     // gave it (the chat or the Address Book, iOS 2831fab).
@@ -14208,7 +14242,6 @@ fun ChatInfoScreen(
                                 } else {
                                     Icons.Default.NotificationsNone
                                 },
-                                showDivider = false,
                             ) {
                                 infoHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                                 notificationsMenu.open(
@@ -14217,6 +14250,21 @@ fun ChatInfoScreen(
                                     notificationsCardFrame[0],
                                     com.kachat.app.ui.components.PanelMenu.Placement.CARD,
                                 )
+                            }
+                        }
+
+                        // the one block: private messages, posts and rooms (iOS 38e3570e, audit 2026-12-28 M2)
+                        InfoSectionCard(
+                            title = if (isChatBlocked) stringResource(R.string.l53_unblock) else blockTitle,
+                            icon = androidx.compose.material.icons.Icons.Default.PanTool,
+                            showDivider = false,
+                            trailing = {},
+                        ) {
+                            if (isChatBlocked) {
+                                infoHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                kaPostsViewModel.unblock(contactId)
+                            } else {
+                                asksToBlock = true
                             }
                         }
                     }

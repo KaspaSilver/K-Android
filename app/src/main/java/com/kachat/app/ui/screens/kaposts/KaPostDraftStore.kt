@@ -24,6 +24,9 @@ data class KaPostSavedDraft(
     val replyRemoteId: String? = null,
     /** The post this draft QUOTES, when it was written as a quote. Same id-only rule. */
     val quotedRemoteId: String? = null,
+    /** A poll's options and how long its voting stays open (iOS 38e3570e, audit 2026-12-28: only its question was kept). */
+    val pollOptions: List<String>? = null,
+    val pollHours: Int? = null,
     val savedAt: Long,
 ) {
     /** One line for the drafts list: the first segment that has anything in it. */
@@ -34,6 +37,9 @@ data class KaPostSavedDraft(
     val segmentCount: Int
         get() = (listOf(text) + threadSegments).count { it.isNotBlank() }
 }
+
+/** What a composer with Poll on saves beside its question. */
+data class KaPostDraftPoll(val options: List<String>, val hours: Int)
 
 object KaPostDraftStore {
     private const val PREFS = "kachat_kaposts_drafts"
@@ -84,6 +90,9 @@ object KaPostDraftStore {
                 // nothing stored earlier is disturbed.
                 replyRemoteId = optString("replyRemoteId").takeIf { it.isNotEmpty() },
                 quotedRemoteId = optString("quotedRemoteId").takeIf { it.isNotEmpty() },
+                pollOptions = o.get("pollOptions")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asString },
+                pollHours = o.get("pollHours")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt,
                 savedAt = o.get("savedAt")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L,
             )
         }
@@ -97,6 +106,7 @@ object KaPostDraftStore {
         threadSegments: List<String>,
         replyRemoteId: String? = null,
         quotedRemoteId: String? = null,
+        poll: KaPostDraftPoll? = null,
     ) {
         if (walletAddress.isEmpty()) return
         if ((listOf(text) + threadSegments).all { it.isBlank() }) return
@@ -106,6 +116,8 @@ object KaPostDraftStore {
             threadSegments = threadSegments,
             replyRemoteId = replyRemoteId,
             quotedRemoteId = quotedRemoteId,
+            pollOptions = poll?.options,
+            pollHours = poll?.hours,
             savedAt = System.currentTimeMillis(),
         )
         val saved = readSaved(context, walletAddress)
@@ -154,6 +166,10 @@ object KaPostDraftStore {
                     .put("replyRemoteId", d.replyRemoteId ?: "")
                     .put("quotedRemoteId", d.quotedRemoteId ?: "")
                     .put("savedAt", d.savedAt)
+                    .also { o ->
+                        d.pollOptions?.let { o.put("pollOptions", JSONArray(it)) }
+                        d.pollHours?.let { o.put("pollHours", it) }
+                    }
             )
         }
         return array.toString()

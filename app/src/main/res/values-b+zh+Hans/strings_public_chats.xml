@@ -42,7 +42,6 @@
     <string name="pc_report">举报</string>
     <string name="pc_report_subtitle">举报滥用或不良内容。将打开一封附带此消息的邮件。</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">隐藏对方的帖子和房间消息，并阻止对方与你互动。</string>
     <string name="pc_sender_view_profile_subtitle">其主页：帖子、回复和关注者。</string>
     <string name="pc_sender_send_kaspa_subtitle">向对方的地址发送 Kaspa。</string>
     <string name="pc_sender_copy_address_subtitle">复制对方的 Kaspa 地址。</string>

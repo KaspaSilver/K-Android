@@ -42,7 +42,6 @@
     <string name="pc_report">Пожаловаться</string>
     <string name="pc_report_subtitle">Сообщить о недопустимом или оскорбительном контенте. Открывает письмо с этим сообщением во вложении.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Скрывает их посты и сообщения в комнатах и не даёт им взаимодействовать с вами.</string>
     <string name="pc_sender_view_profile_subtitle">Профиль: посты, ответы и подписчики.</string>
     <string name="pc_sender_send_kaspa_subtitle">Отправить Kaspa на их адрес.</string>
     <string name="pc_sender_copy_address_subtitle">Скопировать его адрес Kaspa.</string>

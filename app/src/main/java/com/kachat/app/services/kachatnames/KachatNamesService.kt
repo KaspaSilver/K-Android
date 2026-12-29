@@ -260,7 +260,7 @@ class KachatNamesService @Inject constructor(
      * Where the next transaction is judged: the virtual's DAA score and past median time from a
      * node on the network the app runs on, the wall clock, the signer's key.
      */
-    suspend fun environment(privateKey: ByteArray, feerate: Double = KachatNames.MIN_FEERATE): Env {
+    suspend fun environment(privateKey: ByteArray, feerate: Double = KachatNames.MIN_FEERATE, countsStorageMass: Boolean = false): Env {
         requireLaunched()
         val dag = currentDagPoint()
         if (!dag.networkName.endsWith(networkName)) throw ServiceError.WrongNodeNetwork(dag.networkName)
@@ -271,7 +271,8 @@ class KachatNamesService @Inject constructor(
             wallMs = System.currentTimeMillis(),
             feerate = maxOf(feerate, KachatNames.MIN_FEERATE),
             // the v5 gap is bigger and costs more script units per spend (iOS 6f18475)
-            budgets = Budgets.recommended(runCatching { loadManifest() }.getOrNull()?.registryVersion ?: 4)
+            budgets = Budgets.recommended(runCatching { loadManifest() }.getOrNull()?.registryVersion ?: 4),
+            countsStorageMass = countsStorageMass
         )
     }
 

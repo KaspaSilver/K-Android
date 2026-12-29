@@ -26,6 +26,7 @@ class ColdStorageAddressDiscovery @Inject constructor(
     /** .kas, .k and .kaspa - an address holding only a name is still found (iOS 7a5b157). */
     private val nameServices: NameServicesClient,
     private val addressActivity: AddressActivityService,
+    private val nodePoolManager: NodePoolManager,
 ) {
     /** [matched] is set by [discoverAddresses] for an address holding a balance or a KNS domain. */
     data class DiscoveredAddress(
@@ -113,6 +114,8 @@ class ColdStorageAddressDiscovery @Inject constructor(
          *  matched, so nothing hidden), the sweep stops, and the screen says the scan didn't finish
          *  rather than "nothing found". */
         onBalancesUnavailable: (() -> Unit)? = null,
+        /** The account the server's answers are remembered for ([AskedAddresses]). */
+        owner: String? = null,
     ): List<DiscoveredAddress> {
         readyApi() ?: return emptyList()
         val results = mutableListOf<DiscoveredAddress>()
@@ -162,10 +165,28 @@ class ColdStorageAddressDiscovery @Inject constructor(
         }
         onProgress?.invoke(DiscoveryProgress(checkingIndex = startIndex, foundCount = 0))
 
-        val activity = if (window.isEmpty()) emptyMap() else addressActivity.lastActivity(window.map { it.second })
+        // remembered as Wallet's scan is, or two pull downs used up the server's allowance (iOS 38e3570e, audit 2026-12-28 M12)
+        val everyone = window.map { it.second }
+        val activity = if (window.isEmpty()) AskedAddresses.EverUsed(emptySet(), false) else addressActivity.everUsed(everyone, owner)
         if (activity != null) {
-            val touched = window.filter { activity.containsKey(it.second) }
-            val read = if (touched.isEmpty()) emptyMap() else fetchBalances(touched.map { it.second }, allOrNothing = true)
+            var touched = window.filter { it.second in activity.used }
+            val read: Map<String, Long>? = if (activity.isFromMemory) {
+                // "never used" remembered from an earlier look: a node says what has landed since
+                val coins = try {
+                    nodePoolManager.getUtxosByAddressesFromNodes(everyone)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                coins?.let {
+                    val held = com.kachat.app.services.covenants.UtxosByAddress.group(it, everyone)
+                    everyone.associateWith { address ->
+                        held[address.lowercase()].orEmpty()
+                            .fold(0L) { sum, coin -> com.kachat.app.util.UtxoMath.addingSaturated(sum, coin.utxoEntry.amount) }
+                    }.also { funded -> touched = window.filter { one -> one.second in activity.used || (funded[one.second] ?: 0L) > 0L } }
+                }
+            } else if (touched.isEmpty()) emptyMap() else fetchBalances(touched.map { it.second }, allOrNothing = true)
             // Not "nothing funded": with no matches the write-back hides nothing and raises
             // nothing, so what is revealed stays as it was (iOS f5def5c8).
             if (read == null) {
@@ -445,6 +466,8 @@ class ColdStorageAddressDiscovery @Inject constructor(
         onProgress: (Int) -> Unit = {},
     ): HistoryResult {
         val all = mutableListOf<AddressTransaction>()
+        // a new transaction landing between two pages moves the last one onto the next (iOS 38e3570e: it went in twice)
+        val seen = HashSet<String>()
         // False once a page kept failing after its retries - what was fetched before it is still
         // returned (iOS PortfolioAddressImporter's HistoryFetchResult.complete).
         var complete = true
@@ -464,7 +487,7 @@ class ColdStorageAddressDiscovery @Inject constructor(
             // a block reward the chain never accepted paid nothing: not a ledger row (the page's
             // full count still decides whether there is another page)
             all.addAll(
-                page.filter { it.belongsInHistory }.filter { tx -> com.kachat.app.util.UtxoMath.restAmountsFit(tx.outputs.map { it.amount }, tx.inputs.map { it.previousOutpointAmount ?: 0L }) }.map { tx ->
+                page.filter { it.belongsInHistory && seen.add(it.transactionId) }.filter { tx -> com.kachat.app.util.UtxoMath.restAmountsFit(tx.outputs.map { it.amount }, tx.inputs.map { it.previousOutpointAmount ?: 0L }) }.map { tx ->
                     val sent = tx.inputs.any { it.previousOutpointAddress == address }
                     val amount = if (sent) {
                         tx.outputs.filter { it.scriptPublicKeyAddress != address }.sumOf { it.amount }

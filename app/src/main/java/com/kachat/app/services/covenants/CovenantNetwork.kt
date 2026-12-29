@@ -198,6 +198,11 @@ class CovenantNetwork @Inject constructor(
         }
     }
 
+    /** The same, remembered for [owner] between looks ([com.kachat.app.services.AskedAddresses]): the server counts every address
+     *  (iOS 38e3570e). */
+    suspend fun everUsedRemembered(addresses: List<String>, owner: String?): Set<String>? =
+        addressActivityService.everUsed(addresses, owner)?.used?.mapTo(HashSet()) { it.lowercase() }
+
     /** Which of [addresses] the chain has ever seen, lowercase; null when that couldn't be asked. */
     suspend fun everUsed(addresses: List<String>): Set<String>? =
         addressActivityService.lastActivity(addresses)?.keys?.mapTo(HashSet()) { it.lowercase() }

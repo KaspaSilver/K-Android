@@ -935,12 +935,11 @@ private fun KaPostsFeedScreen(
     var draftSourcePost by remember { mutableStateOf<KaPostDraft?>(null) }
     /** The stored txid that could not be resolved, so Post stays off and the composer says why. */
     var draftSourceFailedId by remember { mutableStateOf<String?>(null) }
-    /** The reply box under the opened post. Lives here rather than in the thread overlay so it
-     *  survives walking up and down the thread stack; cleared only when the thread closes (iOS
-     *  replyText / closeThread). Handed down as the state itself and read only by the box: read
-     *  here, every keystroke recomposed this whole screen and the thread (iOS 01f71184 P2
-     *  `KaPostThreadReplyBar`). */
-    val threadReplyText = remember { mutableStateOf(TextFieldValue("")) }
+    /** What's half typed under each open post, kept while its thread is left for another and gone when the thread closes:
+     *  what was typed under one never goes to the next (iOS 38e3570e `KaPostUnsentReplies`, audit 2026-12-28). Each is
+     *  handed down as the state itself and read only by its box: read here, every keystroke recomposed this whole screen
+     *  and the thread (iOS 01f71184 P2 `KaPostThreadReplyBar`). */
+    val threadReplyTexts = remember { HashMap<String, androidx.compose.runtime.MutableState<TextFieldValue>>() }
     // Anything handed back by Undo reopens its composer with the words still in it - a post or
     // thread reopens the composer, a quote reopens the quote composer on its target, and an
     // undone comment reopens the Reply composer with its parent attached (iOS restoreDraft).
@@ -1204,7 +1203,7 @@ private fun KaPostsFeedScreen(
     val threadOpen = threadStack.isNotEmpty()
     LaunchedEffect(threadOpen) {
         // Out of the thread entirely: the reply box starts empty next time (iOS closeThread).
-        if (!threadOpen) threadReplyText.value = TextFieldValue("")
+        if (!threadOpen) threadReplyTexts.clear()
     }
     // The tab tapped with a thread over it only closes the thread (iOS 1de489f0).
     DisposableEffect(threadOpen) {
@@ -1273,6 +1272,19 @@ private fun KaPostsFeedScreen(
      *  into view, the rule notifications and shared links follow (iOS openProfileDetail). */
     fun openThreadFromProfile(returnTo: KaPostsProfileReturn, post: KaPostDraft) {
         scope.launch { openLandingFromProfile(returnTo, viewModel.landingFor(post)) }
+    }
+
+    /** The picture or name on a repost shown on a profile: its author, who isn't whose profile this is (iOS 38e3570e
+     *  `openRepostedAuthor`, audit 2026-12-28: nothing happened). */
+    fun openRepostedAuthor(post: KaPostDraft) {
+        if (post.repostedBy == null) return
+        val onScreen = posterProfile
+        if (KaPostsDeepLink.isOwnAddress(post.posterAddress, viewModel.myAddress())) {
+            if (rootMode != KaPostsRootMode.MY_PROFILE || onScreen != null) KaPostsDeepLink.openProfile(post.posterAddress, viewModel.myAddress())
+            return
+        }
+        if (onScreen != null && post.posterAddress.equals(onScreen.address, ignoreCase = true)) return
+        viewModel.openPosterProfile(post.posterAddress, post.posterPubkey)
     }
 
     fun openShared(txId: String, focusReplyTxId: String? = null) {
@@ -1521,6 +1533,7 @@ private fun KaPostsFeedScreen(
                         onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Mine, it) },
                         onOpenFollowList = { followListPubkey = null; followListKind = it },
                         onReply = { replyComposerTarget = it },
+                        onOpenAuthor = { openRepostedAuthor(it) },
                         bottomInset = dockInset,
                         shareInHeaderRow = false,
                         // pushed on Profile, the dock kept (iOS cbf88b2d: a NavigationLink to `GiftRequestsView`)
@@ -1994,8 +2007,8 @@ private fun KaPostsFeedScreen(
                     couldNotSchedule = context.getString(R.string.kaposts_couldnt_schedule_toast),
                 )
             },
-            onSaveDraft = { draftText, segments ->
-                KaPostDraftStore.save(draftContext, viewModel.myAddress().orEmpty(), null, draftText, segments)
+            onSaveDraft = { draftText, segments, poll ->
+                KaPostDraftStore.save(draftContext, viewModel.myAddress().orEmpty(), null, draftText, segments, poll = poll)
                 reloadDrafts()
             },
         )
@@ -2016,6 +2029,7 @@ private fun KaPostsFeedScreen(
                 if (resolved == null) draftSourceFailedId = sourceId
             }
         }
+        val draftIs24Hour = com.kachat.app.util.is24HourClock()
         val isReplyDraft = !draft.replyRemoteId.isNullOrEmpty()
         val isQuoteDraft = !isReplyDraft && !draft.quotedRemoteId.isNullOrEmpty()
         val hasSource = sourceId != null
@@ -2061,11 +2075,34 @@ private fun KaPostsFeedScreen(
             editingDraftId = draft.id,
             initialText = draft.text,
             initialThreadSegments = draft.threadSegments,
-            onSaveDraft = { draftText, segments ->
+            // a poll's draft comes back as a poll, and goes out as one or, with the poll taken off, at a set time
+            // (iOS 38e3570e, audit 2026-12-28)
+            initialPollOptions = if (hasSource) emptyList() else draft.pollOptions.orEmpty(),
+            initialPollHours = draft.pollHours,
+            onSubmitPoll = if (draft.pollOptions == null || hasSource) null else { question, options, closesAtMs ->
+                KaPostDraftStore.delete(draftContext, viewModel.myAddress().orEmpty(), draft.id)
+                editingDraft = null
+                viewModel.createPoll(question, options, closesAtMs)
+            },
+            onSchedulePost = if (draft.pollOptions == null || hasSource) null else { text, notBeforeMs ->
+                editingDraft = null
+                val whenText = formatScheduledTime(notBeforeMs, draftIs24Hour)
+                viewModel.schedulePostForLater(
+                    text,
+                    notBeforeMs,
+                    scheduled = draftContext.getString(R.string.kaposts_scheduled_for_toast, whenText),
+                    scheduledOnPhone = draftContext.getString(R.string.kaposts_scheduled_for_on_phone_toast, whenText),
+                    couldNotSchedule = draftContext.getString(R.string.kaposts_couldnt_schedule_toast),
+                    // the draft goes once it's scheduled: offline, its words would be nowhere
+                    draftId = draft.id,
+                )
+            },
+            onSaveDraft = { draftText, segments, poll ->
                 KaPostDraftStore.save(
                     draftContext, viewModel.myAddress().orEmpty(), draft.id, draftText, segments,
                     replyRemoteId = draft.replyRemoteId,
                     quotedRemoteId = draft.quotedRemoteId,
+                    poll = poll,
                 )
                 reloadDrafts()
             },
@@ -2161,7 +2198,7 @@ private fun KaPostsFeedScreen(
             },
             viewModel = viewModel,
             // A reply draft remembers WHAT it answers, so reopening it brings the post back.
-            onSaveDraft = { draftText, segments ->
+            onSaveDraft = { draftText, segments, _ ->
                 KaPostDraftStore.save(
                     draftContext, viewModel.myAddress().orEmpty(), null, draftText, segments,
                     replyRemoteId = target.remoteId,
@@ -2186,7 +2223,7 @@ private fun KaPostsFeedScreen(
             // A quote is never a thread, so no segments to carry here.
             viewModel = viewModel,
             // A quote draft remembers WHAT it quotes, so reopening it brings the post back (iOS).
-            onSaveDraft = { draftText, segments ->
+            onSaveDraft = { draftText, segments, _ ->
                 KaPostDraftStore.save(
                     draftContext, viewModel.myAddress().orEmpty(), null, draftText, segments,
                     quotedRemoteId = target.remoteId,
@@ -2240,7 +2277,7 @@ private fun KaPostsFeedScreen(
             onTip = { tip(it) },
             focusReplyRemoteId = threadFocusReplyId,
             onFocusReplyHandled = { threadFocusReplyId = null },
-            replyText = threadReplyText,
+            replyText = remember(topId) { threadReplyTexts.getOrPut(topId) { mutableStateOf(TextFieldValue("")) } },
         )
         }
     }
@@ -2264,6 +2301,7 @@ private fun KaPostsFeedScreen(
             onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Mine, it) },
             onOpenFollowList = { followListPubkey = null; followListKind = it },
             onReply = { replyComposerTarget = it },
+            onOpenAuthor = { openRepostedAuthor(it) },
         )
     }
 
@@ -2286,6 +2324,7 @@ private fun KaPostsFeedScreen(
             onOpenFollowList = { followListPubkey = profile.pubkey; followListKind = it },
             onTip = { tip(it) },
             onReply = { replyComposerTarget = it },
+            onOpenAuthor = { openRepostedAuthor(it) },
             // Tip beside Chat: a tip to the person, no post named (owner, 2026-12-01; iOS 46bde0ad).
             // The sheet is a window composed after this profile's, so it opens over it (P1).
             onTipPerson = { address ->
@@ -2367,6 +2406,11 @@ private fun KaPostsFeedScreen(
             onViewEngagement = { engagementTarget = it },
             onRepostTap = { repostHandler(it) },
             onTip = { tip(it) },
+            // the thread is the feed's, under this window: Bookmarks closes first (iOS 38e3570e, audit 2026-12-28 M14)
+            onOpenQuoted = { txId ->
+                showBookmarks = false
+                openShared(txId)
+            },
         )
     }
 }
@@ -4361,8 +4405,10 @@ fun KaPostComposerDialog(
     /** An undone poll's options: the composer reopens with Poll on and these filled in (iOS
      *  2c9e1ec). */
     initialPollOptions: List<String> = emptyList(),
+    /** How long a draft poll's voting stays open; a day when it doesn't say (iOS 38e3570e). */
+    initialPollHours: Int? = null,
     /** Called with the composer's contents when the user chooses Save Draft on close. */
-    onSaveDraft: ((String, List<String>) -> Unit)? = null,
+    onSaveDraft: ((String, List<String>, KaPostDraftPoll?) -> Unit)? = null,
     /** Posts a poll instead of a plain post: the question, its options, and when voting closes
      *  (unix ms). Only passed by the new-post composer - a reply, quote, edit or thread has no
      *  poll (iOS's `extrasAvailable`). */
@@ -4417,7 +4463,9 @@ fun KaPostComposerDialog(
             }
         )
     }
-    var pollDurationHours by remember { mutableIntStateOf(24) }
+    var pollDurationHours by remember {
+        mutableIntStateOf(initialPollHours?.takeIf { hours -> POLL_LENGTHS.any { it.second == hours } } ?: 24)
+    }
     // Scheduling: when this post goes out instead of now, and the picker that sets it.
     var scheduledAtMs by remember { mutableStateOf<Long?>(initialScheduledAtMs) }
     var showSchedulePicker by remember { mutableStateOf(false) }
@@ -4472,6 +4520,7 @@ fun KaPostComposerDialog(
                         onSaveDraft?.invoke(
                             if (attachedChallenge == null) text.text else KaPostComposerChallenge.postBody(text.text, attachedChallenge),
                             threadSegments,
+                            if (pollEnabled) KaPostDraftPoll(pollOptions, pollDurationHours) else null,
                         )
                         onDismiss()
                     },
@@ -4497,6 +4546,7 @@ fun KaPostComposerDialog(
                     currentOnSaveDraft?.invoke(
                         if (attachedChallenge == null) text.text else KaPostComposerChallenge.postBody(text.text, attachedChallenge),
                         threadSegments,
+                        if (pollEnabled) KaPostDraftPoll(pollOptions, pollDurationHours) else null,
                     )
                 }
                 currentOnDismiss()
@@ -6408,6 +6458,8 @@ fun KaPostsProfileOverlay(
     onTip: ((KaPostDraft) -> Unit)? = null,
     /** The reply bubble on a profile row opens the Reply composer (iOS). */
     onReply: ((KaPostDraft) -> Unit)? = null,
+    /** A row's picture or name, for a repost: its author's profile. */
+    onOpenAuthor: (KaPostDraft) -> Unit = {},
     /** Someone else's profile: Tip beside Chat, a tip to the person (owner, 2026-12-01; iOS
      *  46bde0ad `profileTipTarget`). */
     onTipPerson: ((String) -> Unit)? = null,
@@ -6463,6 +6515,7 @@ fun KaPostsProfileOverlay(
                     onOpenFollowList = onOpenFollowList,
                     onTip = onTip,
                     onReply = onReply,
+                    onOpenAuthor = onOpenAuthor,
                     // The last posts scroll clear of the dock copy.
                     bottomInset = kaPostsDockCopyInsetAboveNavBar(),
                     onTipPerson = onTipPerson,
@@ -6574,6 +6627,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     onTip: ((KaPostDraft) -> Unit)? = null,
     /** The reply bubble on a profile row opens the Reply composer (iOS). */
     onReply: ((KaPostDraft) -> Unit)? = null,
+    /** A row's picture or name, for a repost: its author's profile. */
+    onOpenAuthor: (KaPostDraft) -> Unit = {},
     /** The dock's height, when the page is the Profile tab and runs on under it. */
     bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** Share Profile in the row under your name; the Profile tab has it top left instead (iOS
@@ -6948,6 +7003,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                     viewModel = viewModel,
                     onOpenThread = { onOpenThread(post) },
                     onRepostTap = { onRepostTap(post) },
+                    onOpenProfile = { onOpenAuthor(post) },
                     onOpenQuoted = onOpenQuoted,
                     onViewEngagement = { onViewEngagement(post) },
                     onReply = onReply?.let { reply -> { reply(post) } },
@@ -8868,7 +8924,7 @@ fun KaPostsModerationOverlay(
 ) {
     val colors = LocalAppColors.current
     val mutedSet by viewModel.muted.collectAsState()
-    val blockedSet by viewModel.blocked.collectAsState()
+    val blockedSet by viewModel.blockedEverywhere.collectAsState()
     val addresses = remember(blocked, mutedSet, blockedSet) {
         (if (blocked) blockedSet else mutedSet).sorted()
     }
@@ -8957,6 +9013,7 @@ fun KaPostsBookmarksOverlay(
     onViewEngagement: (KaPostDraft) -> Unit,
     onRepostTap: (KaPostDraft) -> Unit,
     onTip: ((KaPostDraft) -> Unit)? = null,
+    onOpenQuoted: (String) -> Unit = {},
 ) {
     val colors = LocalAppColors.current
     // Recompute against the live lists so un-bookmarking updates immediately - but the
@@ -9001,6 +9058,7 @@ fun KaPostsBookmarksOverlay(
                         onRepostTap = { onRepostTap(post) },
                         onViewEngagement = { onViewEngagement(post) },
                         onReply = { onReply(post) },
+                        onOpenQuoted = onOpenQuoted,
                         onTip = onTip?.let { tip -> { tip(post) } },
                         // a bookmarked reply says who it answers (iOS 961fc05a)
                         showsReplyingTo = true,

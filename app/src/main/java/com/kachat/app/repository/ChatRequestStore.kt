@@ -4,12 +4,21 @@ import android.content.Context
 import com.google.gson.Gson
 import com.kachat.app.services.WalletManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,7 +30,9 @@ data class ChatRequestState(
     val accepted: Set<String> = emptySet(),
     /** Chats started as Private: never sent with the inbox tag. */
     val privateChats: Set<String> = emptySet(),
-    /** Rejected: ignored until the user writes to them. */
+    /** Rejected: ignored until the user writes to them. As [ChatRequestStore.state] gives it, everyone blocked on a post, in
+     *  a room or in User Info too: one block covers all of it (iOS 38e3570e `isChatBlocked`, audit 2026-12-28 M2: one made
+     *  on a post or in a room let their private messages through). */
     val blocked: Set<String> = emptySet(),
     /** Addresses we have already sent our one inbox-tagged first message to. */
     val inboxTagged: Set<String> = emptySet(),
@@ -43,14 +54,52 @@ data class ChatRequestState(
 class ChatRequestStore @Inject constructor(
     @ApplicationContext context: Context,
     private val walletManager: WalletManager,
+    /** Posts' and rooms' block list, per account. */
+    private val settings: AppSettingsRepository,
 ) {
     private val prefs = context.getSharedPreferences("kachat_chat_requests", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Posts' and rooms' blocked by wallet, lowercase: kept in step by the collector below. */
+    private val postsBlocked = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
     private val cache = java.util.concurrent.ConcurrentHashMap<String, ChatRequestState>()
     private val lock = Any()
 
     /** Bumped on every accept / reject / private / block change, so lists re-filter. */
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
+
+    init {
+        scope.launch {
+            walletManager.activeAddressFlow.collectLatest { address ->
+                if (address == null) return@collectLatest
+                settings.kapostsBlocked(address).distinctUntilChanged().collect { list ->
+                    val now = list.mapTo(HashSet()) { it.lowercase() }
+                    if (postsBlocked.put(address.lowercase(), now) != now) _revision.update { it + 1 }
+                }
+            }
+        }
+    }
+
+    private fun postsBlocked(wallet: String, address: String = wallet): Set<String> = postsBlocked[wallet] ?: run {
+        // before the collector's first value (a push that started K): read here, or a blocked sender would ring
+        val read = runCatching { runBlocking { settings.kapostsBlocked(address).first() } }.getOrNull()
+            ?.mapTo(HashSet()) { it.lowercase() } ?: return emptySet()
+        postsBlocked.putIfAbsent(wallet, read) ?: read
+    }
+
+    private fun changePostsBlocked(address: String, blocks: Boolean) {
+        val wallet = activeWallet() ?: return
+        val key = address.lowercase()
+        val now = postsBlocked(wallet.lowercase(), wallet)
+        if ((key in now) == blocks) return
+        postsBlocked[wallet.lowercase()] = if (blocks) now + key else now - key
+        scope.launch {
+            settings.updateKapostsModeration(wallet) { muted, blocked ->
+                val others = blocked.filterTo(HashSet()) { !it.equals(key, ignoreCase = true) }
+                if (blocks) muted.filterTo(HashSet()) { !it.equals(key, ignoreCase = true) } to others + key else muted to others
+            }
+        }
+    }
 
     /** Gson leaves a missing field null whatever Kotlin says, so state saved before a field
      *  existed is read through this nullable shape (iOS decodes the same way). */
@@ -67,8 +116,15 @@ class ChatRequestStore @Inject constructor(
 
     private fun activeWallet(): String? = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    /** The wallet's state, loaded (or started) on first use. */
+    /** The wallet's state, everyone blocked anywhere in [ChatRequestState.blocked]. */
     fun state(wallet: String? = activeWallet()): ChatRequestState {
+        val stored = stored(wallet)
+        val elsewhere = wallet?.let { postsBlocked(it.lowercase(), it) }.orEmpty()
+        return if (stored.blocked.containsAll(elsewhere)) stored else stored.copy(blocked = stored.blocked + elsewhere)
+    }
+
+    /** What is saved here, loaded (or started) on first use. */
+    private fun stored(wallet: String?): ChatRequestState {
         val w = wallet?.lowercase() ?: return ChatRequestState()
         cache[w]?.let { return it }
         synchronized(lock) {
@@ -96,11 +152,11 @@ class ChatRequestStore @Inject constructor(
     fun update(wallet: String? = activeWallet(), change: (ChatRequestState) -> ChatRequestState) {
         val w = wallet?.lowercase() ?: return
         synchronized(lock) {
-            val updated = change(state(w))
+            val updated = change(stored(w))
             cache[w] = updated
             save(w, updated)
         }
-        _revision.value = _revision.value + 1
+        _revision.update { it + 1 }
     }
 
     /** The active wallet's state, re-emitted on a wallet switch or any change. */
@@ -116,16 +172,28 @@ class ChatRequestStore @Inject constructor(
         val k = address.lowercase()
         val current = state()
         if (current.accepted.contains(k) && !current.blocked.contains(k)) return
+        changePostsBlocked(k, blocks = false)
         update { it.copy(accepted = it.accepted + k, blocked = it.blocked - k) }
     }
 
+    /** Reject: blocked in Posts and rooms too. */
     fun block(address: String) {
         val k = address.lowercase()
+        changePostsBlocked(k, blocks = true)
         update { it.copy(blocked = it.blocked + k, accepted = it.accepted - k, privateChats = it.privateChats - k) }
+    }
+
+    /** Unblock, wherever they were blocked. */
+    fun unblock(address: String) {
+        val k = address.lowercase()
+        changePostsBlocked(k, blocks = false)
+        if (stored(activeWallet()).blocked.contains(k)) update { it.copy(blocked = it.blocked - k) }
+        else _revision.update { it + 1 }
     }
 
     fun setPrivate(address: String, isPrivate: Boolean) {
         val k = address.lowercase()
+        changePostsBlocked(k, blocks = false)
         update {
             it.copy(
                 privateChats = if (isPrivate) it.privateChats + k else it.privateChats - k,
@@ -170,7 +238,7 @@ class ChatRequestStore @Inject constructor(
             cache.remove(w)
             prefs.edit().remove(key(w)).remove(notifiedKey(w)).apply()
         }
-        _revision.value = _revision.value + 1
+        _revision.update { it + 1 }
     }
 
     // Push: whom the "New message request" notification has already rung, once per sender

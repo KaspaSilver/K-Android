@@ -6,8 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * A public chat to open at one message (a mention in Profile's bell, iOS d089011f
  * `PublicChatJumpRoute`): the room's screen takes it as it shows, or at once when it is already
- * open, and scrolls to the message if it's loaded; an older message not in the loaded window
- * leaves the room opening as usual.
+ * open, and scrolls to the message, an older one from this phone's own copy (iOS 38e3570e).
  */
 object PublicChatJumpRoute {
     data class Jump(val channel: String, val txId: String)

@@ -424,6 +424,45 @@ object GroupCipher {
         return try { gson.fromJson(obj, GroupInviteAcceptPayload::class.java) } catch (e: Exception) { null }
     }
 
+    /** gctl_removed - the admin took you out (iOS 38e3570e, MESSAGING.md "Removed from a group", audit 2026-12-28 M10). Sent to
+     *  whoever a removal took out, who otherwise heard nothing: their K kept the group, sending messages nobody could read.
+     *  Clients that don't know it ignore it. [epoch] is the first one they aren't in: a later root (added again) outdates it. */
+    data class GroupRemovedPayload(
+        val type: String = "gctl_removed",
+        val v: Int = 1,
+        @SerializedName("group_id") val groupId: String,
+        val epoch: Long,
+        val member: String,
+        @SerializedName("admin_signing_pub") val adminSigningPub: String,
+        val sig: String,
+    )
+
+    /** v || "gctl_removed" || group_id || epoch_le || member (UTF-8, lowercase) */
+    fun buildRemovedSigningPayload(v: Int, groupId: ByteArray, epoch: Long, member: String): ByteArray =
+        byteArrayOf(v.toByte()) + "gctl_removed".toByteArray(Charsets.UTF_8) + groupId + leBytes(epoch) + member.lowercase().toByteArray(Charsets.UTF_8)
+
+    fun buildSignedRemovedPayload(groupId: ByteArray, epoch: Long, member: String, adminSigningPub: ByteArray, adminPrivateKey: ByteArray): GroupRemovedPayload =
+        GroupRemovedPayload(
+            groupId = groupId.toHexString(), epoch = epoch, member = member.lowercase(), adminSigningPub = adminSigningPub.toHexString(),
+            sig = sign(buildRemovedSigningPayload(1, groupId, epoch, member), adminPrivateKey).toHexString(),
+        )
+
+    /** The caller must also check the admin is the held group's. */
+    fun verifyRemovedPayload(payload: GroupRemovedPayload): Boolean = try {
+        val groupId = payload.groupId.hexToByteArray()
+        groupId.size == 32 && verify(
+            payload.sig.hexToByteArray(), buildRemovedSigningPayload(payload.v, groupId, payload.epoch, payload.member),
+            payload.adminSigningPub.hexToByteArray(),
+        )
+    } catch (e: Exception) { false }
+
+    fun removedPayloadToJson(payload: GroupRemovedPayload): String = gson.toJson(payload)
+    fun removedPayloadFromJson(json: String): GroupRemovedPayload? {
+        val obj = jsonObjectOrNull(json) ?: return null
+        if (!hasStrings(obj, "type", "group_id", "member", "admin_signing_pub", "sig") || !hasNumbers(obj, "v", "epoch")) return null
+        return try { gson.fromJson(obj, GroupRemovedPayload::class.java) } catch (e: Exception) { null }
+    }
+
     /** gctl_photo - admin sets the group photo (hex of a compressed JPEG; "" clears it) for all
      *  members. A separate signed control type, so it never touches the gctl_root signature. */
     data class GroupPhotoPayload(

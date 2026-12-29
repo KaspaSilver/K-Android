@@ -58,6 +58,7 @@ object QuantumSafeReader {
             QuantumSafeChatKeyStore.noteWaiting(convId)
             return Outcome.Waiting
         }
+        if (!isFrom(context.counterpart, chatKey, context.account)) return Outcome.NotQuantumSafe
         // from the other side, or one of this account's own sends read back
         for (sender in listOf(chatKey.peer(context.account), context.account)) {
             runCatching { QuantumSafeCipher.openMessage(sealed, chatKey, sender) }.getOrNull()?.let { return Outcome.Opened(it) }
@@ -65,11 +66,16 @@ object QuantumSafeReader {
         return Outcome.NotQuantumSafe
     }
 
+    /** The chat key is this chat's: sealed bytes copied off the chain and sent again by somebody else opened as theirs (iOS
+     *  38e3570e, audit 2026-12-28 M8). With no other side known, the key alone says whose it is. */
+    private fun isFrom(counterpart: String?, chatKey: QuantumSafeCipher.ChatKey, account: String): Boolean =
+        counterpart.isNullOrEmpty() || chatKey.peer(account).equals(counterpart, ignoreCase = true)
+
     private fun openSetup(sealed: ByteArray, context: Context): Outcome {
         val setup = QuantumSafeCipher.parseSetup(sealed) ?: return Outcome.NotQuantumSafe
         val account = context.account
         // already learned (an earlier read, another device's copy): no X-Wing needed
-        QuantumSafeChatKeyStore.key(setup.convId)?.let { known ->
+        QuantumSafeChatKeyStore.key(setup.convId)?.takeIf { isFrom(context.counterpart, it, account) }?.let { known ->
             runCatching { QuantumSafeCipher.openSetupBody(setup, known) }.getOrNull()?.let { return Outcome.Opened(it) }
         }
         val counterpart = context.counterpart?.lowercase()?.takeIf { it != account } ?: return Outcome.NotQuantumSafe

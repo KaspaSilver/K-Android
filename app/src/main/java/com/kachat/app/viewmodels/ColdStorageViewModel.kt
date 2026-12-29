@@ -403,6 +403,7 @@ class ColdStorageViewModel @Inject constructor(
                         startIndex = 0,
                         onProgress = { if (userInitiated) _discoveryProgress.value = it },
                         onBalancesUnavailable = { balancesUnavailable = true },
+                        owner = walletManager.getActiveAccount()?.address,
                     )
                 }
                 if (beyond.isNotEmpty()) {

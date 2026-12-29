@@ -57,6 +57,25 @@ import com.kachat.app.viewmodels.ChatViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** How much text a share sends (iOS `maxPayloadLength`). Pure. */
+internal object SharedTextLimit {
+    const val MAX = 2_000
+
+    /** [text] cut to [MAX] characters as they're read, never through one; null when it fits. */
+    fun cut(text: String): String? {
+        if (text.length <= MAX) return null
+        val characters = java.text.BreakIterator.getCharacterInstance()
+        characters.setText(text)
+        var end = 0
+        repeat(MAX) {
+            val next = characters.next()
+            if (next == java.text.BreakIterator.DONE) return null
+            end = next
+        }
+        return if (end < text.length) text.substring(0, end) else null
+    }
+}
+
 /**
  * In-place compose for a system share, ported from iOS's `ShareViewController`: once a
  * conversation has been chosen (a direct-share pick on the system share sheet, or the chat the
@@ -88,7 +107,10 @@ fun ShareComposeSheet(
     val contact = conversations.firstOrNull { it.contact.id == share.contactId }?.contact
     val contactLabel = contact?.displayName ?: com.kachat.app.models.addressDisplayName(share.contactId)
 
-    var text by remember(share) { mutableStateOf(share.text.orEmpty()) }
+    // Longer than K sends from here, the end is gone: said over the message (iOS 38e3570e, audit 2026-12-28)
+    val given = remember(share) { SharedTextLimit.cut(share.text.orEmpty()) }
+    var text by remember(share) { mutableStateOf(given ?: share.text.orEmpty()) }
+    var wasCut by remember(share) { mutableStateOf(given != null) }
     var isSending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
     val canSend = !isSending && !sent && (text.isNotBlank() || share.imageUris.isNotEmpty())
@@ -188,10 +210,26 @@ fun ShareComposeSheet(
                     )
                 )
 
+                if (wasCut) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.s561_share_cut, java.text.NumberFormat.getIntegerInstance().format(SharedTextLimit.MAX)),
+                        color = LocalAppColors.current.danger,
+                        fontSize = 13.sp,
+                    )
+                }
+
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = {
                         if (!canSend) return@Button
+                        // typed past it: cut in the field, to be seen before it's sent
+                        SharedTextLimit.cut(text.trim())?.let {
+                            text = it
+                            wasCut = true
+                            return@Button
+                        }
+                        wasCut = false
                         isSending = true
                         val payloadText = text
                         scope.launch {

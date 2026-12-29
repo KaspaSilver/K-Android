@@ -742,6 +742,8 @@ class BroadcastScanningService @Inject constructor(
             roomMentionBell.get().recordMentions(listOf(row))
             // older than the room's read marker: unread all the same (iOS e0ecf6ec `noteLateUnread`)
             runCatching { broadcastRepository.noteLateUnread(listOf(row)) }
+            // a reaction to a message of yours counts too (iOS 5455cd09)
+            runCatching { broadcastRepository.countReactions(listOf(row)) }
         }
         if (parsed.channel in FeaturedBroadcastChannels.SERVICE_CHANNELS) {
             val onOwnClock = broadcastRepository.isLocallyStamped(txId)

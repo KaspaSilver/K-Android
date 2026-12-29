@@ -1422,6 +1422,12 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             data["tx_id"]?.takeIf { it.isNotBlank() }?.let { notificationHelper.claimWithoutNotifying(it) }
             return
         }
+        // a raised payment's notice: the first try's already rang (iOS 38e3570e, audit 2026-12-28)
+        val raised = com.kachat.app.util.PaymentPoolProtocol.parse(plaintext) as? com.kachat.app.util.PaymentPoolProtocol.Envelope.Notice
+        if (raised != null && RungPaymentNotices.alreadyRung(applicationContext, raised.content.txId, raised.content.replaces)) {
+            data["tx_id"]?.takeIf { it.isNotBlank() }?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
         // A gift's note to oneself: from anyone else it's a forgery, and never shown either way (iOS
         // 7d1617b9 `isSilentPoolEnvelope`, audit 2026-12-04 L9).
         if (plaintext != null && com.kachat.app.services.covenants.KaspaGiftNote.isNote(plaintext)) {

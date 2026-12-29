@@ -42,7 +42,7 @@ fun TrestlySiteUrlSection(value: String, onValueChange: (String) -> Unit, networ
     val colors = LocalAppColors.current
     SettingsFormSection(
         title = tr(R.string.kp_trestly_site_kc),
-        footer = tr(R.string.kp_trestly_site_footer_kc),
+        footer = tr(R.string.s561_trestly_site_footer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tr(R.string.kp_trestly_site_url_kc), color = colors.textSecondary, fontSize = 12.sp)

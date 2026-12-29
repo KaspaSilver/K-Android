@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">Die Zahlungen konnten nicht erneut vom Indexer abgerufen werden. Bereits wiederhergestellte Nachrichten wurden behalten; versuche es mit einer besseren Verbindung erneut.</string>
+    <string name="s561_removed_from_group">Du wurdest aus dem Gruppenchat entfernt</string>
+    <string name="s561_end_round_question">Diese Runde beenden?</string>
+    <string name="s561_end_round_note">Die Punkte werden nicht gespeichert.</string>
+    <string name="s561_end_round">Runde beenden</string>
+    <string name="s561_keep_playing">Weiterspielen</string>
+    <string name="s561_block_hint">Versteckt ihren Chat, ihre Beiträge und Raumnachrichten und verhindert, dass sie mit dir interagieren.</string>
+    <string name="s561_trestly_site_footer">Die Website, die Trestly im Kaspa Hub zeigt, verbunden mit der gewählten Adresse. Leer lassen für den Standard dieses Netzwerks.</string>
+    <string name="s561_share_cut">Nur die ersten %1$s Zeichen passen, das Ende wurde abgeschnitten.</string>
+</resources>

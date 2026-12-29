@@ -10,6 +10,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -69,7 +70,14 @@ class AddressActivityService @Inject constructor(
      * remembered for on the phone, null for only as long as K runs.
      */
     suspend fun everUsed(addresses: List<String>, owner: String?, asksAgain: Boolean = false): AskedAddresses.EverUsed? =
-        withContext(Dispatchers.IO) { asked.everUsed(addresses, owner, batchSize() * concurrency(), asksAgain, ::lastActivity) }
+        withContext(Dispatchers.IO) { asked.everUsed(addresses, owner, batchSize() * concurrency(), asksAgain, ::inTurn) }
+
+    /** Mainnet's server refuses an address too many at once: two scans side by side (Wallet's and the other wallets') each lost
+     *  part of their answer. One part after another, whoever asks (iOS 38e3570e, audit 2026-12-28 M9). Testnet's is only slow. */
+    private val line = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun inTurn(part: List<String>): Map<String, Long>? =
+        if (KaspaNetwork.isTestnet) lastActivity(part) else line.withLock { lastActivity(part) }
 
     /** On its own client: 45 s on testnet, 20 s on mainnet ([NetworkService.addressActivityApi], iOS 47463893). */
     private suspend fun readyApi(): KaspaRestApi? {

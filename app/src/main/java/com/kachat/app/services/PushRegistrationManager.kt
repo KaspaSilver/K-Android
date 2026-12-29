@@ -277,8 +277,8 @@ class PushRegistrationManager @Inject constructor(
                 },
                 settings.groupSilent,
                 // Hidden members too (iOS 8cb4c88e): hiding or unhiding one changes the watched ids.
-                combine(groupRepository.getGroups(), settings.groupMutedMembers, settings.groupHiddenMembers, groupRepository.groupKeysRestored) { groups, muted, hidden, keysRestored ->
-                    (groups.map { "${it.groupId}|${it.membersJson}" } + "keysRestored|$keysRestored").toSet() to (muted + hidden.map { "hidden|$it" })
+                combine(groupRepository.getGroups(), settings.groupMutedMembers, settings.groupHiddenMembers, groupRepository.groupKeysRestored, groupRepository.getRemovedGroups()) { groups, muted, hidden, keysRestored, removed ->
+                    (groups.filter { it.groupId !in removed }.map { "${it.groupId}|${it.membersJson}" } + "keysRestored|$keysRestored").toSet() to (muted + hidden.map { "hidden|$it" })
                 },
             ) { activeAddress, notificationsEnabled, activeContacts, silentGroups, watchedGroupKeys ->
                 Snapshot(
@@ -1025,6 +1025,8 @@ class PushRegistrationManager @Inject constructor(
             // a generic banner behind whenever the message cannot be read - no payload, keys not
             // reachable, group secrets not yet resynced after an update (iOS 62664af).
             if (group.groupId in silent) continue
+            // the admin took this account out: nothing there can be opened (iOS 38e3570e, audit 2026-12-28 M10)
+            if (groupRepository.isRemoved(group)) continue
             val bag = groupSecretStore.loadBag(walletAddress, group.groupId) ?: continue
             val blindingKey = runCatching { bag.blindingKey.hexToBytes() }.getOrNull() ?: continue
             for (member in groupRepository.membersOf(group)) {

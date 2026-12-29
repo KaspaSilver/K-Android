@@ -208,6 +208,11 @@ internal val iosPresentedRoutes: Set<String> = setOf(
     KaPlayRoutes.PLAYER, "language_settings", "currency_settings",
 )
 
+/** An open chat of any kind: a private one, a group's or a public room's (iOS 38e3570e `screenIsFree`). */
+internal val openChatRoutes: Set<String> = setOf(
+    "chat/{contactId}?paymentMode={paymentMode}", "group_chat/{groupId}", PublicChatRoutes.ROOM,
+)
+
 /**
  * Kaspa Hub's tab is in front: its route is on the back stack ([routes], bottom first) with no other tab's route over it,
  * only pages a section pushed there (KaPlay's), which iOS keeps inside the section on Kaspa Hub's tab.
@@ -1331,6 +1336,9 @@ fun MainShell(
                 com.kachat.app.ui.screens.KaPostsDock.threadOpen ||
                 // a section full screen with Kaspa Hub off the dock (iOS `NoHubSectionCover`, a full-screen cover)
                 (hubInFront(routes) && AppTab.HUB !in DockLayout.dock.value),
+            chatOpen = navController.currentDestination?.route in openChatRoutes,
+            typing = androidx.core.view.ViewCompat.getRootWindowInsets(starterTipsView)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true,
         )
     }
     // Before them, the backup while it's owed, each time K opens (iOS f4e704f4 `BackupReminderPresenter`, owner 2026-12-25)

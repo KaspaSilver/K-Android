@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">インデクサーから支払いを再取得できませんでした。すでに復元されたメッセージは保持されています。接続の良い場所でもう一度お試しください。</string>
+    <string name="s561_removed_from_group">グループチャットから削除されました</string>
+    <string name="s561_end_round_question">このラウンドを終了しますか？</string>
+    <string name="s561_end_round_note">スコアは保存されません。</string>
+    <string name="s561_end_round">ラウンドを終了</string>
+    <string name="s561_keep_playing">続ける</string>
+    <string name="s561_block_hint">相手とのチャット、投稿、ルームのメッセージを非表示にし、あなたとのやり取りもできなくします。</string>
+    <string name="s561_trestly_site_footer">Trestly が Kaspa Hub で表示するサイト。選んだアドレスに接続されます。このネットワークの既定値にするには空欄のままにします。</string>
+    <string name="s561_share_cut">最初の%1$s文字までしか入らないため、末尾は切り取られました。</string>
+</resources>

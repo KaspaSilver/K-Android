@@ -52,6 +52,7 @@ class AccountFeatureCleanup @Inject constructor(
     // each room's own indexer, per account (iOS bf7867f7 `removeIndexerOverrides(forWallet:)`, audit 2026-12-07 L3)
     private val publicChatSettings: dagger.Lazy<com.kachat.app.services.publicchats.PublicChatSettings>,
     private val slowSends: dagger.Lazy<SlowSends>,
+    private val unreadReactions: dagger.Lazy<UnreadReactions>,
 ) {
     /**
      * [variant] is one of the deleted account's addresses (any network's form). [allDeleted] is
@@ -68,6 +69,8 @@ class AccountFeatureCleanup @Inject constructor(
         step("chess bot records") { chessBotProgress.get().removeAll(variant) }
         // its arcade scores, stamped and waiting (Snake, 2048, Blocks; iOS 518fdc8c WalletManager)
         step("arcade records") { arcadeProgress.get().removeAll(variant) }
+        // reactions to its messages it hadn't looked at (iOS 5455cd09 `UnreadReactions.key`)
+        step("unread reactions") { unreadReactions.get().removeAll(variant) }
         // which bots it had in Chats (iOS 1e5ef6ca `AddedBots`)
         step("added bots") { AddedBots.forget(context, variant) }
         // Public Chats (iOS `PublicChatStore.destroyLocalStore`): the rooms it joined, the senders
@@ -193,6 +196,7 @@ class AccountFeatureCleanup @Inject constructor(
         // 2026-11-22 `clearAllSharedData`: `push_arrivals_v1`, `shared_identity_names`).
         step("push arrivals and known names") {
             PushArrivalRecord.clear(context)
+            RungPaymentNotices.clear(context)
             KnownKachatNames.clear(context)
             // the request senders Who Can Message You? silenced (iOS `chat_hidden_request_addresses`)
             HiddenRequestSenders.clear(context)

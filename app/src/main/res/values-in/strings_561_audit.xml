@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">Tidak dapat mengambil ulang pembayaran dari indexer. Pesan yang sudah dipulihkan tetap disimpan; coba lagi dengan koneksi yang lebih baik.</string>
+    <string name="s561_removed_from_group">Anda dikeluarkan dari obrolan grup</string>
+    <string name="s561_end_round_question">Akhiri ronde ini?</string>
+    <string name="s561_end_round_note">Skornya tidak akan disimpan.</string>
+    <string name="s561_end_round">Akhiri Ronde</string>
+    <string name="s561_keep_playing">Lanjut Bermain</string>
+    <string name="s561_block_hint">Menyembunyikan chat, postingan, dan pesan ruang mereka, dan menghentikan mereka berinteraksi dengan Anda.</string>
+    <string name="s561_trestly_site_footer">Situs yang ditampilkan Trestly di Kaspa Hub, terhubung ke alamat yang Anda pilih. Kosongkan untuk bawaan jaringan ini.</string>
+    <string name="s561_share_cut">Hanya %1$s karakter pertama yang muat, jadi bagian akhirnya dipotong.</string>
+</resources>

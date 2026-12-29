@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">Không thể tải lại các khoản thanh toán từ indexer. Các tin nhắn đã khôi phục được giữ lại; hãy thử lại khi kết nối tốt hơn.</string>
+    <string name="s561_removed_from_group">Bạn đã bị xóa khỏi trò chuyện nhóm</string>
+    <string name="s561_end_round_question">Kết thúc ván này?</string>
+    <string name="s561_end_round_note">Điểm sẽ không được lưu.</string>
+    <string name="s561_end_round">Kết thúc ván</string>
+    <string name="s561_keep_playing">Chơi tiếp</string>
+    <string name="s561_block_hint">Ẩn cuộc trò chuyện, bài đăng và tin nhắn phòng của họ, và ngăn họ tương tác với bạn.</string>
+    <string name="s561_trestly_site_footer">Trang mà Trestly hiển thị trong Kaspa Hub, kết nối với địa chỉ bạn chọn. Để trống để dùng mặc định của mạng này.</string>
+    <string name="s561_share_cut">Chỉ vừa %1$s ký tự đầu tiên nên phần cuối đã bị cắt.</string>
+</resources>

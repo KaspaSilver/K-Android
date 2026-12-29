@@ -206,6 +206,8 @@ class KaPostsViewModel @Inject constructor(
         scheduled: String,
         scheduledOnPhone: String,
         couldNotSchedule: String,
+        /** The draft it was written in, deleted once it's scheduled. */
+        draftId: String? = null,
     ) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -223,6 +225,10 @@ class KaPostsViewModel @Inject constructor(
                 // Null while Posts is off: nothing is scheduled (iOS 5d9bb760, audit 2026-12-01 L13).
                 val entry = scheduledStore.add(built, clean, notBeforeMs)
                     ?: throw com.kachat.app.services.KaPostsOffException(appContext.getString(R.string.posts_turned_off))
+                if (draftId != null) {
+                    com.kachat.app.ui.screens.KaPostDraftStore.delete(appContext, owner, draftId)
+                    _draftsRevision.value = _draftsRevision.value + 1
+                }
                 showActionToast(if (entry.onServer) scheduled else scheduledOnPhone, txId = "")
             } catch (e: Exception) {
                 Log.w(TAG, "Could not schedule a post", e)
@@ -543,6 +549,32 @@ class KaPostsViewModel @Inject constructor(
                 mentionedPubkeys = edit.mentions,
             )
         }
+
+        /** [held] with what the reloaded copies say now ([refreshedPin]); null when nothing changed (iOS 38e3570e
+         *  `refreshed(_:from:)`). Pure. */
+        internal fun refreshedFrom(
+            reloaded: List<KaPostDraft>,
+            held: List<KaPostDraft>,
+            isVoting: (String?) -> Boolean,
+        ): List<KaPostDraft>? {
+            if (held.isEmpty()) return null
+            val byRemoteId = HashMap<String, KaPostDraft>()
+            for (post in reloaded) post.remoteId?.let { byRemoteId.putIfAbsent(it, post) }
+            var changed = false
+            val updated = held.map { pin ->
+                val fresh = pin.remoteId?.let { byRemoteId[it] } ?: return@map pin
+                val refreshed = refreshedPin(pin, fresh, isVoting(pin.remoteId))
+                if (refreshed != pin) changed = true
+                refreshed
+            }
+            return updated.takeIf { changed }
+        }
+
+        /** A post whose reply was deleted counts one less, when the count had that one in it (iOS 38e3570e, audit
+         *  2026-12-28). Pure. */
+        internal fun withoutOneReply(parent: KaPostDraft): KaPostDraft =
+            if (parent.remoteReplyCount >= maxOf(parent.comments.size, 1)) parent.copy(remoteReplyCount = parent.remoteReplyCount - 1)
+            else parent
 
         /**
          * The pin of an open post with a reload's copy of the same transaction carried over: its counts, `*ByMe`
@@ -2351,18 +2383,11 @@ class KaPostsViewModel @Inject constructor(
      * audit 2026-12-07 M12).
      */
     private fun refreshPins(reloaded: List<KaPostDraft>) {
-        val pins = _chainPosts.value
-        if (pins.isEmpty() || reloaded.isEmpty()) return
-        val byRemoteId = HashMap<String, KaPostDraft>()
-        for (post in reloaded) post.remoteId?.let { byRemoteId.putIfAbsent(it, post) }
-        var changed = false
-        val updated = pins.map { pin ->
-            val fresh = pin.remoteId?.let { byRemoteId[it] } ?: return@map pin
-            val refreshed = refreshedPin(pin, fresh, KaPostsActionHolds.isVoting(pin.remoteId))
-            if (refreshed != pin) changed = true
-            refreshed
-        }
-        if (changed) _chainPosts.value = updated
+        if (reloaded.isEmpty()) return
+        refreshedFrom(reloaded, _chainPosts.value, KaPostsActionHolds::isVoting)?.let { _chainPosts.value = it }
+        // a post made since K opened keeps its own card: its likes, reposts and replies stood still until K was closed
+        // (iOS 38e3570e, audit 2026-12-28 M13)
+        refreshedFrom(reloaded, _localPosts.value, KaPostsActionHolds::isVoting)?.let { _localPosts.value = it }
     }
 
     /**
@@ -2922,6 +2947,7 @@ class KaPostsViewModel @Inject constructor(
             KaPostsActionHolds.beginDelete(remoteId)
             try {
                 kaPostsService.submitDelete(remoteId, expectedOwner = post.posterAddress)
+                post.parentRemoteId?.let { parentId -> mutateByRemoteId(parentId) { withoutOneReply(it) } }
                 removePostEverywhere(post.id, remoteId)
             } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
                 // It may have landed: the card stays dimmed, with no second Delete on offer.
@@ -4172,10 +4198,11 @@ class KaPostsViewModel @Inject constructor(
         if (watchStore.isWatching(address)) watchStore.toggle(address)
     }
 
-    fun unblock(address: String) {
-        val wallet = walletManager.activeAddressFlow.value ?: return
-        viewModelScope.launch { settings.updateKapostsModeration(wallet) { muted, blocked -> muted to (blocked - address) } }
-    }
+    fun unblock(address: String) = chatRepository.unblock(address)
+
+    /** Everyone blocked, private chats' Rejects among them: Settings' Blocked (iOS 38e3570e `blockedAddresses`). */
+    val blockedEverywhere: StateFlow<Set<String>> = chatRepository.chatRequestStateFlow().map { it.blocked }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /** On chain, the bookmark is kept per account ([bookmarkStore]); its change flow sets the
      *  flag on every copy, in every KaPostsViewModel. A post not on chain yet has no id to keep,

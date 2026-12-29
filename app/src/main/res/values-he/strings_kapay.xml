@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly מבקש מ-K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">קוד המאגר של Trestly לא הצליח לפעול ב-K.</string>
     <string name="kp_trestly_pool_note_kc">נבנה ונבדק בקוד של Trestly עצמו בתוך K. אם המאגר זז קודם ונותן פחות, K שואל שוב; אף פעם לא פחות מ-99% מההצעה הזו.</string>
-    <string name="kp_trestly_site_footer_kc">האתר שהחלפת מטבעות יציבים מציגה בתוך K, מחובר לכתובת שבחרת. השאירו ריק לברירת המחדל של הרשת.</string>
     <string name="kp_trestly_site_kc">אתר Trestly</string>
     <string name="kp_trestly_site_url_kc">כתובת אתר Trestly</string>
     <string name="kp_trestly_swap_note_kc">נבנה ונבדק בקוד של Trestly עצמו בתוך K. אם המאגר זז קודם, מתקבלת הצעה חדשה: ממשיכים רק במחיר הזה או טוב יותר, שואלים שוב אם פחות, ואף פעם לא מתחת למינימום של האתר.</string>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">इंडेक्सर से भुगतान दोबारा नहीं लाए जा सके। जो संदेश पहले ही वापस मिल गए थे, वे रखे गए हैं; बेहतर कनेक्शन पर फिर से कोशिश करें।</string>
+    <string name="s561_removed_from_group">आपको समूह चैट से हटा दिया गया</string>
+    <string name="s561_end_round_question">यह राउंड खत्म करें?</string>
+    <string name="s561_end_round_note">इसका स्कोर नहीं रखा जाएगा।</string>
+    <string name="s561_end_round">राउंड खत्म करें</string>
+    <string name="s561_keep_playing">खेलते रहें</string>
+    <string name="s561_block_hint">उनकी चैट, पोस्ट और रूम संदेश छिपाता है, और उन्हें आपसे इंटरैक्ट करने से रोकता है।</string>
+    <string name="s561_trestly_site_footer">Trestly Kaspa Hub में जो साइट दिखाता है, आपके चुने पते से जुड़ी। इस नेटवर्क के डिफ़ॉल्ट के लिए खाली छोड़ें।</string>
+    <string name="s561_share_cut">सिर्फ़ पहले %1$s अक्षर आते हैं, इसलिए आख़िरी हिस्सा काट दिया गया।</string>
+</resources>

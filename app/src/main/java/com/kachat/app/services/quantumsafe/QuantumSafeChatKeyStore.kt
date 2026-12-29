@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 object QuantumSafeChatKeyStore {
     private const val TAG = "QuantumSafe"
     private const val PREFS = "kachat_pq_chat_keys"
+    /** A list that couldn't be read is kept under this beside the account's own. */
+    private const val ASIDE = "_unreadable"
 
     private class Entry(val chatKey: QuantumSafeCipher.ChatKey, val learnedAtMs: Long)
 
@@ -35,7 +37,7 @@ object QuantumSafeChatKeyStore {
     private var account: String? = null
     private val entries = LinkedHashMap<String, Entry>()
     private var loaded = false
-    /** The saved value was there but isn't a list: never written over; new keys stay in memory. */
+    /** The saved value isn't a list and couldn't be set aside: never written over; new keys stay in memory. */
     private var unreadable = false
     /** The encrypted store couldn't be opened (the Keystore failing): read again on the next use, nothing saved meanwhile. */
     private var readFailed = false
@@ -127,7 +129,7 @@ object QuantumSafeChatKeyStore {
         synchronized(lock) {
             if (account == a) { entries.clear(); waiting.clear(); loaded = true }
         }
-        runCatching { store()?.edit()?.remove(prefKey(a))?.apply() }
+        runCatching { store()?.edit()?.remove(prefKey(a))?.remove(prefKey(a) + ASIDE)?.apply() }
     }
 
     private fun prefKey(account: String) = "chats_$account"
@@ -159,8 +161,16 @@ object QuantumSafeChatKeyStore {
         if (saved != null) {
             val list = runCatching { JsonParser.parseString(saved).asJsonArray }.getOrNull()
             if (list == null) {
-                unreadable = true
-                Log.w(TAG, "saved chat keys aren't a list: left as they are")
+                // a damaged list: kept aside, and every chat read again for its key, as after an import. Left as it was,
+                // those chats read as having none for good, and went today's way (iOS 38e3570e, audit 2026-12-28)
+                Log.w(TAG, "saved chat keys aren't a list: set aside, reading the chats again for theirs")
+                val isAside = runCatching { prefs.edit().putString(prefKey(current) + ASIDE, saved).commit() }.getOrDefault(false)
+                if (!isAside) {
+                    unreadable = true
+                    return
+                }
+                QuantumSafeCatchUp.forgetDone(current)
+                save(current)
                 return
             }
             // one entry at a time, so one that can't be read doesn't take the rest with it

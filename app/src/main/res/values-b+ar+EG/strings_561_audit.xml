@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">مقدرناش نجيب المدفوعات من المفهرس تاني. الرسايل اللي رجعت اتحفظت؛ جرّب تاني على اتصال أحسن.</string>
+    <string name="s561_removed_from_group">اتشلت من شات المجموعة</string>
+    <string name="s561_end_round_question">تنهي الجولة دي؟</string>
+    <string name="s561_end_round_note">النتيجة مش هتتحفظ.</string>
+    <string name="s561_end_round">إنهاء الجولة</string>
+    <string name="s561_keep_playing">كمّل لعب</string>
+    <string name="s561_block_hint">بيخفي محادثتهم ومنشوراتهم ورسايلهم في الأوض، وبيمنعهم يتفاعلوا معاك.</string>
+    <string name="s561_trestly_site_footer">الموقع اللي Trestly بيعرضه في Kaspa Hub، متوصّل بالعنوان اللي تختاره. سيبه فاضي للافتراضي بتاع الشبكة دي.</string>
+    <string name="s561_share_cut">بياخد أول %1$s حرف بس، فالآخر اتقص.</string>
+</resources>

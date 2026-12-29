@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly просит K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Код пула Trestly не удалось запустить в K.</string>
     <string name="kp_trestly_pool_note_kc">Собрано и проверено собственным кодом Trestly внутри K. Если пул изменится раньше и даст меньше, K спросит снова; никогда меньше 99% этой котировки.</string>
-    <string name="kp_trestly_site_footer_kc">Сайт, который «Обмен стейблкоинов» открывает внутри K, подключённый к выбранному адресу. Оставьте пустым для значения по умолчанию этой сети.</string>
     <string name="kp_trestly_site_kc">Сайт Trestly</string>
     <string name="kp_trestly_site_url_kc">URL сайта Trestly</string>
     <string name="kp_trestly_swap_note_kc">Собрано и проверено собственным кодом Trestly внутри K. Если пул изменится раньше, котировка пересчитывается: сделка идёт только по этой цене или лучше, при меньшей K спросит снова и никогда не опустится ниже минимума сайта.</string>

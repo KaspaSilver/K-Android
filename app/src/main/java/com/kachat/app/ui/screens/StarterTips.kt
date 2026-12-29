@@ -111,7 +111,7 @@ object StarterTipsRules {
      * ([windowFocused]); a page iOS presents drawn as a route ([presentedRoute]) or in place over a tab
      * ([presentedCover]: [DockCover.presented], a post open over KaPost, a section shown full screen with Kaspa Hub off
      * the dock); and K's own panels and the accounts menu, which iOS asks for by name (audit 2026-12-10 L1). A page
-     * pushed in a tab (a chat, a KaPlay game, Kasshi) is no cover, there as on iOS.
+     * pushed in a tab (a KaPlay game, Kasshi) is no cover, there as on iOS; an open chat is asked by itself ([chatOpen]).
      */
     fun screenIsFree(
         windowFocused: Boolean,
@@ -119,7 +119,11 @@ object StarterTipsRules {
         accountMenuUp: Boolean,
         presentedRoute: Boolean,
         presentedCover: Boolean,
-    ): Boolean = windowFocused && !panelUp && !accountMenuUp && !presentedRoute && !presentedCover
+        /** An open chat of any kind on screen, and something being typed (owner, 2026-12-28; iOS 38e3570e): the backup's
+         *  and the other wallet's questions wait until it's left, a tip for the next time K opens. */
+        chatOpen: Boolean = false,
+        typing: Boolean = false,
+    ): Boolean = windowFocused && !panelUp && !accountMenuUp && !presentedRoute && !presentedCover && !chatOpen && !typing
 
     /** `KACHAT_SHOW_TIPS=1` read from a launch's extras: "1", "true", 1 or true. */
     fun showTipsSwitch(value: Any?): Boolean = when (value) {

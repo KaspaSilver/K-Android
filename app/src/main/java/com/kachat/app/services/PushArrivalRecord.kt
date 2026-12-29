@@ -152,6 +152,40 @@ object PushArrivalRecord {
 }
 
 /**
+ * The payments whose notice rang here in the last day, so Raise the Fee's second notice of the same payment doesn't ring again
+ * (iOS 38e3570e NotificationService `isRaisedPaymentAlreadyRung`, App Group `push_payment_notices_v1`, audit 2026-12-28). Cleared
+ * with the account.
+ */
+object RungPaymentNotices {
+    private const val PREFS = "kachat_payment_notices"
+    private const val KEY = "push_payment_notices_v1"
+    const val WINDOW_MS = 86_400_000L
+    const val LIMIT = 200
+
+    /** Whether a notice of [replaces], an earlier try of payment [txId], rang already; [txId] is noted either way. */
+    @Synchronized
+    fun alreadyRung(context: Context, txId: String?, replaces: String?, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val id = com.kachat.app.util.PaymentPoolProtocol.noticeTxId(txId) ?: return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val rung = runCatching {
+            val obj = org.json.JSONObject(prefs.getString(KEY, null) ?: "{}")
+            buildMap { for (key in obj.keys()) put(key, obj.optLong(key, 0L)) }
+        }.getOrElse { emptyMap() }
+        val (kept, already) = noted(rung, id, replaces?.trim()?.lowercase(), nowMs)
+        prefs.edit().putString(KEY, org.json.JSONObject().apply { kept.forEach { (k, v) -> put(k, v) } }.toString()).apply()
+        return already
+    }
+
+    fun clear(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+
+    /** Pure: what's kept, and whether [replaces] is in it. */
+    internal fun noted(rung: Map<String, Long>, txId: String, replaces: String?, nowMs: Long): Pair<Map<String, Long>, Boolean> {
+        val live = rung.filter { nowMs - it.value < WINDOW_MS }.entries.sortedByDescending { it.value }.take(LIMIT).associate { it.key to it.value }
+        return (live + (txId to nowMs)) to (replaces != null && replaces in live)
+    }
+}
+
+/**
  * The `.kachat` names this phone already knows (lowercased address -> "alice.kachat"), the newest
  * 500, so a KaPost push names the person who liked or replied even when they aren't a contact
  * (iOS `SharedDataManager.syncIdentityNamesForExtension`, App Group `shared_identity_names`, owner

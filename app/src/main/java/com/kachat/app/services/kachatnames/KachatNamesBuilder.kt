@@ -101,7 +101,9 @@ class Env(
     val blockTimeMs: Long,
     val wallMs: Long,
     val feerate: Double = KachatNames.MIN_FEERATE,
-    val budgets: Budgets = Budgets.RECOMMENDED
+    val budgets: Budgets = Budgets.RECOMMENDED,
+    /** The fee counts storage mass too (iOS 38e3570e). Not for a fee somebody typed, which is paid as typed. */
+    val countsStorageMass: Boolean = false
 )
 
 class GapRecord(val lo: ByteArray, val hi: ByteArray, val value: Long, val utxo: Utxo) {
@@ -356,60 +358,66 @@ class Builder(val manifest: Manifest) {
                 }
                 val used = d.inputs.map { it.utxo.outpoint }
                 val slots = maxOf(0, fee.maxInputs - d.inputs.size)
-                var est = 0L
-                var last: Last? = null
-                for (round in 0 until 5) {
-                    val required = fixedOut + d.priceFee + est
-                    val need = if (required > fixedIn) required - fixedIn else 0
-                    var picked = select(wallet, used, need + KachatNames.TARGET_CHANGE, slots)
-                    var have = picked.sumOf { it.entry.amount }
-                    if (have < need + KachatNames.MIN_CHANGE && need > 0) {
-                        picked = select(wallet, used, need + KachatNames.MIN_CHANGE, slots)
-                    }
-                    have = picked.sumOf { it.entry.amount }
-                    if (fixedIn + have < required) {
-                        val all = wallet.filter { it.outpoint !in used }.sumOf { it.entry.amount }
-                        // "funding inputs fit" only when the KAS is there but the slots can't take it:
-                        // combining coins can fix that, and nothing else (iOS 778a8fc, IOS-075)
-                        val bound = if (slots < wallet.size && fixedIn + all >= required) " (at most $slots funding inputs fit)" else ""
-                        throw Failure(
-                            "${d.op}: insufficient funds: need ${kas(required - fixedIn)} more (outputs ${kas(fixedOut)} + price " +
-                                "${kas(d.priceFee)} + network fee ~${kas(est)}), ${kas(all)} spendable$bound"
-                        )
-                    }
-                    val inputs = d.inputs.toMutableList()
-                    for (u in picked) {
-                        inputs.add(PlannedInput(utxo = u, unlock = Unlock.P2pk, role = BudgetRole.P2PK, label = "funding (P2PK)"))
-                    }
-                    val change = fixedIn + have - required
-                    val outputs = d.outputs.toMutableList()
-                    val changeOutput = PlannedOutput(TxOutput(value = change, script = Codec.p2pkScript(env.me)), "change")
-                    // Change under MIN_CHANGE stays whenever the storage mass allows it; what can't stand goes to the
-                    // miners, with a note. The plan's fee counts it (iOS 1c54aa68, audit 2026-12-10-6 MO8).
-                    var withChange = change >= KachatNames.MIN_CHANGE
-                    if (!withChange && change > 0) {
-                        val (trial, trialEntries) = assemble(inputs, outputs + changeOutput, d.lockTime, d.payload, env)
-                        val m = Mass.storageMass(trial, trialEntries)
-                        if (m != null && m <= KachatNames.MAX_CHANGE_STORAGE_MASS) withChange = true
-                    }
-                    if (withChange) {
-                        outputs.add(changeOutput)
-                    }
-                    val (tx, _) = assemble(inputs, outputs, d.lockTime, d.payload, env)
-                    val feeNow = Mass.networkFee(tx, env.feerate)
-                    if (feeNow <= est) {
-                        if (!withChange && change > 0) {
-                            d.notes.add("no change output: the ${kas(change)} left over goes to the miner")
+                fun fund(countsStorage: Boolean): Last {
+                    var est = 0L
+                    val note = mutableListOf<String>()
+                    for (round in 0 until if (countsStorage) 8 else 5) {
+                        val required = fixedOut + d.priceFee + est
+                        val need = if (required > fixedIn) required - fixedIn else 0
+                        var picked = select(wallet, used, need + KachatNames.TARGET_CHANGE, slots)
+                        var have = picked.sumOf { it.entry.amount }
+                        if (have < need + KachatNames.MIN_CHANGE && need > 0) {
+                            picked = select(wallet, used, need + KachatNames.MIN_CHANGE, slots)
                         }
-                        last = Last(inputs, outputs, change, withChange)
-                        break
+                        have = picked.sumOf { it.entry.amount }
+                        if (fixedIn + have < required) {
+                            val all = wallet.filter { it.outpoint !in used }.sumOf { it.entry.amount }
+                            // "funding inputs fit" only when the KAS is there but the slots can't take it:
+                            // combining coins can fix that, and nothing else (iOS 778a8fc, IOS-075)
+                            val bound = if (slots < wallet.size && fixedIn + all >= required) " (at most $slots funding inputs fit)" else ""
+                            throw Failure(
+                                "${d.op}: insufficient funds: need ${kas(required - fixedIn)} more (outputs ${kas(fixedOut)} + price " +
+                                    "${kas(d.priceFee)} + network fee ~${kas(est)}), ${kas(all)} spendable$bound"
+                            )
+                        }
+                        val inputs = d.inputs.toMutableList()
+                        for (u in picked) {
+                            inputs.add(PlannedInput(utxo = u, unlock = Unlock.P2pk, role = BudgetRole.P2PK, label = "funding (P2PK)"))
+                        }
+                        val change = fixedIn + have - required
+                        val outputs = d.outputs.toMutableList()
+                        val changeOutput = PlannedOutput(TxOutput(value = change, script = Codec.p2pkScript(env.me)), "change")
+                        // Change under MIN_CHANGE stays whenever the storage mass allows it; what can't stand goes to the
+                        // miners, with a note. The plan's fee counts it (iOS 1c54aa68, audit 2026-12-10-6 MO8).
+                        var withChange = change >= KachatNames.MIN_CHANGE
+                        if (!withChange && change > 0) {
+                            val (trial, trialEntries) = assemble(inputs, outputs + changeOutput, d.lockTime, d.payload, env)
+                            val m = Mass.storageMass(trial, trialEntries)
+                            if (m != null && m <= KachatNames.MAX_CHANGE_STORAGE_MASS) withChange = true
+                        }
+                        if (withChange) {
+                            outputs.add(changeOutput)
+                        }
+                        val (tx, entries) = assemble(inputs, outputs, d.lockTime, d.payload, env)
+                        val feeNow = if (countsStorage) Mass.networkFee(tx, entries, env.feerate) else Mass.networkFee(tx, env.feerate)
+                        if (feeNow <= est) {
+                            if (!withChange && change > 0) {
+                                note.add("no change output: the ${kas(change)} left over goes to the miner")
+                            }
+                            return Last(inputs, outputs, change, withChange, est, note)
+                        }
+                        // a little over: change that shrinks for the fee weighs a little more in storage
+                        est = if (countsStorage) feeNow + feeNow / 50 else feeNow
                     }
-                    est = feeNow
+                    throw Failure("${d.op}: fee did not converge")
                 }
-                val l = last ?: throw Failure("${d.op}: fee did not converge")
+                // never refused for the storage mass's part: without the Kaspa for it, the fee is as it was before
+                val l = (if (env.countsStorageMass) runCatching { fund(countsStorage = true) }.getOrNull() else null)
+                    ?: fund(countsStorage = false)
+                d.notes.addAll(l.notes)
                 d.inputs = l.inputs
                 d.outputs = l.outputs
-                networkFee = if (l.withChange) est else est + l.change
+                networkFee = if (l.withChange) l.est else l.est + l.change
             }
             is FeeMode.FromOutput -> {
                 val index = fee.index
@@ -425,10 +433,15 @@ class Builder(val manifest: Manifest) {
                 d.outputs = d.outputs.toMutableList().also {
                     it[index] = it[index].copy(output = it[index].output.withValue(maxOf(if (totalIn > taken) totalIn - taken else 0, 1)))
                 }
-                val (tx, _) = assemble(d.inputs, d.outputs, d.lockTime, d.payload, env)
-                val f = Mass.networkFee(tx, env.feerate)
+                val (tx, entries) = assemble(d.inputs, d.outputs, d.lockTime, d.payload, env)
+                var f = Mass.networkFee(tx, env.feerate)
                 if (fee.cap != null && f > fee.cap) {
                     throw Failure("${d.op}: network fee ${kas(f)} exceeds the contract's maxFee ${kas(fee.cap)}")
+                }
+                if (env.countsStorageMass) {
+                    // within the contract's cap and what this output may be left with
+                    val counted = minOf(Mass.networkFee(tx, entries, env.feerate), fee.cap ?: Long.MAX_VALUE)
+                    if (counted > f && totalIn >= taken + counted && totalIn - taken - counted >= fee.floor) f = counted
                 }
                 if (totalIn < taken + f) throw Failure("${d.op}: inputs do not cover the outputs and the fee")
                 val v = totalIn - taken - f
@@ -452,7 +465,7 @@ class Builder(val manifest: Manifest) {
         )
     }
 
-    private class Last(val inputs: List<PlannedInput>, val outputs: List<PlannedOutput>, val change: Long, val withChange: Boolean)
+    private class Last(val inputs: List<PlannedInput>, val outputs: List<PlannedOutput>, val change: Long, val withChange: Boolean, val est: Long, val notes: List<String>)
 
     // Checks
 
@@ -982,8 +995,10 @@ class Builder(val manifest: Manifest) {
         }
 
         /** `now` for a registration: wall clock - 3 min (the median time lags ~2.2 min), never at
-         * or past the virtual's median time. */
-        fun registerNow(env: Env): Long = minOf(env.wallMs - 180_000L, env.blockTimeMs - 1_000L)
+         * or past the virtual's median time, and never far behind it: the year paid for starts here, so a phone whose clock
+         * is days slow gave a shorter one (iOS 38e3570e, audit 2026-12-28). */
+        fun registerNow(env: Env): Long =
+            maxOf(minOf(env.wallMs - 180_000L, env.blockTimeMs - 1_000L), env.blockTimeMs - 600_000L)
 
         /**
          * The lock time of a renewal (ops.rs `renew_lock_time`, iOS 3ef2ec2): the

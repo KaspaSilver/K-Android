@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">يطلب Trestly من K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">تعذّر تشغيل شيفرة مجمع Trestly في K.</string>
     <string name="kp_trestly_pool_note_kc">بُني وفُحص بشيفرة Trestly نفسها داخل K. إن تحرّك المجمع أولًا وأعطى أقل، يسألك K مجددًا؛ ولا يقبل أبدًا أقل من 99% من هذا السعر.</string>
-    <string name="kp_trestly_site_footer_kc">الموقع الذي يعرضه تبديل العملات المستقرة داخل K، متصلًا بالعنوان الذي تختاره. اتركه فارغًا لاستخدام الافتراضي لهذه الشبكة.</string>
     <string name="kp_trestly_site_kc">موقع Trestly</string>
     <string name="kp_trestly_site_url_kc">رابط موقع Trestly</string>
     <string name="kp_trestly_swap_note_kc">بُني وفُحص بشيفرة Trestly نفسها داخل K. إن تحرّك المجمع أولًا يُعاد التسعير: يمضي فقط بهذا السعر أو أفضل، ويسألك مجددًا إن قلّ، ولا ينزل أبدًا تحت الحد الأدنى للموقع.</string>

@@ -42,7 +42,6 @@
     <string name="pc_report">דווח</string>
     <string name="pc_report_subtitle">דווח על תוכן פוגעני או לא ראוי. פותח אימייל עם ההודעה הזו מצורפת.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">מסתיר את הפוסטים והודעות החדר שלהם, ומונע מהם לתקשר איתך.</string>
     <string name="pc_sender_view_profile_subtitle">הפרופיל שלו: פוסטים, תגובות ועוקבים.</string>
     <string name="pc_sender_send_kaspa_subtitle">שלח Kaspa לכתובת שלהם.</string>
     <string name="pc_sender_copy_address_subtitle">העתק את כתובת ה-Kaspa שלו.</string>

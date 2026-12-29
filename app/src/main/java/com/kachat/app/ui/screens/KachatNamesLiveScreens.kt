@@ -5515,6 +5515,8 @@ fun KachatLiveProfileEditorScreen(
     // The read of the saved profile failed: nothing is known, so nothing may be saved over it; Save stays off until it's
     // read (iOS 1c54aa68, audit 2026-12-10-3 M5: saving empty fields would replace the real profile).
     var readFailed by remember { mutableStateOf(false) }
+    /** The saved profile already shows something. */
+    var hadProfile by remember { mutableStateOf(false) }
     var loadAttempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(loadAttempt) {
         val address = vm?.actions?.myAddress
@@ -5534,6 +5536,7 @@ fun KachatLiveProfileEditorScreen(
             return@LaunchedEffect
         }
         if (p != null) {
+            hadProfile = p.avatar != null || p.banner != null || p.bio != null
             avatarIn = KachatSourceInput.stored(p.avatar, SocialSource.Kind.AVATAR)
             bannerIn = KachatSourceInput.stored(p.banner, SocialSource.Kind.BANNER)
             bioIn = KachatSourceInput.stored(p.bio, SocialSource.Kind.BIO)
@@ -5557,6 +5560,9 @@ fun KachatLiveProfileEditorScreen(
     // runs only when its own lookup changes (iOS onChange), and only fills empty fields, so it
     // can't feed itself.
     fun fillEmpty(input: KachatSourceInput) {
+        // a saved profile: what was left out was left out on purpose (iOS 38e3570e, audit 2026-12-28: it came back as this
+        // opened, and Save wrote it)
+        if (hadProfile) return
         fun fits(kind: SocialSource.Kind) = input.platform in SocialSource.Platform.choices(kind)
         if (avatarIn.isEmpty && fits(SocialSource.Kind.AVATAR)) avatarIn = input
         if (bannerIn.isEmpty && fits(SocialSource.Kind.BANNER)) bannerIn = input

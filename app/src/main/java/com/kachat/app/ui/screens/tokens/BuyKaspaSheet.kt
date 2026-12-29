@@ -59,9 +59,15 @@ object BuyKaspaOffer {
     val offersCrypto: Boolean
         get() = !KaspaNetwork.isTestnet && SwapCoinChoices.everyCoin(includingKaspa = false).isNotEmpty()
 
-    /** Anything to buy Kaspa with here: a funding card's Buy Kaspa shows only then (testnet keeps it, to say why). */
+    /** Anything to buy Kaspa with here: a funding card's Buy Kaspa shows only then (testnet keeps it, to say why, while
+     *  mainnet has something: with K's own exchanges off it said "only available on mainnet", where it isn't either; iOS
+     *  38e3570e, audit 2026-12-28). */
     val offersBuying: Boolean
-        get() = KaspaNetwork.isTestnet || DebitCardBuyOffer.isOffered() || offersCrypto
+        get() = offersBuying(KaspaNetwork.isTestnet, ExchangeAvailability.NATIVE_EXCHANGES, DebitCardBuyOffer.isOffered(), offersCrypto)
+
+    /** Pure. */
+    internal fun offersBuying(isTestnet: Boolean, nativeExchanges: Boolean, cardOffered: Boolean, cryptoOffered: Boolean): Boolean =
+        (isTestnet && nativeExchanges) || cardOffered || cryptoOffered
 }
 
 /** What Buy opens first: the chooser of crypto or debit card (mainnet), or crypto at once. */

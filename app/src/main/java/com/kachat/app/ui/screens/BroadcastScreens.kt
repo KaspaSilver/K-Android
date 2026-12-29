@@ -713,23 +713,40 @@ fun BroadcastChannelScreen(
             bottomSettleRequest++
         }
     }
-    // A mention of you tapped in Profile's bell (iOS d089011f `takeJumpRoute`): once the room has
-    // laid out, to that message, also when this room is already open. Not in the loaded window
-    // (an older message): the room stays as it opened.
-    val pendingMentionJump by PublicChatJumpRoute.pending.collectAsState()
-    LaunchedEffect(channelName, pendingMentionJump, hasPositionedAtLatest, messages.isNotEmpty()) {
-        if (pendingMentionJump == null || !hasPositionedAtLatest || messages.isEmpty()) return@LaunchedEffect
-        val jump = PublicChatJumpRoute.take(channelName) ?: return@LaunchedEffect
-        val targetId = messageWindow.anchorIdByPartId[jump.txId] ?: jump.txId
-        if (messages.none { it.id == targetId }) return@LaunchedEffect
-        delay(300)
-        jumpToReply(jump.txId)
-    }
     // A message the Chats search found (iOS 0cfb9cd4, 03fbc59c `goToFoundMessage`): once the room has laid out, straight to
     // it, however old, from what this phone holds, highlighted - also when this room is already open.
     val foundMessages by rememberUpdatedState(messages)
     val foundListOffset by rememberUpdatedState(listOffset)
     val foundAnchorIds by rememberUpdatedState(messageWindow.anchorIdByPartId)
+    val goToMessage: suspend (String, Boolean) -> Unit = goTo@{ foundId, isMention ->
+        if (!com.kachat.app.services.MessageJumpRoute.wait(3_000) { hasPositionedAtLatest }) return@goTo
+        fun foundIndex(): Int = (foundAnchorIds[foundId] ?: foundId).let { id -> foundMessages.indexOfFirst { it.id == id } }
+        goingToFound = true
+        bottomSettleActive = false
+        try {
+            if (foundIndex() < 0) {
+                val held = broadcastViewModel.showHeldMessage(channelName, foundId)
+                // a mention's own push may have come before the message did
+                com.kachat.app.services.MessageJumpRoute.wait(if (isMention) 4_000 else if (held) 3_000 else 0) { foundIndex() >= 0 }
+                // the longer list lands before a row of it is asked for
+                delay(150)
+            }
+            val index = foundIndex()
+            if (index < 0) {
+                // a mention that never comes leaves the room as it opened
+                if (!isMention) IosToasts.show(com.kachat.app.util.tr(R.string.original_message_not_available), durationMs = IosToastDuration.LONG)
+                return@goTo
+            }
+            bottomSettleActive = false
+            val shownId = foundMessages[index].id
+            listState.scrollToItem(index + foundListOffset)
+            highlightedMessageId = shownId
+            delay(1200)
+            if (highlightedMessageId == shownId) highlightedMessageId = null
+        } finally {
+            goingToFound = false
+        }
+    }
     LaunchedEffect(channelName) {
         com.kachat.app.services.MessageJumpRoute.pending.collect { waiting ->
             if (waiting == null) return@collect
@@ -738,31 +755,16 @@ fun BroadcastChannelScreen(
                     com.kachat.app.util.MessageProtocol.normalizeChannelName(it.name) ==
                     com.kachat.app.util.MessageProtocol.normalizeChannelName(channelName)
             } ?: return@collect
-            if (!com.kachat.app.services.MessageJumpRoute.wait(3_000) { hasPositionedAtLatest }) return@collect
-            fun foundIndex(): Int = (foundAnchorIds[foundId] ?: foundId).let { id -> foundMessages.indexOfFirst { it.id == id } }
-            goingToFound = true
-            bottomSettleActive = false
-            try {
-                if (foundIndex() < 0) {
-                    val held = broadcastViewModel.showHeldMessage(channelName, foundId)
-                    com.kachat.app.services.MessageJumpRoute.wait(if (held) 3_000 else 0) { foundIndex() >= 0 }
-                    // the longer list lands before a row of it is asked for
-                    delay(150)
-                }
-                val index = foundIndex()
-                if (index < 0) {
-                    IosToasts.show(com.kachat.app.util.tr(R.string.original_message_not_available), durationMs = IosToastDuration.LONG)
-                    return@collect
-                }
-                bottomSettleActive = false
-                val shownId = foundMessages[index].id
-                listState.scrollToItem(index + foundListOffset)
-                highlightedMessageId = shownId
-                delay(1200)
-                if (highlightedMessageId == shownId) highlightedMessageId = null
-            } finally {
-                goingToFound = false
-            }
+            goToMessage(foundId, false)
+        }
+    }
+    // A mention of you tapped in Profile's bell (iOS d089011f `takeJumpRoute`), also when this room is already open: to that
+    // message, from this phone's own copy or once it's in when it isn't in the loaded window (iOS 38e3570e `goToMention`).
+    LaunchedEffect(channelName) {
+        PublicChatJumpRoute.pending.collect { waiting ->
+            if (waiting == null) return@collect
+            val jump = PublicChatJumpRoute.take(channelName) ?: return@collect
+            goToMessage(jump.txId, true)
         }
     }
 
@@ -859,7 +861,7 @@ fun BroadcastChannelScreen(
         for (at in longArrayOf(250L, 600L, 1_100L)) {
             delay(at - elapsed)
             elapsed = at
-            if (!bottomSettleActive || keepInPlaceId != null || pendingMentionJump != null ||
+            if (!bottomSettleActive || keepInPlaceId != null || goingToFound ||
                 highlightedMessageId != null || composerFocused || listState.isScrollInProgress ||
                 settleTargetIndex < 0
             ) continue
@@ -1132,6 +1134,7 @@ fun BroadcastChannelScreen(
                         onCancel = {
                             broadcastViewModel.cancelEditing()
                             broadcastViewModel.setMessageText("")
+                            broadcastViewModel.bringBackTextBeforeEdit(channelName)
                         },
                     )
                 }
@@ -2999,7 +3002,7 @@ private fun RoomSenderActionsSheet(
             add(
                 com.kachat.app.ui.components.FloatingActionItem(
                     stringResource(R.string.pc_block_name, displayName), Icons.Default.Block,
-                    hint = stringResource(R.string.pc_block_subtitle), isDestructive = true, showsHint = true, action = onBlock,
+                    hint = stringResource(R.string.s561_block_hint), isDestructive = true, showsHint = true, action = onBlock,
                 )
             )
         }

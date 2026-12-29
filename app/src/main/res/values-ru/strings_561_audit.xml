@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">Не удалось повторно получить платежи от индексатора. Уже восстановленные сообщения сохранены; попробуйте снова при лучшем подключении.</string>
+    <string name="s561_removed_from_group">Вас удалили из группового чата</string>
+    <string name="s561_end_round_question">Закончить этот раунд?</string>
+    <string name="s561_end_round_note">Счёт не сохранится.</string>
+    <string name="s561_end_round">Закончить раунд</string>
+    <string name="s561_keep_playing">Играть дальше</string>
+    <string name="s561_block_hint">Скрывает чат с ними, их посты и сообщения в комнатах и не даёт им взаимодействовать с вами.</string>
+    <string name="s561_trestly_site_footer">Сайт, который Trestly показывает в Kaspa Hub, подключённый к выбранному адресу. Оставьте пустым для значения по умолчанию этой сети.</string>
+    <string name="s561_share_cut">Помещается не больше %1$s символов, поэтому конец обрезан.</string>
+</resources>

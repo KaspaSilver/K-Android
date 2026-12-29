@@ -42,7 +42,6 @@
     <string name="pc_report">Bildir</string>
     <string name="pc_report_subtitle">Kötüye kullanım ya da rahatsız edici içeriği bildir. Bu mesajın ekli olduğu bir e-posta açar.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Gönderilerini ve oda mesajlarını gizler, seninle etkileşime girmesini engeller.</string>
     <string name="pc_sender_view_profile_subtitle">Profili: gönderiler, yanıtlar ve takipçiler.</string>
     <string name="pc_sender_send_kaspa_subtitle">Adresine Kaspa gönder.</string>
     <string name="pc_sender_copy_address_subtitle">Kaspa adresini kopyala.</string>

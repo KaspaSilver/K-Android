@@ -812,11 +812,12 @@ class InheritanceManager @Inject constructor(
         keep(firstMoves.first)
         if (knownOnly) return@withContext complete
         val rest = dayOf.keys.filter { it !in first }
-        val used = network.everUsed(rest)
+        // remembered between looks: a long limit is thousands of addresses, each counted by the server (iOS 38e3570e)
+        val used = network.everUsedRemembered(rest, owner)
         var asked = if (used == null) {
             complete = false
             emptyList()
-        } else rest.filter { it.lowercase() in used }
+        } else rest.filter { it.lowercase() in used }.sortedByDescending { dayOf[it] ?: 0 }
         if (asked.size > 100) {
             asked = asked.take(100)
             complete = false

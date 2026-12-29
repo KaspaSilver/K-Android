@@ -336,10 +336,11 @@ data class KaspaGiftOutcome(
     /**
      * When it was opened: its block's time, else the accepting block's. Accepted, but the server left its time out: not now, or
      * an opening of weeks ago was a new message in Chats (owner, 2026-12-28); a gift whose time is up at [expiresAt] was opened
-     * by then.
+     * by then. One this phone just sent ([justSentHere]) is now (iOS 38e3570e, a gift come home or opened here too).
      */
-    fun openedAt(expiresAt: Long, now: Long = System.currentTimeMillis()): Long =
-        listOfNotNull(atMs, acceptedAtMs).firstOrNull { it > GiftRequestChat.EPOCH_FLOOR_MS } ?: if (isAccepted) minOf(now, expiresAt) else now
+    fun openedAt(expiresAt: Long, now: Long = System.currentTimeMillis(), justSentHere: Boolean = false): Long =
+        listOfNotNull(atMs, acceptedAtMs).firstOrNull { it > GiftRequestChat.EPOCH_FLOOR_MS }
+            ?: if (isAccepted && !justSentHere) minOf(now, expiresAt) else now
 }
 
 /** What became of a gift, from its address's history. Pure. */

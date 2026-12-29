@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">无法从索引器重新获取付款。已恢复的消息已保留；请在网络更好时重试。</string>
+    <string name="s561_removed_from_group">你已被移出群聊</string>
+    <string name="s561_end_round_question">结束本局？</string>
+    <string name="s561_end_round_note">本局得分不会保留。</string>
+    <string name="s561_end_round">结束本局</string>
+    <string name="s561_keep_playing">继续玩</string>
+    <string name="s561_block_hint">隐藏对方的聊天、帖子和房间消息，并阻止对方与你互动。</string>
+    <string name="s561_trestly_site_footer">Trestly 在 Kaspa Hub 中显示的网站，连接到你选择的地址。留空则使用此网络的默认值。</string>
+    <string name="s561_share_cut">只能容纳前 %1$s 个字符，后面的已被截去。</string>
+</resources>

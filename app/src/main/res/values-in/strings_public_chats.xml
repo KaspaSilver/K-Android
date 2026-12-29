@@ -42,7 +42,6 @@
     <string name="pc_report">Laporkan</string>
     <string name="pc_report_subtitle">Laporkan konten yang kasar atau tidak pantas. Membuka email dengan pesan ini terlampir.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Menyembunyikan postingan dan pesan ruang mereka, dan menghentikan mereka berinteraksi dengan Anda.</string>
     <string name="pc_sender_view_profile_subtitle">Profilnya: postingan, balasan, dan pengikut.</string>
     <string name="pc_sender_send_kaspa_subtitle">Kirim Kaspa ke alamat mereka.</string>
     <string name="pc_sender_copy_address_subtitle">Salin alamat Kaspa mereka.</string>

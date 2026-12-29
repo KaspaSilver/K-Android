@@ -347,15 +347,17 @@ class KaspaGiftTest {
     fun `an opening is dated by the chain, never now once it was accepted`() {
         val now = 1_798_000_000_000L
         val ends = now - 86_400_000L
-        fun opened(at: Long?, accepted: Long?, isAccepted: Boolean, expiresAt: Long = ends) = KaspaGiftOutcome(
+        fun opened(at: Long?, accepted: Long?, isAccepted: Boolean, expiresAt: Long = ends, justSentHere: Boolean = false) = KaspaGiftOutcome(
             KaspaGift.Entry.OPEN, 1L, wentHome = false, isOurs = false, atMs = at, acceptedAtMs = accepted, isAccepted = isAccepted,
-        ).openedAt(expiresAt, now)
+        ).openedAt(expiresAt, now, justSentHere)
         assertEquals(now - 5L, opened(now - 5L, now - 4L, true))
         assertEquals(now - 4L, opened(0L, now - 4L, true))
         assertEquals(now - 4L, opened(null, now - 4L, true))
         assertEquals(ends, opened(null, null, true))
         assertEquals(now, opened(null, null, true, expiresAt = now + 5L))
         assertEquals(now, opened(0L, null, false))
+        // one this phone just sent is now
+        assertEquals(now, opened(null, null, true, justSentHere = true))
     }
 
     /** iOS 9eb1c52b: 0.6 KAS showed as waiting for three gifts long over, before any had been read. */

@@ -837,7 +837,15 @@ class KaPostsScheduledStore @Inject constructor(
                 }
                 // Rejected because it is already on chain (the indexer sent it after all, and its
                 // answer never reached the phone): that's a post that went out (iOS 369794e).
-                if (chainReader.fetch(entry.txId) != null) {
+                // Just sent, it's in a mempool or a coin of its is gone before the chain can show it (iOS 38e3570e, audit
+                // 2026-12-28: marked Failed): not known yet, so it's looked at again, for an hour.
+                var goneOut = hasGoneOut(entry, wallet)
+                if (goneOut != true && chainReader.fetch(entry.txId) != null) goneOut = true
+                if (looksAgain(goneOut, entry.notBeforeMs, System.currentTimeMillis())) {
+                    Log.i(TAG, "Scheduled post rejected, not settled yet: looked at again")
+                    return@withContext
+                }
+                if (goneOut == true) {
                     update(entry.copy(status = KaPostScheduledEntry.STATUS_SUBMITTED, submittedAtMs = System.currentTimeMillis()), wallet)
                 } else {
                     Log.w(TAG, "Scheduled post rejected", e)
@@ -974,6 +982,11 @@ class KaPostsScheduledStore @Inject constructor(
         private const val KEY_PREFIX = "scheduled_"
 
         private fun key(wallet: String) = "$KEY_PREFIX${wallet.replace(":", "_")}"
+
+        /** Whether a rejected post nothing is known about ([hasGoneOut] null) is looked at again rather than failed: for an
+         *  hour from its time (iOS 38e3570e). Pure. */
+        internal fun looksAgain(goneOut: Boolean?, notBeforeMs: Long, nowMs: Long): Boolean =
+            goneOut == null && nowMs - notBeforeMs < 3_600_000L
 
         /** Whether every coin of [spentOutpoints] is still in [listed] (iOS 5d9bb760 `hasGoneOut`). */
         internal fun coinsStillUnspent(spentOutpoints: List<String>, listed: List<UtxoEntry>): Boolean {

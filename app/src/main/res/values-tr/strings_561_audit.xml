@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">Ödemeler indeksleyiciden yeniden alınamadı. Kurtarılan mesajlar korundu; daha iyi bir bağlantıyla tekrar deneyin.</string>
+    <string name="s561_removed_from_group">Grup sohbetinden çıkarıldın</string>
+    <string name="s561_end_round_question">Bu tur bitirilsin mi?</string>
+    <string name="s561_end_round_note">Puanı kaydedilmeyecek.</string>
+    <string name="s561_end_round">Turu Bitir</string>
+    <string name="s561_keep_playing">Oynamaya Devam Et</string>
+    <string name="s561_block_hint">Sohbetini, gönderilerini ve oda mesajlarını gizler, seninle etkileşime girmesini engeller.</string>
+    <string name="s561_trestly_site_footer">Trestly\'nin Kaspa Hub\'da gösterdiği site, seçtiğiniz adrese bağlı. Bu ağın varsayılanı için boş bırakın.</string>
+    <string name="s561_share_cut">Yalnızca ilk %1$s karakter sığıyor, bu yüzden sonu kesildi.</string>
+</resources>

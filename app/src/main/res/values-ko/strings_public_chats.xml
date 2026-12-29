@@ -42,7 +42,6 @@
     <string name="pc_report">신고</string>
     <string name="pc_report_subtitle">악의적이거나 부적절한 콘텐츠를 신고합니다. 이 메시지를 첨부한 이메일이 열립니다.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">상대의 게시물과 방 메시지를 숨기고 나와 상호작용하지 못하게 합니다.</string>
     <string name="pc_sender_view_profile_subtitle">프로필: 게시물, 답글, 팔로워.</string>
     <string name="pc_sender_send_kaspa_subtitle">상대방의 주소로 Kaspa를 보냅니다.</string>
     <string name="pc_sender_copy_address_subtitle">상대의 Kaspa 주소를 복사합니다.</string>

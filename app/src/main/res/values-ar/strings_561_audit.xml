@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">تعذّر جلب المدفوعات من المفهرس مرة أخرى. تم الاحتفاظ بالرسائل التي تمت استعادتها؛ حاول مرة أخرى باتصال أفضل.</string>
+    <string name="s561_removed_from_group">أُزلت من الدردشة الجماعية</string>
+    <string name="s561_end_round_question">إنهاء هذه الجولة؟</string>
+    <string name="s561_end_round_note">لن تُحفظ نتيجتها.</string>
+    <string name="s561_end_round">إنهاء الجولة</string>
+    <string name="s561_keep_playing">متابعة اللعب</string>
+    <string name="s561_block_hint">يخفي محادثتهم ومنشوراتهم ورسائلهم في الغرف، ويمنعهم من التفاعل معك.</string>
+    <string name="s561_trestly_site_footer">الموقع الذي يعرضه Trestly في Kaspa Hub، متصلًا بالعنوان الذي تختاره. اتركه فارغًا لاستخدام الافتراضي لهذه الشبكة.</string>
+    <string name="s561_share_cut">لا يتسع إلا لأول %1$s حرف، لذلك قُطعت النهاية.</string>
+</resources>

@@ -410,6 +410,10 @@ internal fun makeTrestlyWebView(
         return port == provider.allowedPort
     }
 
+    /** Trestly's card purchase, which K shows only where it offers card buying. */
+    fun isRefusedCardPurchase(url: Uri?): Boolean = isTrestly(url) && isTrestlyCardPurchasePath(url?.path) &&
+        !com.kachat.app.services.ExchangeAvailability.allows(com.kachat.app.services.ExchangeAvailability.Feature.CARD_BUY)
+
     fun openOutside(url: Uri) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -426,13 +430,26 @@ internal fun makeTrestlyWebView(
             val url = request.url
             // Trestly's card purchase only where K offers card buying (nowhere since App Review 3.1.5(iii), iOS audit
             // 2026-12-19): the site linking to it doesn't bring it into K
-            val path = url.path?.lowercase().orEmpty()
-            if (request.isForMainFrame && isTrestly(url) && (path == "/buy" || path.startsWith("/buy/") || path.startsWith("/buy-api")) &&
-                !com.kachat.app.services.ExchangeAvailability.allows(com.kachat.app.services.ExchangeAvailability.Feature.CARD_BUY)
-            ) return true
+            if (request.isForMainFrame && isRefusedCardPurchase(url)) return true
             if (!request.isForMainFrame || isTrestly(url) || url.scheme == "about") return false
             if (request.hasGesture() && !request.isRedirect && url.scheme?.lowercase() == "https") openOutside(url)
             return true
+        }
+
+        /** The site moves between its own pages with `history.pushState`, which never asks [shouldOverrideUrlLoading]: its
+         *  address is watched too, and the page goes back (iOS 38e3570e `keepOffCardPurchase`, audit 2026-12-28 M4). */
+        override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) {
+            super.doUpdateVisitedHistory(v, url, isReload)
+            if (!isRefusedCardPurchase(url?.let(Uri::parse))) return
+            v.stopLoading()
+            // once this entry is in the history
+            v.post {
+                if (!isRefusedCardPurchase(v.url?.let(Uri::parse))) return@post
+                val history = v.copyBackForwardList()
+                val back = history.takeIf { it.currentIndex > 0 }?.getItemAtIndex(history.currentIndex - 1)?.url
+                if (back != null && !isRefusedCardPurchase(Uri.parse(back))) v.goBack()
+                else v.loadUrl("https://${provider.allowedHost}:${provider.allowedPort}/")
+            }
         }
 
         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -488,6 +505,13 @@ internal fun makeTrestlyWebView(
     reloader?.startUrl = startUrl
     view.loadUrl(startUrl)
     return view
+}
+
+/** Trestly's card purchase page, at the top of the site or under a language ("/de/buy") (iOS 38e3570e). Pure. */
+internal fun isTrestlyCardPurchasePath(path: String?): Boolean {
+    val parts = path.orEmpty().lowercase().split("/").filter { it.isNotEmpty() }
+    val page = (if (parts.firstOrNull()?.length == 2) parts.getOrNull(1) else parts.firstOrNull()) ?: return false
+    return page == "buy" || page.startsWith("buy-api")
 }
 
 /**

@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly asks K to</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly\'s pool code couldn\'t start in K.</string>
     <string name="kp_trestly_pool_note_kc">Built and checked by Trestly\'s own code inside K. If the pool moves first and gives less, K asks you again; it never takes below 99% of this quote.</string>
-    <string name="kp_trestly_site_footer_kc">The site Swap Stablecoins shows inside K, connected to the address you choose. Leave it blank for this network\'s default.</string>
     <string name="kp_trestly_site_kc">Trestly Site</string>
     <string name="kp_trestly_site_url_kc">Trestly Site URL</string>
     <string name="kp_trestly_swap_note_kc">Built and checked by Trestly\'s own code inside K. If the pool moves first, it quotes again: it goes ahead only at this quote or better, asks you again for less, and never goes below the site\'s minimum.</string>

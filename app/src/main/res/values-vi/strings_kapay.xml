@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly yêu cầu K</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Mã pool của Trestly không thể khởi động trong K.</string>
     <string name="kp_trestly_pool_note_kc">Được tạo và kiểm tra bởi chính mã của Trestly trong K. Nếu pool thay đổi trước và cho ít hơn, K sẽ hỏi lại; không bao giờ dưới 99% mức báo giá này.</string>
-    <string name="kp_trestly_site_footer_kc">Trang mà Hoán đổi stablecoin hiển thị trong K, kết nối với địa chỉ bạn chọn. Để trống để dùng mặc định của mạng này.</string>
     <string name="kp_trestly_site_kc">Trang Trestly</string>
     <string name="kp_trestly_site_url_kc">URL trang Trestly</string>
     <string name="kp_trestly_swap_note_kc">Được tạo và kiểm tra bởi chính mã của Trestly trong K. Nếu pool thay đổi trước, giá sẽ được tính lại: chỉ tiếp tục ở giá này hoặc tốt hơn, hỏi lại nếu thấp hơn và không bao giờ dưới mức tối thiểu của trang.</string>

@@ -152,6 +152,8 @@ class GroupRepository @Inject constructor(
     private val notificationCenter: com.kachat.app.services.GlobalNotificationCenterStore,
     private val chatRequestStore: ChatRequestStore,
     private val pushState: PushState,
+    /** Reactions to your messages, counted as unread (iOS 5455cd09). */
+    private val unreadReactions: com.kachat.app.services.UnreadReactions,
     /** Quantum-safe groups: members' published keys (iOS QuantumSafeKeyDirectory). */
     private val quantumSafeKeys: com.kachat.app.services.quantumsafe.QuantumSafeKeyService,
 ) {
@@ -284,6 +286,18 @@ class GroupRepository @Inject constructor(
         val marker = GroupLateUnread.readMarker(previous, newest, System.currentTimeMillis())
         database.groupDao().markGroupRead(groupId, walletAddress, marker)
         updateLateUnread(walletAddress) { it - groupId }
+        unreadReactions.read(walletAddress, com.kachat.app.services.UnreadReactions.Place.group(groupId))
+    }
+
+    /** Counts a member's reaction as unread when it's on a message of yours (iOS 5455cd09 `countReaction`). */
+    private suspend fun countReaction(owner: String, groupId: String, target: String, reactor: String, txId: String, at: Long, isAdded: Boolean) {
+        if (reactor == owner || !unreadReactions.isNew(owner, txId, at)) return
+        val message = database.groupDao().getMessage(target, owner)?.takeIf { it.groupId == groupId } ?: return
+        if (!message.isOutgoing && message.senderAddress != owner) return
+        unreadReactions.note(
+            owner, com.kachat.app.services.UnreadReactions.Place.group(groupId), target, reactor, txId, at,
+            isAdded = isAdded, isOnScreen = notificationHelper.isViewingGroup(groupId),
+        )
     }
 
     /** Forces a group back to "unread" - clears lastReadAt, the same state as never opened. */
@@ -591,7 +605,8 @@ class GroupRepository @Inject constructor(
                     hiddenMembersIn(groupId),
                     // Late arrivals under the read marker count too (iOS 46bde0ad, audit
                     // 2026-12-01-3 C2).
-                    lateUnreadFor(address, groupId),
+                    // and reactions to your messages, not looked at yet (iOS 5455cd09)
+                    combine(lateUnreadFor(address, groupId), unreadReactions.changesOf(address)) { late, _ -> late },
                 ) { latest, unread, hidden, late ->
                     val decrypted = latest?.let {
                         val bag = groupSecretStore.loadBag(address, groupId)
@@ -615,7 +630,7 @@ class GroupRepository @Inject constructor(
                     // A group never opened and not created by us counts as at least 1, covering
                     // "added to a new group, no messages yet".
                     val count = if (lastReadAt == null && !isAdmin) maxOf(units, 1) else units
-                    GroupSummary(decrypted, count)
+                    GroupSummary(decrypted, count + unreadReactions.count(address, com.kachat.app.services.UnreadReactions.Place.group(groupId), leavingOut = hidden))
                 }.flowOn(Dispatchers.Default)
             }
         }
@@ -999,6 +1014,52 @@ class GroupRepository @Inject constructor(
         }
     }
 
+    // ---- Removed from a group (iOS 38e3570e `groupRemovals`, MESSAGING.md "Removed from a group", audit 2026-12-28 M10) ----
+
+    private val removalsRevision = MutableStateFlow(0)
+
+    /** The admin took this account out: nothing sent there can be read any more. */
+    fun isRemoved(group: GroupEntity): Boolean {
+        val epoch = groupSecretStore.loadRemovals(group.walletAddress)[PendingGroupInvite.key(group.groupId, group.adminXOnlyPubKeyHex)]
+        return epoch != null && epoch > group.currentEpoch
+    }
+
+    /** The groups this account was taken out of. */
+    fun getRemovedGroups(): Flow<Set<String>> =
+        combine(getGroups(), removalsRevision) { groups, _ -> groups.filter(::isRemoved).mapTo(HashSet()) { it.groupId } }
+            .flowOn(Dispatchers.Default)
+
+    private fun refuseIfRemoved(group: GroupEntity) {
+        if (isRemoved(group)) throw IllegalStateException(context.getString(com.kachat.app.R.string.s561_removed_from_group))
+    }
+
+    private suspend fun applyRemoval(payload: GroupCipher.GroupRemovedPayload, walletAddress: String) {
+        if (!payload.member.equals(walletAddress, ignoreCase = true) || !GroupCipher.verifyRemovedPayload(payload)) return
+        val groupId = payload.groupId.lowercase()
+        val key = PendingGroupInvite.key(groupId, payload.adminSigningPub)
+        // only that group's own admin, or the one whose invite waits here
+        val held = database.groupDao().getGroup(groupId, walletAddress)
+            ?.takeIf { it.adminXOnlyPubKeyHex.equals(payload.adminSigningPub, ignoreCase = true) }
+        if (held == null && groupSecretStore.loadInvites(walletAddress).none { it.id == key }) return
+        if (!groupSecretStore.noteRemoval(walletAddress, key, payload.epoch)) return
+        if (held != null && payload.epoch > held.currentEpoch) {
+            insertGroupSystemMessage(groupId, walletAddress, "You were removed from the group chat", stableKey = "removed_${payload.epoch}")
+        }
+        // off the push watch list, as a silenced group
+        removalsRevision.update { it + 1 }
+        inviteStateChanged()
+    }
+
+    /** Tells a removed member so, sealed as the group they were in was ([quantumSafe]): taking out the one member with no
+     *  published key is what turns a group quantum-safe, and a box to them was refused, so they never heard. */
+    private suspend fun sendRemovedControlMessage(groupId: String, epoch: Long, address: String, adminPrivateKey: ByteArray, quantumSafe: Boolean, owner: String) {
+        val recipientXOnlyPub = xOnlyPubKeyOrNull(address) ?: throw IllegalArgumentException("Invalid address")
+        val payload = GroupCipher.buildSignedRemovedPayload(
+            groupId.hexToByteArray(), epoch, address, Schnorr.publicKeyXOnly(adminPrivateKey), adminPrivateKey)
+        sendControlPayload(GroupCipher.removedPayloadToJson(payload), recipientXOnlyPub, adminPrivateKey, owner,
+            groupId = groupId.takeIf { quantumSafe })
+    }
+
     // ---- Keys owed to members (iOS 1c54aa68 `groupRootOwed`, audit 2026-12-10-5 M5) ----
 
     /** Bumped when what's owed changes, so Group Info's "Not delivered" reads it again. */
@@ -1123,6 +1184,9 @@ class GroupRepository @Inject constructor(
         val privateKey = walletManager.getPrivateKeyBytes()
         val roster = membersOf(entity)
 
+        // never beside a change that's sending keys: some phones would get the old name last (iOS 38e3570e, audit 2026-12-28)
+        beginMemberChange(groupId)
+        try {
         val updatedEntity = entity.copy(name = newName)
         database.groupDao().upsertGroup(updatedEntity)
         if (entity.name != newName) {
@@ -1142,6 +1206,9 @@ class GroupRepository @Inject constructor(
         }
         if (failures > 0) {
             throw IllegalStateException("Renamed, but $failures member(s) may not have received the update yet.")
+        }
+        } finally {
+            memberChangesInFlight.remove(groupId)
         }
     }
 
@@ -1313,6 +1380,9 @@ class GroupRepository @Inject constructor(
         val groupIdBytes = groupId.hexToByteArray()
 
         val previousRoster = membersOf(entity)
+        // whoever never joined isn't told they're out: it rang as an invite (iOS 38e3570e, audit 2026-12-28)
+        val memberStatuses = groupSecretStore.loadMemberStatuses(walletAddress)[groupId].orEmpty()
+        val joined = previousRoster.map { it.address }.filterTo(HashSet()) { (memberStatuses[it] ?: GroupMemberStatus.JOINED) == GroupMemberStatus.JOINED }
         val roster = previousRoster.toMutableList()
         mutateRoster(roster)
 
@@ -1370,6 +1440,18 @@ class GroupRepository @Inject constructor(
         }
         // Another account is signed in now: nothing more goes out for this one (D2).
         sendErrors.firstOrNull { it is GroupSendAccountChangedException }?.let { throw it }
+        // Whoever this took out is told, last: the keys of those who stay come first.
+        val staying = roster.mapTo(HashSet()) { it.address }
+        for (gone in previousRoster) {
+            if (gone.address in staying || gone.address !in joined || gone.address == walletAddress) continue
+            try {
+                sendRemovedControlMessage(groupId, newEpoch, gone.address, privateKey, wasQuantumSafe, walletAddress)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("GroupRepository", "Removal notice not sent", e)
+            }
+        }
         // A newly-added member should also receive the current group photo (root doesn't carry it).
         // Not when every send just failed the same way; a failure is said, not dropped (audit 2026-12-10-5 L5).
         var photoError: Exception? = null
@@ -1418,6 +1500,7 @@ class GroupRepository @Inject constructor(
         database.messageEditDao().deleteAllForGroup(groupId, walletAddress)
         database.groupDao().deleteGroup(groupId, walletAddress)
         forgetGroupHistoryRecords(walletAddress, groupId)
+        unreadReactions.read(walletAddress, com.kachat.app.services.UnreadReactions.Place.group(groupId))
         // Its lanes' walk marks go too: joined again later, its history is walked from the start.
         deepBackfilledGroupKeys.removeWhere(walletAddress) { it.startsWith("gcomm|$groupId|") }
         // Tombstone it so discovery/recovery never re-adds it, and publish an on-chain delete
@@ -1523,7 +1606,7 @@ class GroupRepository @Inject constructor(
         }
         owner?.let(::refuseIfAccountChanged)
         val walletAddress = walletManager.getAddress()
-        database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
+        refuseIfRemoved(database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group."))
         val isPhoto = mimeType.lowercase().startsWith("image/")
         val noteId = com.kachat.app.util.VoicePartTag.newGroupId()
         val contents = parts.mapIndexed { offset, data ->
@@ -1758,7 +1841,7 @@ class GroupRepository @Inject constructor(
 
     private suspend fun sealGroupMessage(text: String, groupId: String, walletAddress: String): SealedGroupMessage {
         refuseIfAccountChanged(walletAddress)
-        database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
+        refuseIfRemoved(database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group."))
         // Reserve the next counter BEFORE building/sending, atomically against every other send
         // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
         // itself later fails, and the bag it returns is the one to encrypt under.
@@ -1890,7 +1973,7 @@ class GroupRepository @Inject constructor(
      */
     suspend fun sendGroupReaction(targetTxId: String, groupId: String, emoji: String, action: String) {
         val walletAddress = walletManager.getAddress()
-        database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
+        refuseIfRemoved(database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group."))
 
         // Written at once, before waiting for the group messages sent before it: the pill no longer
         // waits on their network submit (audit 2026-12-07 M1).
@@ -1983,7 +2066,7 @@ class GroupRepository @Inject constructor(
         val clean = text.trim()
         if (clean.isEmpty()) return
         val walletAddress = walletManager.getAddress()
-        database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
+        refuseIfRemoved(database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group."))
         // only a message of this very group (iOS 7d1617b9, audit 2026-12-04 H2)
         if (database.groupDao().getMessage(targetTxId, walletAddress).let { it != null && it.groupId != groupId }) return
         val now = System.currentTimeMillis()
@@ -2420,6 +2503,7 @@ class GroupRepository @Inject constructor(
                 } else {
                     database.reactionDao().deleteReaction(reaction.targetTxId, walletAddress, senderAddress)
                 }
+                countReaction(walletAddress, group.groupId, reaction.targetTxId, senderAddress, txId, blockTimestamp, isAdded = reaction.action == "add")
                 markGroupTxCompleted(walletAddress, txId)
                 return
             }
@@ -2930,6 +3014,11 @@ class GroupRepository @Inject constructor(
                 ?.let { joinGroupInvite(walletAddress, it) }
             return
         }
+        val removed = GroupCipher.removedPayloadFromJson(plaintext)
+        if (removed != null && removed.type == "gctl_removed") {
+            applyRemoval(removed, walletAddress)
+            return
+        }
         // An admin-set group photo — apply ONLY if signed by THIS group's known admin.
         val photo = GroupCipher.photoPayloadFromJson(plaintext)
         if (photo != null && photo.type == "gctl_photo") {
@@ -3067,8 +3156,10 @@ class GroupRepository @Inject constructor(
             } else {
                 combine(inviteRevision, database.groupDao().getGroups(address)) { _, groups ->
                     val held = groups.map { it.groupId }.toSet()
+                    val removals = groupSecretStore.loadRemovals(address)
                     groupSecretStore.loadInvites(address)
-                        .filter { it.rejected != true && it.groupId !in held }
+                        // taken out again before answering
+                        .filter { it.rejected != true && it.groupId !in held && (removals[it.id] ?: 0L) <= it.latest.epoch }
                         .sortedByDescending { it.invitedAt }
                 }.flowOn(Dispatchers.Default)
             }

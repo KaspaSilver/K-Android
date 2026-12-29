@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly, K\'den şunu istiyor:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly\'nin havuz kodu K\'de başlatılamadı.</string>
     <string name="kp_trestly_pool_note_kc">K içinde Trestly\'nin kendi koduyla oluşturulup kontrol edildi. Havuz önce değişip daha az verirse K tekrar sorar; bu teklifin %99\'unun altını asla kabul etmez.</string>
-    <string name="kp_trestly_site_footer_kc">Stablecoin Takası\'nın K içinde gösterdiği site, seçtiğiniz adrese bağlı. Bu ağın varsayılanı için boş bırakın.</string>
     <string name="kp_trestly_site_kc">Trestly Sitesi</string>
     <string name="kp_trestly_site_url_kc">Trestly Site URL\'si</string>
     <string name="kp_trestly_swap_note_kc">K içinde Trestly\'nin kendi koduyla oluşturulup kontrol edildi. Havuz önce değişirse yeniden fiyat verir: yalnızca bu fiyat veya daha iyisiyle devam eder, daha azı için tekrar sorar ve sitenin minimumunun altına asla inmez.</string>

@@ -539,7 +539,7 @@ class KaspaGiftManager @Inject constructor(
         } ?: return known
         // a spend not in a block yet reads 0: now, so "Your gift has returned" isn't lost to a 1970 date (iOS 7d3fc478, audit
         // 2026-12-07-2 L1)
-        val at = GiftRequestChat.datedOrNow(outcome.atMs ?: 0L)
+        val at = outcome.openedAt(gift.expiresAt, justSentHere = synchronized(lock) { recentlySent(address) } != null)
         // whoever gave it joins Chats, with the gift in it, so a thank-you is one tap away (iOS 0e2946a6, owner 2026-12-07):
         // filed once the chain says this account got it, so a lost answer still files it and a lost race never does; read,
         // with no banner, since the opener did it (iOS 7d3fc478, audit 2026-12-07-2 L2). The giver is in the gift's own script.
@@ -557,7 +557,7 @@ class KaspaGiftManager @Inject constructor(
         // its push (`gift_opened`) already said so (once: a gift already over never gets here)
         if (!wentHome && !outcome.isOurs && isOwnGift) {
             giftLinkWatch.get().announceOpened(
-                GiftLinkWatch.GIFT, outcome.txId.orEmpty(), outcome.opener, outcome.sompi, outcome.openedAt(gift.expiresAt), owner = owner,
+                GiftLinkWatch.GIFT, outcome.txId.orEmpty(), outcome.opener, outcome.sompi, at, owner = owner,
             )
         }
         // its time ran out and it came home (owner, 2026-12-05; iOS e15d1503): in the bell, and as a banner while it's news,

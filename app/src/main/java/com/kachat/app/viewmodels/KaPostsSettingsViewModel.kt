@@ -30,6 +30,7 @@ class KaPostsSettingsViewModel @Inject constructor(
     private val settings: AppSettingsRepository,
     private val walletManager: WalletManager,
     private val priceRepository: KasPriceRepository,
+    private val chatRepository: com.kachat.app.repository.ChatRepository,
 ) : ViewModel() {
 
     /** The KaPost indexer the app runs on (KaChat's own indexer): null while it loads, blank on
@@ -60,7 +61,9 @@ class KaPostsSettingsViewModel @Inject constructor(
     /** How many accounts are muted and blocked in Posts, for Settings > Chats & Posts' two rows (iOS
      *  a512e744 `PostsSettingsSections`): read here so the page doesn't start a whole Posts view model. */
     val kaPostsMutedCount: StateFlow<Int> = moderationCount(settings::kapostsMuted)
-    val kaPostsBlockedCount: StateFlow<Int> = moderationCount(settings::kapostsBlocked)
+    /** The rejected of private chats among them: one list (iOS 38e3570e `blockedAddresses`, audit 2026-12-28 M2). */
+    val kaPostsBlockedCount: StateFlow<Int> = chatRepository.chatRequestStateFlow().map { it.blocked.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun moderationCount(read: (String) -> Flow<Set<String>>): StateFlow<Int> =

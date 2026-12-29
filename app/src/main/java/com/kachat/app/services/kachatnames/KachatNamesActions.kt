@@ -689,6 +689,7 @@ class KachatNamesActions @Inject constructor(
      *  speed's multiplier, the same 1x / 2x / 5x the Send screens use. */
     suspend fun feerate(tier: FeeTier): Double {
         val estimate = refreshFeeEstimate()
+        knowsFeerate = estimate != null
         val base = estimate?.let { maxOf(KachatNames.MIN_FEERATE, it.normal) } ?: UNKNOWN_FEERATE
         return KachatNames.safeFeerate(base * tier.multiplier.toDouble())
     }
@@ -710,18 +711,27 @@ class KachatNamesActions @Inject constructor(
      *  capped at [BACKGROUND_MAX_FEERATE] (iOS 7e2b6cd, IOS-061). */
     suspend fun feerate(): Double {
         val e = refreshFeeEstimate()
+        knowsFeerate = e != null && e.priority > 0
         if (e == null || e.priority <= 0) return UNKNOWN_FEERATE
         return minOf(KachatNames.safeFeerate(e.priority), BACKGROUND_MAX_FEERATE)
     }
+
+    /** The last rate worked out came from an estimate, not [UNKNOWN_FEERATE]'s guess: storage mass isn't counted at a guess
+     *  (it came to 0.5 KAS; iOS 38e3570e, audit 2026-12-28). */
+    @Volatile private var knowsFeerate = true
+
+    /** A fee somebody typed is paid as typed: it doesn't count storage mass on top ([Env.countsStorageMass]). */
+    private fun isTyped(fee: FeeChoice?): Boolean = fee is FeeChoice.CustomTotal
 
     private class Context3(val builder: Builder, val env: Env, val wallet: List<Utxo>)
 
     /** Builder, environment and the wallet's funding UTXOs for one transaction, at [rate]
      *  (default: the priority rate). [includingHeld]: the coins a send just spent count too
      *  ([resendCommit], iOS 2da5f4b). */
-    private suspend fun context(s: Signer, rate: Double? = null, includingHeld: Boolean = false): Context3 {
+    private suspend fun context(s: Signer, rate: Double? = null, typedFee: Boolean = false, includingHeld: Boolean = false): Context3 {
         val builder = service.builder()
-        val env = service.environment(s.privateKey, rate ?: feerate())
+        val chosen = rate ?: feerate()
+        val env = service.environment(s.privateKey, chosen, countsStorageMass = !typedFee && knowsFeerate)
         setVirtualDaa(env.blockDaa)
         // not coins a send still in flight spent (iOS 1652437)
         val fetched = service.utxosByAddresses(listOf(s.address))
@@ -803,10 +813,10 @@ class KachatNamesActions @Inject constructor(
         val s = signer(op)
         val rate = feerate(fee, op, s)
         try {
-            Triple(build(op, s, rate).first, rate, false)
+            Triple(build(op, s, rate, isTyped(fee)).first, rate, false)
         } catch (e: KachatNames.Failure) {
             if (!isTooManyCoins(e)) throw e
-            Triple(build(op, s, rate, previewCombined = true).first, rate, true)
+            Triple(build(op, s, rate, isTyped(fee), previewCombined = true).first, rate, true)
         }
     }
 
@@ -869,9 +879,9 @@ class KachatNamesActions @Inject constructor(
         return txId
     }
 
-    private suspend fun build(op: Operation, s: Signer, rate: Double? = null, previewCombined: Boolean = false): Pair<Plan, Env> {
+    private suspend fun build(op: Operation, s: Signer, rate: Double? = null, typedFee: Boolean = false, previewCombined: Boolean = false): Pair<Plan, Env> {
         val m = registry.prepare()
-        val c = context(s, rate)
+        val c = context(s, rate, typedFee)
         val b = c.builder
         val env = c.env
         val wallet = if (previewCombined) combinedPreviewWallet(c.wallet) else c.wallet
@@ -965,7 +975,7 @@ class KachatNamesActions @Inject constructor(
      * are fixed, so it never has to, iOS c8f1086). [fee] is the fee the person chose (null: the
      * priority rate, for the transactions the app sends by itself); the plan is rebuilt at it.
      * After sending, [follow] watches it into a block (iOS e426432). [exactFeerate] (from
-     * [planWithRate]) sends at the rate the person saw instead of reading it again; [maxNetworkFee]
+     * [planWithRate]) sends at the rate the person saw instead of reading it again, with [fee] the choice it came from; [maxNetworkFee]
      * refuses a rebuild whose network fee is above the one shown (the inputs can change between
      * the two builds), like [maxPrice] does for the price (iOS 7e2b6cd, IOS-061).
      */
@@ -985,7 +995,7 @@ class KachatNamesActions @Inject constructor(
             is Operation.Accept -> { { declineOpenOffers(op.name, except = op.offer) } }
             else -> null
         }
-        val (txId, plan) = submit(op, s, maxPrice, rate, maxNetworkFee, onAccepted)
+        val (txId, plan) = submit(op, s, maxPrice, rate, isTyped(fee), maxNetworkFee, onAccepted)
         // An offer you withdrew or refunded yourself isn't news in the Profile bell; the ones this
         // app returns on its own (expired, made to an earlier owner) are (iOS 86471dd).
         when (op) {
@@ -1002,15 +1012,15 @@ class KachatNamesActions @Inject constructor(
      * price the person confirmed (iOS c8f1086: no price shard to lose, so no retry on another).
      */
     private suspend fun submit(
-        op: Operation, s: Signer, maxPrice: Long?, rate: Double?, maxNetworkFee: Long? = null, onAccepted: (() -> Unit)? = null,
+        op: Operation, s: Signer, maxPrice: Long?, rate: Double?, typedFee: Boolean, maxNetworkFee: Long? = null, onAccepted: (() -> Unit)? = null,
     ): Pair<String, Plan> {
         val (plan, env) = try {
-            build(op, s, rate)
+            build(op, s, rate, typedFee)
         } catch (e: KachatNames.Failure) {
             if (!isTooManyCoins(e)) throw e
             // the KAS is there, in too many small coins: combined into one first (iOS f1c16ec)
             combineCoins(s)
-            build(op, s, rate)
+            build(op, s, rate, typedFee)
         }
         checkPriceCap(plan.priceFee, maxPrice)
         // A few percent of slack: the same rate on a rebuild with other inputs can weigh a little more.
@@ -1346,7 +1356,7 @@ class KachatNamesActions @Inject constructor(
         val m = registry.prepare()
         requireRegistrationOpen(m)
         val rate = claimFeerate(feeTier, customFeerate)
-        val c = context(s, rate)
+        val c = context(s, rate, typedFee = customFeerate != null)
         val b = c.builder
         val env = c.env
         val wallet = c.wallet
@@ -1355,10 +1365,13 @@ class KachatNamesActions @Inject constructor(
         val price = m.params.registerCost(name.toByteArray(Charsets.UTF_8).size, years)
         var commitFee = 0L
         var registerFee = 0L
+        // both at the floor rate by their size alone: what a typed fee is worked out from
+        var floorFee = 0L
         var combinesCoins = false
         val commitPlan = runCatching { b.commit(env, wallet, name, salt) }.getOrNull()
         if (commitPlan != null) {
             commitFee = commitPlan.networkFee
+            floorFee = commitPlan.costs.minFee
             // the registration, with the commit as if it were already mature and the gap as known
             val commit = commitPlan.newCommit
             val cu = commit?.utxo
@@ -1378,16 +1391,19 @@ class KachatNamesActions @Inject constructor(
                 val rest = wallet.filter { u -> commitPlan.inputs.none { it.utxo.outpoint == u.outpoint } }
                 runCatching {
                     b.register(env, rest, GapRecord(gap.lo, gap.hi, m.params.gapValue, gapUtxo), matureCommit, years, Builder.registerNow(env))
-                }.onSuccess { registerFee = it.networkFee }
+                }.onSuccess { registerFee = it.networkFee; floorFee += it.costs.minFee }
                     .onFailure { combinesCoins = isTooManyCoins(it) }
             }
         }
+        val bothBuilt = commitFee > 0 && registerFee > 0
         if (registerFee == 0L) registerFee = 400_000L
         if (commitFee == 0L) commitFee = 250_000L
         val fee = commitFee + registerFee
+        // a typed fee is this one in proportion, by size alone (iOS 38e3570e, audit 2026-12-28 M5)
+        val sizeRate = if (bothBuilt && floorFee > 0) KachatNames.MIN_FEERATE * fee.toDouble() / floorFee.toDouble() else rate
         Quote(
             name = name, years = years, price = price, bond = m.params.bond, gapDeposit = m.params.gapValue,
-            commit = KachatNames.COMMIT_VALUE, networkFee = fee, feerate = rate,
+            commit = KachatNames.COMMIT_VALUE, networkFee = fee, feerate = sizeRate,
             total = price + m.params.bond + m.params.gapValue + fee,
             spendable = spendable, combinesCoins = combinesCoins
         )
@@ -1433,7 +1449,7 @@ class KachatNamesActions @Inject constructor(
         // both go out now; the driver registers once the commit has aged (iOS eea52b2, beb9c45).
         val lapsed = claimable(name, manifest)
         val rate = claimFeerate(feeTier, customFeerate)
-        val c = context(s, quotedFeerate?.let { minOf(rate, maxOf(KachatNames.MIN_FEERATE, it)) } ?: rate)
+        val c = context(s, quotedFeerate?.let { minOf(rate, maxOf(KachatNames.MIN_FEERATE, it)) } ?: rate, typedFee = customFeerate != null)
         // The reads above can outlast a sign-out or account switch: the claim, its salt and its
         // coins are the account that started it, so nothing goes out for it from another (iOS).
         if (myAddress != walletAddress) throw KachatNames.Failure.forPeople(tr(R.string.kp5_account_changed_not_sent))
@@ -1546,14 +1562,22 @@ class KachatNamesActions @Inject constructor(
         val s = ownerSigner(unhex32(p.owner))
         val salt = loadSalt(p.id, walletFor(p) ?: s.address) ?: throw ActionError.NoSalt()
         val b = service.builder()
-        val env = service.environment(s.privateKey, feerate())
+        val rate = feerate()
+        val env = service.environment(s.privateKey, rate, countsStorageMass = knowsFeerate)
         // whichever send of the commit landed; with none found, the node's own answer (iOS)
         val commitUtxo = liveCommit(p) ?: service.liveUtxo(unhex(p.commitScript), commitOutpoint(p))
         val plan = b.cancelCommit(env, CommitRecord(p.name, s.me, salt, commitUtxo.entry.amount, commitUtxo))
-        val txId = service.signAndSubmit(plan, s.privateKey, env)
-        set(p) { it.copy(cancelTxId = txId, stage = PendingRegistration.Stage.CANCELLING) }
-        startDriver()
-        txId
+        fun follow(txId: String) {
+            set(p) { it.copy(cancelTxId = txId, stage = PendingRegistration.Stage.CANCELLING) }
+            startDriver()
+        }
+        try {
+            service.signAndSubmit(plan, s.privateKey, env).also(::follow)
+        } catch (unknown: com.kachat.app.services.SendOutcomeUnknownException) {
+            // it may have landed: followed as sent, or its card stayed for good with nothing left to cancel (iOS 38e3570e)
+            follow(unknown.txId)
+            throw unknown
+        }
     }
 
     /** Try a failed registration again. Refused (false, the reason in its `lastError`) while another claim of the same
@@ -1955,6 +1979,9 @@ class KachatNamesActions @Inject constructor(
                 } else if (sinceUpdate > 120_000 && commitSpent(p) == true) {
                     // a node that couldn't be asked says nothing: only a commit seen gone is cancelled (iOS)
                     finishCancelled(p)
+                } else if (sinceUpdate > 120_000 && liveCommit(p) != null && (tx == null || !service.isInMempool(tx))) {
+                    // it never landed and the commit is still there: Cancel Commit is offered again (iOS 38e3570e)
+                    set(p) { it.copy(stage = PendingRegistration.Stage.FAILED, cancelTxId = null) }
                 }
             }
             PendingRegistration.Stage.REGISTERED, PendingRegistration.Stage.TAKEN,
@@ -1989,7 +2016,7 @@ class KachatNamesActions @Inject constructor(
             val salt = loadSalt(p.id, walletFor(p) ?: s.address) ?: throw ActionError.NoSalt()
             // The dropped commit's own coins, which are still on hold, go back in: the resend then
             // picks them again, so if the first one lands after all only one of the two can (iOS 2da5f4b).
-            val c = context(s, registrationFeerate(p), includingHeld = true)
+            val c = context(s, registrationFeerate(p), typedFee = p.customFeerate != null, includingHeld = true)
             val plan = c.builder.commit(c.env, c.wallet, p.name, salt)
             val script = plan.newCommit?.utxo?.entry?.script
             if (script == null || hex(script) != p.commitScript) throw KachatNames.Failure("commit: a different script")
@@ -2011,7 +2038,10 @@ class KachatNamesActions @Inject constructor(
         val (below, above) = registry.exitGaps(n)
         // sent with no fee shown, like the register: the chosen speed under the background cap
         // (iOS 25c9193, IOS-061)
-        val txId = perform(Operation.Reclaim(n), exactFeerate = registrationFeerate(p))
+        val txId = perform(
+            Operation.Reclaim(n), fee = if (p.customFeerate != null) FeeChoice.CustomTotal(0) else null,
+            exactFeerate = registrationFeerate(p),
+        )
         set(p) { it.copy(reclaimTxId = txId, reclaimLo = hex(below.lo), reclaimHi = hex(above.hi), lastError = freeingName(p.name)) }
     }
 
@@ -2112,7 +2142,7 @@ class KachatNamesActions @Inject constructor(
                 }
                 is RegisterStep.Claim -> step.gap ?: throw KachatNames.Failure("no gap for ${p.name} yet")
             }
-            val c = context(s, registrationFeerate(p))
+            val c = context(s, registrationFeerate(p), typedFee = p.customFeerate != null)
             val liveGapRecord = liveGap(gap, m)
             val plan = try {
                 c.builder.register(

@@ -46,14 +46,14 @@ class OtherWalletFundsTest {
     private fun walk(used: Set<String>, asked: MutableList<String> = ArrayList(), ecdsaAnswers: Boolean = true) = runBlocking {
         OtherWalletSearch.walk(name) { addresses ->
             asked += addresses
-            if (!ecdsaAnswers && addresses.any { it.startsWith("ECDSA") }) null else addresses.filterTo(HashSet()) { it in used }
+            if (!ecdsaAnswers && addresses.any { it.startsWith("ECDSA") }) null else OtherWalletSearch.Said(addresses.filterTo(HashSet()) { it in used })
         }
     }
 
     @Test
     fun `a chain ends after thirty unused, the receive chain never before a hundred`() {
         val asked = ArrayList<String>()
-        assertEquals(emptyList<OtherWalletSearch.Used>(), walk(emptySet(), asked))
+        assertEquals(OtherWalletSearch.Found(emptyList(), isPartial = false, missedEcdsa = false), walk(emptySet(), asked))
         assertEquals(100, asked.count { it.startsWith("RECEIVE/") })
         for (chain in Chain.entries - Chain.RECEIVE) assertEquals(chain.name, 30, asked.count { it.startsWith("$chain/") })
     }
@@ -63,7 +63,7 @@ class OtherWalletFundsTest {
         val asked = ArrayList<String>()
         val used = setOf("CHANGE/29", "CHANGE/58", "CHANGE/89", "RECEIVE/95")
         // 89 sits thirty-one past 58: out of the other wallet's own reach too
-        assertEquals(listOf("RECEIVE/95", "CHANGE/29", "CHANGE/58"), walk(used, asked)!!.map { it.address })
+        assertEquals(listOf("RECEIVE/95", "CHANGE/29", "CHANGE/58"), walk(used, asked)!!.used.map { it.address })
         assertEquals(89, asked.count { it.startsWith("CHANGE/") })
         assertEquals(126, asked.count { it.startsWith("RECEIVE/") })
         assertEquals(asked.size, asked.toSet().size)
@@ -72,13 +72,30 @@ class OtherWalletFundsTest {
     @Test
     fun `no answer is never nothing, but ECDSA alone not answering keeps the rest`() {
         assertNull(runBlocking { OtherWalletSearch.walk(name) { null } })
-        assertEquals(listOf("CHANGE/3"), walk(setOf("CHANGE/3", "ECDSA_RECEIVE/0"), ecdsaAnswers = false)!!.map { it.address })
+        assertEquals(listOf("CHANGE/3"), walk(setOf("CHANGE/3", "ECDSA_RECEIVE/0"), ecdsaAnswers = false)!!.used.map { it.address })
     }
 
     @Test
     fun `a server that says yes to everything ends`() {
-        val used = runBlocking { OtherWalletSearch.walk(name) { it.toSet() } }!!
+        val used = runBlocking { OtherWalletSearch.walk(name) { OtherWalletSearch.Said(it.toSet()) } }!!.used
         assertEquals(6 * OtherWalletSearch.LIMIT, used.size)
+    }
+
+    /** iOS 38e3570e (audit 2026-12-28 M9): part of an answer said "nothing" and forgot what an earlier look found. */
+    @Test
+    fun `part of an answer never forgets what was found`() {
+        val byNodeAlone = runBlocking { OtherWalletSearch.walk(name) { OtherWalletSearch.Said(emptySet(), isWhole = false) } }!!
+        assertTrue(byNodeAlone.isPartial)
+        assertTrue(walk(emptySet(), ecdsaAnswers = false)!!.missedEcdsa)
+        val plain = Place(Chain.CHANGE, 0, "a", 1)
+        val ecdsa = Place(Chain.ECDSA_CHANGE, 0, "b", 1)
+        val before = OtherWalletFunds(listOf(plain, ecdsa))
+        val now = Place(Chain.CHANGE, 1, "c", 1)
+        assertEquals(listOf(now, plain, ecdsa), OtherWalletFunds(listOf(now), isPartial = true).keeping(before).places)
+        assertEquals(listOf(now, ecdsa), OtherWalletFunds(listOf(now), missedEcdsa = true).keeping(before).places)
+        assertEquals(listOf(now), OtherWalletFunds(listOf(now)).keeping(before).places)
+        // fresher news of the same address wins
+        assertEquals(listOf(plain.copy(sompi = 5)), OtherWalletFunds(listOf(plain.copy(sompi = 5)), isPartial = true).keeping(OtherWalletFunds(listOf(plain))).places)
     }
 
     private val receive = known[0].third

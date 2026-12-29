@@ -42,7 +42,6 @@
     <string name="pc_report">報告</string>
     <string name="pc_report_subtitle">悪質または不適切なコンテンツを報告します。このメッセージを添付したメールが開きます。</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">相手の投稿とルームのメッセージを非表示にし、あなたとのやり取りもできなくします。</string>
     <string name="pc_sender_view_profile_subtitle">プロフィール：投稿、返信、フォロワー。</string>
     <string name="pc_sender_send_kaspa_subtitle">相手のアドレスに Kaspa を送ります。</string>
     <string name="pc_sender_copy_address_subtitle">相手のKaspaアドレスをコピーします。</string>

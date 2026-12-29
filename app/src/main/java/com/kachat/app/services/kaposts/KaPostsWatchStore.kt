@@ -49,7 +49,11 @@ class KaPostsWatchStore @Inject constructor(
                 if (address == null) {
                     blocked = emptySet()
                 } else {
-                    settings.kapostsBlocked(address).collect { list -> blocked = list.mapTo(HashSet()) { it.lowercase() } }
+                    settings.kapostsBlocked(address).collect { list ->
+                        blocked = list.mapTo(HashSet()) { it.lowercase() }
+                        // their bell goes too, wherever the block was made (a room, a rejected request, User Info)
+                        if (loadedWallet == address.trim().lowercase()) blocked.filter(::isWatching).forEach(::toggle)
+                    }
                 }
             }
         }

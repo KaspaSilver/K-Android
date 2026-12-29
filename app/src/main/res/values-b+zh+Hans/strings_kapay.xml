@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly 请求 K：</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly 的资金池代码无法在 K 中启动。</string>
     <string name="kp_trestly_pool_note_kc">由 Trestly 自己的代码在 K 内构建和检查。如果资金池先变动且给出更少，K 会再次询问；绝不低于此报价的 99%。</string>
-    <string name="kp_trestly_site_footer_kc">“兑换稳定币”在 K 内打开的网站，连接到你选择的地址。留空则使用此网络的默认值。</string>
     <string name="kp_trestly_site_kc">Trestly 网站</string>
     <string name="kp_trestly_site_url_kc">Trestly 网站 URL</string>
     <string name="kp_trestly_swap_note_kc">由 Trestly 自己的代码在 K 内构建和检查。如果资金池先变动，会重新报价：只在此报价或更好时继续，更少时再次询问，绝不低于网站的最低值。</string>

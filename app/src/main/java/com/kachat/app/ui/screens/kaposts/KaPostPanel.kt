@@ -132,7 +132,7 @@ internal fun kaPostOverflowItems(
         ))
         add(FloatingActionItem(
             context.getString(R.string.pc_block_name, name), Icons.Default.Block,
-            hint = context.getString(R.string.pc_block_subtitle), isDestructive = true, showsHint = true, action = onBlock,
+            hint = context.getString(R.string.s561_block_hint), isDestructive = true, showsHint = true, action = onBlock,
         ))
     }
 }

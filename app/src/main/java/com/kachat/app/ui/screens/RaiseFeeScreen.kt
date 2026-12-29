@@ -280,14 +280,14 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
                 if (waiting == null || waitingRound != round) break
                 if (again is SlowSendRules.Landing.Landed) {
                     waiting = null
-                    sent = SentTransaction(txId = again.txId, amountSompi = sompi, recipient = name)
+                    sent = SentTransaction(txId = again.txId, amountSompi = sends.landedSompi(again.txId) ?: sompi, recipient = name)
                     isSending = false
                 }
             }
             return
         }
         val final = (now as? SlowSendRules.Landing.Landed)?.txId ?: txId
-        sent = SentTransaction(txId = final, amountSompi = sompi, recipient = name)
+        sent = SentTransaction(txId = final, amountSompi = sends.landedSompi(final) ?: sompi, recipient = name)
         isSending = false
     }
 
@@ -315,7 +315,10 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
             } catch (e: Exception) {
                 // the first one got there by itself
                 if (e is SlowSends.RaiseException && e.failure == SlowSends.Failure.LANDED) {
-                    sent = SentTransaction(txId = shown.txIds.lastOrNull() ?: shown.id, amountSompi = shown.sompi, recipient = name)
+                    val landed = sends.landedTry(shown.id)
+                    sent = SentTransaction(
+                        txId = landed?.first ?: shown.txIds.lastOrNull() ?: shown.id, amountSompi = landed?.second ?: shown.sompi, recipient = name,
+                    )
                 } else {
                     errorMessage = com.kachat.app.util.UserFacingError.message(e, e.message ?: context.getString(R.string.withdrawal_failed))
                     reloads++

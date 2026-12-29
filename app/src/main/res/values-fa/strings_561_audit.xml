@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">پرداخت‌ها دوباره از ایندکسر دریافت نشد. پیام‌هایی که بازیابی شده بودند نگه داشته شدند؛ با اتصال بهتر دوباره تلاش کنید.</string>
+    <string name="s561_removed_from_group">شما از گفتگوی گروهی حذف شدید</string>
+    <string name="s561_end_round_question">این دور تمام شود؟</string>
+    <string name="s561_end_round_note">امتیاز آن نگه داشته نمی‌شود.</string>
+    <string name="s561_end_round">پایان دور</string>
+    <string name="s561_keep_playing">ادامه بازی</string>
+    <string name="s561_block_hint">چت، پست‌ها و پیام‌های اتاق آن‌ها را پنهان می‌کند و جلوی تعامل‌شان با شما را می‌گیرد.</string>
+    <string name="s561_trestly_site_footer">سایتی که Trestly در Kaspa Hub نشان می‌دهد، متصل به نشانی‌ای که انتخاب می‌کنید. برای پیش‌فرض این شبکه خالی بگذارید.</string>
+    <string name="s561_share_cut">فقط %1$s نویسهٔ اول جا می‌شود، برای همین انتهای متن بریده شد.</string>
+</resources>

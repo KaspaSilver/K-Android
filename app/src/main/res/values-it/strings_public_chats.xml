@@ -42,7 +42,6 @@
     <string name="pc_report">Segnala</string>
     <string name="pc_report_subtitle">Segnala contenuti abusivi o discutibili. Apre un\'e-mail con questo messaggio allegato.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Nasconde i loro post e i messaggi della stanza e impedisce loro di interagire con te.</string>
     <string name="pc_sender_view_profile_subtitle">Il suo profilo: post, risposte e follower.</string>
     <string name="pc_sender_send_kaspa_subtitle">Invia Kaspa al loro indirizzo.</string>
     <string name="pc_sender_copy_address_subtitle">Copia il suo indirizzo Kaspa.</string>

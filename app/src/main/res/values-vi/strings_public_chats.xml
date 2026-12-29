@@ -42,7 +42,6 @@
     <string name="pc_report">Báo cáo</string>
     <string name="pc_report_subtitle">Báo cáo nội dung lạm dụng hoặc phản cảm. Mở một email có đính kèm tin nhắn này.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Ẩn bài đăng và tin nhắn phòng của họ, và ngăn họ tương tác với bạn.</string>
     <string name="pc_sender_view_profile_subtitle">Hồ sơ: bài viết, trả lời và người theo dõi.</string>
     <string name="pc_sender_send_kaspa_subtitle">Gửi Kaspa đến địa chỉ của họ.</string>
     <string name="pc_sender_copy_address_subtitle">Sao chép địa chỉ Kaspa của họ.</string>

@@ -753,6 +753,11 @@ class AddressBookManager @Inject constructor(
         /** The Address Book name of [address] in the active wallet's book, if it is saved. */
         fun nameFor(address: String?): String? = instance?.entry(address)?.customName
 
+        /** The note a save writes: Add Contact ([opened] false) with an address already saved keeps its note unless one was
+         *  typed; an entry opened to edit takes what's there, an emptied one too (iOS 38e3570e). Pure. */
+        fun noteToSave(opened: Boolean, typed: String, saved: String?): String =
+            if (!opened && typed.isBlank()) saved.orEmpty() else typed
+
         /** Kaspa addresses are lowercase; a pasted or scanned one may carry spaces or a `?amount=` query. */
         fun normalize(address: String): String {
             var a = address.trim().lowercase()

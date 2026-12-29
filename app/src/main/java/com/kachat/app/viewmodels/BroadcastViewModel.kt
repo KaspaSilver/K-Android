@@ -49,6 +49,7 @@ import com.kachat.app.models.FeaturedBroadcastChannels
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -131,6 +132,11 @@ class BroadcastViewModel @Inject constructor(
     }
 
     fun closeDraft(channelName: String) {
+        // left with an edit open: what was typed before it is the draft (iOS 38e3570e `TextBeforeEdit`)
+        if (activeDraftRoom == channelName && _editingMessage.value != null) {
+            val key = com.kachat.app.services.DraftStore.roomKey(channelName)
+            draftStore.setDraft(key, walletManager.activeAddressFlow.value?.let { com.kachat.app.services.TextBeforeEdit.peek(it, key) }.orEmpty())
+        }
         if (activeDraftRoom == channelName) activeDraftRoom = null
     }
 
@@ -1053,7 +1059,26 @@ class BroadcastViewModel @Inject constructor(
     private val _editingMessage = MutableStateFlow<BroadcastMessageEntity?>(null)
     val editingMessage: StateFlow<BroadcastMessageEntity?> = _editingMessage.asStateFlow()
 
+    /** What was typed when an edit in [channelName] began goes back in its composer, once the edit is cancelled or has gone,
+     *  unless something was typed since (iOS 38e3570e `bringBackTextBeforeEdit`). */
+    fun bringBackTextBeforeEdit(channelName: String) {
+        if (_editingMessage.value != null) return
+        val key = com.kachat.app.services.DraftStore.roomKey(channelName)
+        val typed = walletManager.activeAddressFlow.value?.let { com.kachat.app.services.TextBeforeEdit.take(it, key) }.orEmpty()
+        if (typed.isBlank()) return
+        if (activeDraftRoom != channelName) {
+            if (draftStore.draft(key).isEmpty()) draftStore.setDraft(key, typed)
+        } else if (_messageText.value.isEmpty()) {
+            setMessageText(typed)
+        }
+    }
+
     fun startEditing(message: BroadcastMessageEntity) {
+        if (_editingMessage.value == null) activeDraftRoom?.let { room ->
+            walletManager.activeAddressFlow.value?.let {
+                com.kachat.app.services.TextBeforeEdit.keep(_messageText.value, it, com.kachat.app.services.DraftStore.roomKey(room))
+            }
+        }
         _replyingTo.value = null
         _editingMessage.value = message
     }
@@ -1152,6 +1177,8 @@ class BroadcastViewModel @Inject constructor(
                 Log.e("BroadcastViewModel", "Error sending broadcast edit", e)
                 showEditFailure(e)
             }
+            // once it has gone, never with the tap: a second tap would send it
+            withContext(Dispatchers.Main) { bringBackTextBeforeEdit(channelName) }
         }
     }
 

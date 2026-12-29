@@ -91,6 +91,8 @@ class ChatRepository @Inject constructor(
     private val peerAliasStore: com.kachat.app.services.PeerAliasStore,
     /** Message Requests state - accepted, private, blocked (NO_HANDSHAKE_MESSAGING.md). */
     private val chatRequestStore: ChatRequestStore,
+    /** Reactions to your messages, counted as unread (iOS 5455cd09). */
+    private val unreadReactions: com.kachat.app.services.UnreadReactions,
     /** 1:1 messages a push told us about, until they are stored (iOS 60c9fd0). */
     private val pushedMessageQueue: com.kachat.app.services.PushedMessageQueue,
     /** Txids of the payment bubbles received payment_notices filed - only the notice's own chain
@@ -716,7 +718,13 @@ class ChatRepository @Inject constructor(
             .shareIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000, 0), replay = 1)
     }
     private val unreadCountsShared: Flow<List<UnreadCount>> by lazy {
-        scopedToActiveAccount({ address -> database.messageDao().getUnreadCounts(address, MessageEntity.HIDDEN_PLACEHOLDERS) }, emptyList())
+        scopedToActiveAccount({ address ->
+            kotlinx.coroutines.flow.combine(
+                database.messageDao().getUnreadCounts(address, MessageEntity.HIDDEN_PLACEHOLDERS),
+                // a reaction to a message of yours counts as one there does (iOS 5455cd09, owner 2026-12-28)
+                unreadReactions.chatCounts(address),
+            ) { messages, reactions -> withReactions(messages, reactions) }
+        }, emptyList())
             .shareIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000, 0), replay = 1)
     }
     private val contactMessageStatsShared: Flow<List<com.kachat.app.services.database.ContactMessageStats>> by lazy {
@@ -764,7 +772,32 @@ class ChatRepository @Inject constructor(
     }
 
     suspend fun markAsRead(contactId: String) {
-        database.messageDao().markAllAsRead(contactId, walletManager.getAddress())
+        val owner = walletManager.getAddress()
+        val chat = com.kachat.app.services.UnreadReactions.Place.chat(contactId)
+        // one that comes in during the write wasn't seen: it stays unread
+        val seen = unreadReactions.txIds(owner, chat)
+        database.messageDao().markAllAsRead(contactId, owner)
+        unreadReactions.read(owner, chat, only = seen)
+    }
+
+    /** [messages] with each chat's unread reactions on top, one with nothing else unread too. */
+    private fun withReactions(messages: List<UnreadCount>, reactions: Map<String, Int>): List<UnreadCount> {
+        if (reactions.isEmpty()) return messages
+        val counted = messages.map { it.copy(count = it.count + (reactions[it.contactId.lowercase()] ?: 0)) }
+        val listed = messages.mapTo(HashSet()) { it.contactId.lowercase() }
+        return counted + reactions.filterKeys { it !in listed }.map { UnreadCount(it.key, it.value) }
+    }
+
+    /** Counts someone's reaction in a 1:1 chat as unread when it's on a message of yours (iOS 5455cd09 `countReaction`). */
+    private suspend fun countReaction(owner: String, contactId: String, target: String, txId: String, at: Long, isAdded: Boolean) {
+        if (contactId.equals(owner, ignoreCase = true)) return
+        val time = if (at > 0) at else System.currentTimeMillis()
+        if (!unreadReactions.isNew(owner, txId, time)) return
+        if (database.messageDao().getById(target, owner)?.direction != "sent") return
+        unreadReactions.note(
+            owner, com.kachat.app.services.UnreadReactions.Place.chat(contactId), target, contactId, txId, time,
+            isAdded = isAdded, isOnScreen = notificationHelper.isViewingContact(contactId),
+        )
     }
 
     /** Chat-list swipe/bulk "Mark as Unread" — see [MessageDao.markLatestAsUnread]. */
@@ -1011,7 +1044,11 @@ class ChatRepository @Inject constructor(
         )
     }
 
+    /** Blocked, wherever it was done: a rejected request, a post, a room or User Info. */
     fun isChatBlocked(address: String): Boolean = chatRequestStore.isBlocked(address)
+
+    /** Settings' and User Info's Unblock: whichever list has them. */
+    fun unblock(address: String) = chatRequestStore.unblock(address)
 
     /** [address]'s chat holds a gift request of theirs: shown in Message Requests whatever Who Can Message says (iOS
      *  65001a63 `isHiddenRequest`, owner 2026-12-07: the referral link invites exactly them). Only while the chat is just
@@ -1351,6 +1388,7 @@ class ChatRepository @Inject constructor(
         // resuming from a stale per-contact cursor left over from before the deletion.
         database.messageDao().deleteSyncCursorsForContact(contactId, myAddress)
         database.contactDao().deleteContact(contactId, myAddress)
+        unreadReactions.read(myAddress, com.kachat.app.services.UnreadReactions.Place.chat(contactId))
         // The date went with the contact on iOS: a chat started again counts from its own messages.
         photoUnlockStore.remove(myAddress, contactId)
         if (com.kachat.app.models.KaChatBot.isBot(contactId)) {
@@ -2525,13 +2563,18 @@ class ChatRepository @Inject constructor(
     }
 
     private suspend fun wipeIncomingOnly(address: String, contactIds: List<String>?) {
+        // the payments go too: owed from now until they're read whole, whatever fails or closes K before (iOS 38e3570e,
+        // audit 2026-12-28)
+        paymentHistoryReads.forget()
+        if (contactIds == null || contactIds.isNotEmpty()) settingsRepository.setPaymentHistoryScanned(address, false)
         if (contactIds == null) {
             database.messageDao().deleteReceivedForWallet(address)
             database.messageDao().deleteSyncCursorsForWallet(address)
-            settingsRepository.setPaymentHistoryScanned(address, false)
+            unreadReactions.readChats(address)
         } else {
             if (contactIds.isEmpty()) return
             database.messageDao().deleteReceivedForContacts(address, contactIds)
+            contactIds.forEach { unreadReactions.read(address, com.kachat.app.services.UnreadReactions.Place.chat(it)) }
             database.messageDao().deleteSyncCursorsForContacts(address, contactIds)
         }
         settingsRepository.setHandshakeSyncCursor(address, 0L)
@@ -2570,7 +2613,13 @@ class ChatRepository @Inject constructor(
         // The whole payment history, back to the retention cutoff (iOS wipeAndResyncIncomingMessages
         // phase 3, `fetchIncomingPayments(blockTime: historyStart)`): the wiped payment bubbles are
         // incoming messages too.
-        networkService.kaspaRestApi.value?.let { syncPayments(address, it, fullHistory = true) }
+        val paymentsComplete = networkService.kaspaRestApi.value?.let { syncPayments(address, it, fullHistory = true) } ?: true
+        // the rest were wiped: they're read as the server allows, and the sheet says so (iOS 38e3570e, audit 2026-12-28 M1)
+        if (!paymentsComplete) {
+            ensureStillActive(address)
+            paymentRetryAt[address] = System.currentTimeMillis() + PAYMENT_RETRY_MS
+            throw IllegalStateException(appContext.getString(com.kachat.app.R.string.s561_resync_payments_failed))
+        }
 
         val messageCount = if (contactIds == null) {
             database.messageDao().countReceivedForWallet(address)
@@ -2629,6 +2678,9 @@ class ChatRepository @Inject constructor(
         // What this process remembers of it too: a re-import in this same run reads it all again.
         ownSendsHandled.clear()
         seenPaymentTxIds.clear()
+        setPaymentCatchUpSince(address, null)
+        paymentRetryAt.remove(address)
+        paymentHistoryReads.forget()
         noticeChains.clear()
         selfConversationEnsured.remove(address.lowercase())
         provisionalRepairDone.remove(address.lowercase())
@@ -2871,9 +2923,15 @@ class ChatRepository @Inject constructor(
         // A payment that may have been missed (the poll paused in the background, a sender not
         // resolved yet - [paymentCatchUpSince]) is fetched now, back to when the gap opened,
         // even on the open chat's tick (iOS 20155aa).
-        val catchUpSince = paymentCatchUpSince
-        if (sweeping || catchUpSince != null) {
+        // One the server cut short is read on once its allowance has had time to fill up, or by the next full fetch
+        // (iOS 38e3570e `owePayments`, audit 2026-12-28 M1).
+        val owedAgainAt = paymentRetryAt[myAddress]
+        val retryDue = owedAgainAt != null && System.currentTimeMillis() >= owedAgainAt
+        val catchUpSince = paymentCatchUpSince(myAddress).takeIf { owedAgainAt == null || retryDue || full || pass == PollPass.CATCH_UP }
+        if (sweeping || catchUpSince != null || retryDue) {
             networkService.kaspaRestApi.value?.let {
+                paymentRetryAt.remove(myAddress)
+                paymentCatchUpAsked.remove(myAddress)
                 val caughtUp = syncPayments(
                     myAddress, it,
                     limit = if (!full && catchUpSince == null) PAYMENT_POLL_LIMIT else 50,
@@ -2881,11 +2939,15 @@ class ChatRepository @Inject constructor(
                     // The one-time whole-history read ([syncPayments]) belongs to a full sync -
                     // the post-import initial sync, launch, pull-to-refresh - never to the
                     // poll, which would otherwise retry a failing 200-page read every sweep.
-                    allowHistoryScan = full
+                    allowHistoryScan = full || retryDue
                 )
-                // caught up: a gap that opened during this fetch would have set an earlier one
-                if (caughtUp && catchUpSince != null) {
-                    synchronized(this) { if (paymentCatchUpSince == catchUpSince) paymentCatchUpSince = null }
+                when {
+                    // what was asked for while it was read is still owed
+                    caughtUp && catchUpSince != null -> setPaymentCatchUpSince(myAddress, paymentCatchUpAsked[myAddress])
+                    !caughtUp && (catchUpSince != null || !settingsRepository.paymentHistoryScanned(myAddress).first()) ->
+                        paymentRetryAt[myAddress] = System.currentTimeMillis() + PAYMENT_RETRY_MS
+                    // a poll's own read waits for the one that's owed
+                    owedAgainAt != null && !retryDue -> paymentRetryAt[myAddress] = owedAgainAt
                 }
             }
         }
@@ -3126,18 +3188,37 @@ class ChatRepository @Inject constructor(
      * slower cadence and small page, back to this time - and clears it once caught up. Set by
      * [requestPaymentCatchUp]; null = nothing missed.
      */
-    @Volatile
-    private var paymentCatchUpSince: Long? = null
+    private val paymentCatchUpPrefs by lazy { appContext.getSharedPreferences(PAYMENT_CATCH_UP_PREFS, android.content.Context.MODE_PRIVATE) }
+
+    private fun paymentCatchUpSince(address: String): Long? =
+        paymentCatchUpPrefs.getLong(address.lowercase(), -1L).takeIf { it >= 0L }
+
+    private fun setPaymentCatchUpSince(address: String, since: Long?): Unit = synchronized(paymentCatchUpAsked) {
+        paymentCatchUpPrefs.edit().apply { if (since == null) remove(address.lowercase()) else putLong(address.lowercase(), since) }.apply()
+    }
+
+    /** The earliest catch-up asked for since an account's last payment read began: it outlives that read. */
+    private val paymentCatchUpAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** When a payment read the server cut short goes on, by account, while K runs. */
+    private val paymentRetryAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private val paymentHistoryReads = PaymentHistoryReads<TransactionResponse>(
+        idOf = { it.transactionId.lowercase() }, timeOf = { it.blockTime },
+        pageSize = PAYMENT_HISTORY_PAGE_SIZE, maxTransactions = PAYMENT_HISTORY_MAX_TRANSACTIONS,
+    )
 
     /** Payments whose unresolved sender already asked for a catch-up ([syncPayments]). */
     private val unresolvedPaymentCatchUps = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** Payments may have been missed: the next sync fetches them from [lookBackMs] ago (the
      *  earliest such moment wins). */
-    private fun requestPaymentCatchUp(lookBackMs: Long) {
+    private fun requestPaymentCatchUp(lookBackMs: Long, address: String? = walletManager.activeAddressFlow.value) {
+        if (address == null) return
         val since = (System.currentTimeMillis() - lookBackMs).coerceAtLeast(0L)
-        synchronized(this) {
-            paymentCatchUpSince = minOf(paymentCatchUpSince ?: since, since)
+        synchronized(paymentCatchUpAsked) {
+            setPaymentCatchUpSince(address, minOf(paymentCatchUpSince(address) ?: since, since))
+            paymentCatchUpAsked[address] = minOf(paymentCatchUpAsked[address] ?: since, since)
         }
     }
 
@@ -3861,7 +3942,11 @@ class ChatRepository @Inject constructor(
         }.getOrNull() ?: return
         val currentAlias = com.kachat.app.util.HandshakeAliasPolicy.messageAlias(contact.handshakeComplete, contact.myAlias, deterministicAlias)
         val aliases = listOfNotNull(deterministicAlias, contact.myAlias?.trim()?.takeIf { it.isNotEmpty() }).distinct()
-        val retentionCutoff = settingsRepository.backupRetention.first().cutoffMillis(now)
+        // The once-per-account look for chat keys goes back to its floor whatever Message Retention says: a chat's key is in
+        // one message, and an import with 30 days kept never read an older one (iOS 38e3570e `contextualSince`).
+        val retentionCutoff = settingsRepository.backupRetention.first().cutoffMillis(now)?.let {
+            if (QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS)) minOf(it, QuantumSafeCatchUp.BEGAN_MS) else it
+        }
 
         for (alias in aliases) {
             val aliasHex = hexEncodeAscii(alias)
@@ -4195,6 +4280,7 @@ class ChatRepository @Inject constructor(
             } else if (stored != null) {
                 removeReaction(reaction.targetTxId, contact.id, walletAddress = myAddress)
             }
+            countReaction(myAddress, contact.id, reaction.targetTxId, message.txId, message.blockTime, isAdded = reaction.action == "add")
             // noted only once it's dealt with (iOS 1c54aa68)
             handledSideTxIds.note(myAddress, message.txId)
             return
@@ -5224,12 +5310,14 @@ class ChatRepository @Inject constructor(
         recheckUnverifiedNoticeBubbles(myAddress)
         val historyScan = fullHistory ||
             (allowHistoryScan && !settingsRepository.paymentHistoryScanned(myAddress).first())
-        if (!historyScan) return syncPaymentPages(myAddress, restApi, limit, since, history = false)
+        if (!historyScan) return syncPaymentPages(myAddress, restApi, limit, since, history = false, waitsForLimit = false)
         // One whole-history read at a time: a second sync arriving meanwhile leaves it to the one
         // already reading (txid dedupe would make the overlap harmless, but not free).
         if (!paymentHistoryScanMutex.tryLock()) return false
         return try {
-            val complete = syncPaymentPages(myAddress, restApi, PAYMENT_HISTORY_PAGE_SIZE, since = null, history = true)
+            val complete = syncPaymentPages(
+                // a sync doesn't wait out a spent allowance, which held its messages up for minutes (iOS 38e3570e)
+                myAddress, restApi, PAYMENT_HISTORY_PAGE_SIZE, since = null, history = true, waitsForLimit = fullHistory)
             // Only a read that got every page counts: a failed page leaves the flag unset, so the
             // next full sync reads the history again rather than keeping a partial one for good.
             if (complete) settingsRepository.setPaymentHistoryScanned(myAddress, true)
@@ -5243,22 +5331,14 @@ class ChatRepository @Inject constructor(
     /** Held while [syncPayments] reads a whole payment history. */
     private val paymentHistoryScanMutex = kotlinx.coroutines.sync.Mutex()
 
-    /** One full-transactions page. A [history] read retries the same page on iOS's growing pause and waits as long as the
-     *  server says ([com.kachat.app.services.HistoryPages]: a single 429 must not end a 200-page read). */
-    private suspend fun fetchPaymentPage(
-        restApi: KaspaRestApi, myAddress: String, limit: Int, offset: Int, history: Boolean
-    ): List<TransactionResponse> {
-        if (!history) return restApi.getTransactions(myAddress, limit = limit, offset = offset)
-        return networkService.historyPage { it.getTransactions(myAddress, limit = limit, offset = offset) }
-            ?: throw java.io.IOException("history page unavailable")
-    }
-
     private suspend fun syncPaymentPages(
         myAddress: String,
         restApi: KaspaRestApi,
         limit: Int,
         since: Long?,
         history: Boolean,
+        /** Each page waits as long as the server says ([com.kachat.app.services.HistoryPages]). */
+        waitsForLimit: Boolean,
     ): Boolean {
         // A history read stops at the message-retention cutoff (iOS applyMessageRetention(to: 0)):
         // anything older would be pruned again right away.
@@ -5268,34 +5348,34 @@ class ChatRepository @Inject constructor(
 
         val transactions = mutableListOf<TransactionResponse>()
         var complete = true
-        var page = 0
-        while (true) {
-            val batch = try {
-                fetchPaymentPage(restApi, myAddress, limit, page * limit, history)
+        // back to a point in time: every page of it, going on from where the server cut the last one short
+        val readKey = when {
+            history -> "$myAddress|history"
+            since != null -> "$myAddress|$since"
+            else -> null
+        }
+        if (readKey != null) {
+            val read = paymentHistoryReads.read(readKey, stopAt = if (history) retentionCutoff ?: 0L else since ?: 0L) { offset ->
+                networkService.historyPage(waitsForLimit) { it.getTransactions(myAddress, limit = PAYMENT_HISTORY_PAGE_SIZE, offset = offset) }
+            }
+            transactions += read.transactions
+            complete = read.complete
+            if (!complete) {
+                noteIndexerError()
+                Log.w("ChatRepository", "Payment history cut short after ${transactions.size} transaction(s), read on later")
+            }
+        } else {
+            transactions += try {
+                restApi.getTransactions(myAddress, limit = limit, offset = 0)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 noteIndexerError()
                 Log.w("ChatRepository", "Failed to fetch transactions", e)
-                if (page == 0) return false
-                complete = false
-                break
+                return false
             }
-            transactions += batch
-            page++
-            if (batch.size < limit) break
-            if (history) {
-                if (page >= PAYMENT_HISTORY_MAX_PAGES) break
-                if (retentionCutoff != null) {
-                    val oldest = batch.mapNotNull { it.blockTime }.filter { it > 0 }.minOrNull()
-                    if (oldest != null && oldest <= retentionCutoff) break
-                }
-                continue
-            }
-            if (since == null || page >= PAYMENT_CATCH_UP_MAX_PAGES) break
-            val oldest = batch.mapNotNull { it.blockTime }.minOrNull() ?: break
-            if (oldest < since) break
         }
+        val unsettled = ArrayList<TransactionResponse>()
 
         // Payments held because their signatures couldn't be checked yet are read again by id -
         // the pages above may already be past them - and checked again below, past the time
@@ -5332,7 +5412,10 @@ class ChatRepository @Inject constructor(
             // Stop if the user switched/imported a different wallet mid-read (iOS processPayments
             // isActiveWallet): the rest belong to [myAddress], and the checks below read the
             // ACTIVE wallet's own addresses and key.
-            if (!isActiveWalletAddress(myAddress)) return false
+            if (!isActiveWalletAddress(myAddress)) {
+                paymentHistoryReads.forget()
+                return false
+            }
             try {
                 // Early id diff against what this process already handled — the endpoint has no
                 // cursor, so most of every page is transactions seen on the previous poll. Not
@@ -5372,16 +5455,25 @@ class ChatRepository @Inject constructor(
                 // as it was before the seen-set existed.
                 if (processPayment(myAddress, tx, restApi)) {
                     seenPaymentTxIds.add(seenKey)
-                } else if (unresolvedPaymentCatchUps.add(seenKey)) {
+                    continue
+                }
+                unsettled += tx
+                if (unresolvedPaymentCatchUps.add(seenKey)) {
                     // Sender not resolved yet: the next sync fetches payments from a little
                     // before, past the poll path's small page (iOS 20155aa) - once per payment,
                     // so one that never resolves can't keep the catch-up open.
-                    requestPaymentCatchUp(lookBackMs = 10 * 60 * 1000L)
+                    requestPaymentCatchUp(lookBackMs = 10 * 60 * 1000L, address = myAddress)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // stopped part way: the rest of these pages weren't filed, so they're read again
+                paymentHistoryReads.forget()
+                throw e
             } catch (e: Exception) {
+                unsettled += tx
                 Log.w("ChatRepository", "Failed to process transaction ${tx.transactionId.take(12)}…", e)
             }
         }
+        if (readKey != null && !complete) paymentHistoryReads.leaveUnsettled(readKey, unsettled)
         if (since != null) Log.i("ChatRepository", "Payment catch-up: ${transactions.size} transaction(s), complete=$complete")
         return complete
     }
@@ -6376,12 +6468,13 @@ class ChatRepository @Inject constructor(
 
         /** Poll-path payments page (once per sweep) — see [runSync]; manual refresh keeps limit 50. */
         private const val PAYMENT_POLL_LIMIT = 10
-        /** How far back a payment catch-up pages at most (x 50 transactions) - iOS 20155aa. */
-        private const val PAYMENT_CATCH_UP_MAX_PAGES = 4
+        /** When payments the server cut short are read on (iOS 38e3570e `owePayments`). */
+        private const val PAYMENT_RETRY_MS = 600_000L
+        private const val PAYMENT_CATCH_UP_PREFS = "kachat_payment_catch_up"
         /** A whole-history payment read ([syncPayments]): iOS fetchFullTransactionsPaginated's
          *  page size and its 10,000-transaction cap. */
         private const val PAYMENT_HISTORY_PAGE_SIZE = 50
-        private const val PAYMENT_HISTORY_MAX_PAGES = 10_000 / PAYMENT_HISTORY_PAGE_SIZE
+        private const val PAYMENT_HISTORY_MAX_TRANSACTIONS = 10_000
 
         /** Tries per pushed message before the ingest leaves it to the regular sync, and the
          *  least time between two of them. */

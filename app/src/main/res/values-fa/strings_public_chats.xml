@@ -42,7 +42,6 @@
     <string name="pc_report">گزارش</string>
     <string name="pc_report_subtitle">محتوای توهین‌آمیز یا نامناسب را گزارش دهید. یک ایمیل با این پیام پیوست‌شده باز می‌کند.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">پست‌ها و پیام‌های اتاق آن‌ها را پنهان می‌کند و جلوی تعامل‌شان با شما را می‌گیرد.</string>
     <string name="pc_sender_view_profile_subtitle">نمایه او: پست‌ها، پاسخ‌ها و دنبال‌کنندگان.</string>
     <string name="pc_sender_send_kaspa_subtitle">Kaspa را به آدرس آن‌ها بفرستید.</string>
     <string name="pc_sender_copy_address_subtitle">آدرس Kaspa او را کپی کنید.</string>

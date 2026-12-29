@@ -42,7 +42,6 @@
     <string name="pc_report">Denunciar</string>
     <string name="pc_report_subtitle">Denuncie conteúdo abusivo ou impróprio. Abre um e-mail com esta mensagem anexada.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Oculta os posts e as mensagens de sala dessa pessoa e impede que interaja com você.</string>
     <string name="pc_sender_view_profile_subtitle">O perfil: posts, respostas e seguidores.</string>
     <string name="pc_sender_send_kaspa_subtitle">Envie Kaspa para o endereço da pessoa.</string>
     <string name="pc_sender_copy_address_subtitle">Copiar o endereço Kaspa da pessoa.</string>

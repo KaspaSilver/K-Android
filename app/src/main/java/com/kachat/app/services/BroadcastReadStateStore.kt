@@ -21,6 +21,8 @@ import javax.inject.Singleton
 @Singleton
 class BroadcastReadStateStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    /** A room read, or left for good, takes its reactions with it (iOS 5455cd09). */
+    private val unreadReactions: UnreadReactions,
 ) {
     data class State(
         val lastReadByChannel: Map<String, Long> = emptyMap(),
@@ -60,7 +62,8 @@ class BroadcastReadStateStore @Inject constructor(
 
     /** Everything in [channel] up to [upToMs] has been seen, and any hand-set unread is cleared. */
     fun markRead(channel: String, upToMs: Long) = synchronized(lock) {
-        if (wallet == null) return@synchronized
+        val owner = wallet ?: return@synchronized
+        unreadReactions.read(owner, UnreadReactions.Place.room(channel))
         val current = _state.value
         val marker = maxOf(upToMs, current.lastReadByChannel[channel] ?: 0L)
         save(
@@ -193,7 +196,8 @@ class BroadcastReadStateStore @Inject constructor(
 
     /** A room left for good takes its read state with it. */
     fun forget(channel: String) = synchronized(lock) {
-        if (wallet == null) return@synchronized
+        val owner = wallet ?: return@synchronized
+        unreadReactions.read(owner, UnreadReactions.Place.room(channel))
         val current = _state.value
         save(
             current.copy(

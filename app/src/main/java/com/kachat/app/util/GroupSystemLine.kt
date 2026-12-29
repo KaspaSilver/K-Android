@@ -26,6 +26,8 @@ object GroupSystemLine {
         PHOTO_REMOVED("You removed the group photo"),
         /** Where a group's messages start being quantum-safe (iOS `GroupSystemLine.quantumSafeLine`). */
         QUANTUM_SAFE("Messages from here on are quantum-safe"),
+        /** The admin took you out (iOS 38e3570e `removedLine`, audit 2026-12-28 M10). */
+        REMOVED("You were removed from the group chat"),
     }
 
     /** The stored line where a group turns quantum-safe. */
@@ -77,6 +79,7 @@ object GroupSystemLine {
                     OwnLine.PHOTO_CHANGED -> R.string.rs_group_you_changed_photo
                     OwnLine.PHOTO_REMOVED -> R.string.rs_group_you_removed_photo
                     OwnLine.QUANTUM_SAFE -> R.string.qs56_start_line
+                    OwnLine.REMOVED -> R.string.s561_removed_from_group
                 })
             },
             renamed = { who, newName ->

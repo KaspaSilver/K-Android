@@ -42,7 +42,6 @@
     <string name="pc_report">রিপোর্ট করুন</string>
     <string name="pc_report_subtitle">অপমানজনক বা আপত্তিকর কনটেন্টের রিপোর্ট করুন। এই বার্তা সংযুক্ত করে একটি ইমেইল খোলে।</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">তাদের পোস্ট ও রুমের বার্তা লুকায়, এবং তাদের আপনার সাথে ইন্টারঅ্যাক্ট করা বন্ধ করে।</string>
     <string name="pc_sender_view_profile_subtitle">তাদের প্রোফাইল: পোস্ট, উত্তর ও অনুসরণকারী।</string>
     <string name="pc_sender_send_kaspa_subtitle">তাদের ঠিকানায় Kaspa পাঠান।</string>
     <string name="pc_sender_copy_address_subtitle">তাদের Kaspa ঠিকানা কপি করুন।</string>

@@ -105,14 +105,14 @@ object PublicChatLinkRouter {
     }
 
     /**
-     * A tapped room push: the room opens only while it is in the list. A room deleted since (or
-     * never joined here) is not joined back by a tap.
+     * A tapped room push: the room opens while it is in the list. One deleted since (or never joined here) is asked about,
+     * never joined back by a tap alone (iOS 38e3570e: an @mention in one did nothing), and never one of the machinery rooms.
      */
     fun openFromPush(context: Context, channel: String) {
         val name = PublicChatLink.normalizeAndValidateChannel(channel) ?: return
         scope.launch {
             if (!isListed(context, name)) {
-                android.util.Log.i("PublicChatLinkRouter", "[Push] Ignored a tap on a push for a room that isn't joined")
+                if (!PublicChatLink.isReservedRoom(name)) askToJoinRoom(context, name)
                 return@launch
             }
             BroadcastDeepLink.request(name)

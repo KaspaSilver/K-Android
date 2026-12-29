@@ -328,8 +328,15 @@ class SlowSends @Inject constructor(
         if (rings) post(tapped = "slow-${item.id}", title = title, body = body, sound = true, routes = true)
     }
 
+    /** The try that landed and what it paid, by the payment's id, while K runs: Sent says that one's (iOS 38e3570e, audit
+     *  2026-12-28). */
+    private val landedNow = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+    fun landedTry(id: String): Pair<String, Long>? = landedNow[id]
+    fun landedSompi(txId: String): Long? = landedNow.values.firstOrNull { it.first == txId }?.second
+
     private suspend fun done(id: String, landed: String) {
         val item = synchronized(lock) { _waiting.value.firstOrNull { it.id == id } } ?: return
+        landedNow[id] = landed to item.amountOf(landed)
         // an earlier try got there before the last one reached every node: what the others left over never exists
         walletEngine.get().dropOfferedChange(item.txIds.filter { it != landed })
         if (item.shownId != landed) follow(item, from = item.shownId, to = landed)

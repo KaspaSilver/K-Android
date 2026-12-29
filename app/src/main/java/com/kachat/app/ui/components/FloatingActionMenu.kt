@@ -12,6 +12,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -185,7 +189,9 @@ fun FloatingActionMenu(
 
     val corner = if (isPill) Alignment.BottomCenter else Alignment.BottomEnd
     val trailing = if (isPill) 0.dp else ButtonTrailing
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // larger text or a short screen: the rows close up, then scroll, never past the top (iOS 38e3570e, audit 2026-12-28 M15)
+        val panelRoom = (maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - bottomInset - PanelBottom - 8.dp).coerceAtLeast(120.dp)
         if (isOpen || progress > 0.01f) {
             // a tap outside closes it
             Box(
@@ -207,6 +213,7 @@ fun FloatingActionMenu(
                 state = panel,
                 enabled = isOpen,
                 warning = warning,
+                maxHeight = panelRoom,
                 modifier = Modifier
                     .align(corner)
                     .padding(end = trailing, bottom = bottomInset + PanelBottom)

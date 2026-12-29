@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly از K می‌خواهد:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">کد استخر Trestly در K اجرا نشد.</string>
     <string name="kp_trestly_pool_note_kc">با کد خود Trestly درون K ساخته و بررسی شده است. اگر استخر زودتر تغییر کند و کمتر بدهد، K دوباره می‌پرسد؛ هرگز کمتر از 99% این قیمت.</string>
-    <string name="kp_trestly_site_footer_kc">سایتی که مبادله استیبل‌کوین در K نشان می‌دهد، متصل به نشانی‌ای که انتخاب می‌کنید. برای پیش‌فرض این شبکه خالی بگذارید.</string>
     <string name="kp_trestly_site_kc">سایت Trestly</string>
     <string name="kp_trestly_site_url_kc">نشانی سایت Trestly</string>
     <string name="kp_trestly_swap_note_kc">با کد خود Trestly درون K ساخته و بررسی شده است. اگر استخر زودتر تغییر کند، دوباره قیمت می‌دهد: فقط با همین قیمت یا بهتر ادامه می‌دهد، برای کمتر دوباره می‌پرسد و هرگز زیر حداقل سایت نمی‌رود.</string>

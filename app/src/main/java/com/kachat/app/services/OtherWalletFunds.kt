@@ -52,7 +52,14 @@ import kotlin.coroutines.coroutineContext
 // Chatting Address.
 
 /** What a seed holds on addresses that aren't K's (iOS `OtherWalletFunds`). */
-data class OtherWalletFunds(@SerializedName("places") val places: List<Place>) {
+data class OtherWalletFunds(
+    @SerializedName("places") val places: List<Place>,
+    /** The server that knows which addresses were used didn't answer, so there may be more than this: never taken for everything
+     *  there is (iOS 38e3570e, audit 2026-12-28 M9). Not saved. */
+    @Transient val isPartial: Boolean = false,
+    /** Nobody could say about the ECDSA addresses: ones found before stay. Not saved. */
+    @Transient val missedEcdsa: Boolean = false,
+) {
     enum class Chain {
         @SerializedName("receive") RECEIVE,
         @SerializedName("change") CHANGE,
@@ -88,6 +95,13 @@ data class OtherWalletFunds(@SerializedName("places") val places: List<Place>) {
 
     fun without(address: String?): OtherWalletFunds =
         if (address == null) this else OtherWalletFunds(places.filterNot { KaspaNetwork.isSameAccount(it.address, address) })
+
+    /** What to keep with [before], an earlier look's: only part of an answer never forgets what was found. */
+    fun keeping(before: OtherWalletFunds?): OtherWalletFunds {
+        if (!isPartial && !missedEcdsa) return this
+        val seen = places.mapTo(HashSet()) { it.address }
+        return OtherWalletFunds(places + before?.places.orEmpty().filter { it.address !in seen && (isPartial || it.chain.isEcdsa) })
+    }
 
     companion object {
         /** Less than this isn't worth asking about: anyone can send a speck to an old address. */
@@ -146,6 +160,12 @@ object OtherWalletSearch {
     /** K's own import looks 100 deep on the receive chain, whatever the gaps. */
     val RECEIVE_FIRST: Int = WalletSourceFamily.KASPA_STANDARD.importSearchDepth.last + 1
 
+    /** Which of some addresses were ever used; not [isWhole] when only a node said, which can't see one that's empty now. */
+    data class Said(val used: Set<String>, val isWhole: Boolean = true)
+
+    /** What a walk came to; [isPartial] and [missedEcdsa] as [OtherWalletFunds]'. */
+    data class Found(val used: List<Used>, val isPartial: Boolean, val missedEcdsa: Boolean)
+
     data class Used(val chain: OtherWalletFunds.Chain, val index: Int, val address: String)
 
     private class Walk(var next: Int = 0, var lastUsed: Int = -1, var isOver: Boolean = false)
@@ -154,10 +174,12 @@ object OtherWalletSearch {
      * Every address ever used, each chain until 30 in a row never were. [usedOf]: which of some addresses were, null when nobody
      * says. Null when it couldn't be checked, which is never "nothing"; ECDSA's not answering ends only its chains.
      */
-    suspend fun walk(addressOf: (OtherWalletFunds.Chain, Int) -> String?, usedOf: suspend (List<String>) -> Set<String>?): List<Used>? {
+    suspend fun walk(addressOf: (OtherWalletFunds.Chain, Int) -> String?, usedOf: suspend (List<String>) -> Said?): Found? {
         val chains = OtherWalletFunds.Chain.entries
         val walks = chains.associateWith { Walk() }
         val used = ArrayList<Used>()
+        var isPartial = false
+        var missedEcdsa = false
         while (walks.values.any { !it.isOver }) {
             val window = ArrayList<Used>()
             for (chain in chains) {
@@ -181,15 +203,17 @@ object OtherWalletSearch {
                 plain.await() to ecdsa.await()
             }
             if (plain == null) return null
+            if (!plain.isWhole || ecdsa?.isWhole == false) isPartial = true
+            if (ecdsa == null && window.any { it.chain.isEcdsa }) missedEcdsa = true
             if (ecdsa == null) walks.forEach { (chain, walk) -> if (chain.isEcdsa) walk.isOver = true }
             for (one in window) {
-                if (one.address !in (if (one.chain.isEcdsa) ecdsa.orEmpty() else plain)) continue
+                if (one.address !in (if (one.chain.isEcdsa) ecdsa?.used.orEmpty() else plain.used)) continue
                 used += one
                 // each chain's window is in order: the last one seen is the highest
                 walks.getValue(one.chain).lastUsed = one.index
             }
         }
-        return used
+        return Found(used, isPartial, missedEcdsa)
     }
 }
 
@@ -257,7 +281,7 @@ class OtherWalletFinder @Inject constructor(
     val shouldAsk: StateFlow<Boolean> = _shouldAsk.asStateFlow()
 
     private var account: String? = null
-    private var running: Pair<String, Deferred<Boolean>>? = null
+    private var running: Pair<String, Deferred<OtherWalletFunds?>>? = null
 
     init {
         scope.launch { walletManager.signedInAddressFlow.collect { changedTo(signedIn()) } }
@@ -275,8 +299,10 @@ class OtherWalletFinder @Inject constructor(
             ?.takeIf { funds -> @Suppress("SENSELESS_COMPARISON") (funds.places != null && funds.places.all { it != null && it.chain != null && it.address != null }) }
     }
 
-    private fun note(funds: OtherWalletFunds, owner: String) {
+    private fun note(said: OtherWalletFunds, owner: String) {
         if (account != owner) return
+        // only part of the answer: what an earlier look found stays
+        val funds = said.keeping(_found.value)
         prefs.edit().apply {
             if (funds.places.isEmpty()) remove(foundKey(owner)) else putString(foundKey(owner), gson.toJson(funds))
         }.apply()
@@ -305,23 +331,24 @@ class OtherWalletFinder @Inject constructor(
         val owner = account ?: return@withContext false
         val task = running?.takeIf { it.first == owner }?.second ?: scope.async {
             val funds = try {
-                val seed = seed() ?: return@async false
+                val seed = seed() ?: return@async null
                 find(seed)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w(TAG, "Couldn't look through the other addresses", e)
                 null
-            } ?: return@async false
-            if (account != owner) return@async false
+            } ?: return@async null
+            if (account != owner) return@async null
             note(funds, owner)
-            true
+            funds
         }.also { running = owner to it }
         val went = task.await()
         if (running?.second === task) running = null
-        if (!went || account != owner) return@withContext false
+        if (went == null || account != owner) return@withContext false
         if (asks) {
-            prefs.edit().remove(owedKey(owner)).apply()
+            // part of an answer is still owed the rest
+            if (!went.isPartial) prefs.edit().remove(owedKey(owner)).apply()
             if (_found.value?.isNothing == false) _shouldAsk.value = true
         }
         true
@@ -345,16 +372,19 @@ class OtherWalletFinder @Inject constructor(
     }
 
     /** Which of these were ever used: any the REST API's history knows, and any a node shows coins on. Null when nobody says. */
-    private suspend fun usedOf(addresses: List<String>, owner: String?): Set<String>? = coroutineScope {
-        if (addresses.isEmpty()) return@coroutineScope emptySet()
+    private suspend fun usedOf(addresses: List<String>, owner: String?): OtherWalletSearch.Said? = coroutineScope {
+        if (addresses.isEmpty()) return@coroutineScope OtherWalletSearch.Said(emptySet())
         // both, side by side: the server's history can have holes where a node shows the coins (seen on testnet 2026-12-28)
         val history = async(Dispatchers.IO) { addressActivityService.everUsed(addresses, owner) }
         val coins = async(Dispatchers.IO) { nodeCoins(addresses) }
         val activity = history.await()
         val read = coins.await()
         if (activity == null && read == null) return@coroutineScope null
-        activity?.used.orEmpty().mapTo(HashSet()) { it.lowercase() } +
-            read?.let { UtxosByAddress.group(it, addresses).filterValues { held -> held.isNotEmpty() }.keys }.orEmpty()
+        OtherWalletSearch.Said(
+            activity?.used.orEmpty().mapTo(HashSet()) { it.lowercase() } +
+                read?.let { UtxosByAddress.group(it, addresses).filterValues { held -> held.isNotEmpty() }.keys }.orEmpty(),
+            isWhole = activity != null,
+        )
     }
 
     private suspend fun nodeCoins(addresses: List<String>): List<UtxoEntry>? = try {
@@ -372,8 +402,8 @@ class OtherWalletFinder @Inject constructor(
         val owner = signedIn()
         val walked = OtherWalletSearch.walk({ chain, index -> keys.address(chain, index) }, { usedOf(it, owner) }) ?: return@withContext null
         val saved = walletManager.getAllAccounts().map { it.address }
-        val used = walked.filterNot { one -> saved.any { KaspaNetwork.isSameAccount(it, one.address) } }
-        if (used.isEmpty()) return@withContext OtherWalletFunds(emptyList())
+        val used = walked.used.filterNot { one -> saved.any { KaspaNetwork.isSameAccount(it, one.address) } }
+        if (used.isEmpty()) return@withContext if (walked.isPartial) null else OtherWalletFunds(emptyList(), missedEcdsa = walked.missedEcdsa)
         val addresses = used.map { it.address }
         val read = nodeCoins(addresses) ?: runCatching { network.coinsSourced(addresses) }
             .onFailure { if (it is CancellationException) throw it }.getOrNull()
@@ -382,12 +412,12 @@ class OtherWalletFinder @Inject constructor(
             ?: return@withContext null
         // a coin a covenant holds (kUSDT, a username) isn't Kaspa to move
         val coins = UtxosByAddress.group(read.filter { it.utxoEntry.covenantId.isNullOrEmpty() }, addresses)
-        OtherWalletFunds(
-            used.mapNotNull { one ->
-                val sompi = coins[one.address.lowercase()].orEmpty().fold(0L) { sum, coin -> UtxoMath.addingSaturated(sum, coin.utxoEntry.amount) }
-                if (sompi > 0) OtherWalletFunds.Place(one.chain, one.index, one.address, sompi) else null
-            },
-        )
+        val places = used.mapNotNull { one ->
+            val sompi = coins[one.address.lowercase()].orEmpty().fold(0L) { sum, coin -> UtxoMath.addingSaturated(sum, coin.utxoEntry.amount) }
+            if (sompi > 0) OtherWalletFunds.Place(one.chain, one.index, one.address, sompi) else null
+        }
+        if (walked.isPartial && places.isEmpty()) return@withContext null
+        OtherWalletFunds(places, walked.isPartial, walked.missedEcdsa)
     }
 
     private fun failure(id: Int, english: String) = VaultException(VaultException.Kind.REFUSED, covenantText(id, english))
@@ -487,7 +517,11 @@ class OtherWalletFinder @Inject constructor(
         plan.afterFirst = { usedAddress(home) }
         plan.onEnd = { allSent ->
             if (signedIn() != owner) null else {
-                if (allSent) note(OtherWalletFunds(found.ecdsa), owner)
+                if (allSent) {
+                    // what was found before and isn't in this move stays on the card
+                    val moved = places.mapTo(HashSet()) { it.address }
+                    note(OtherWalletFunds((_found.value?.places ?: found.places).filter { it.address !in moved }), owner)
+                }
                 addressActivityNotifier.get().noteOwnActivity(setOf(home), settling = true)
                 covenantText(R.string.s561_lands, "It shows in Manage Addresses once it lands.")
             }

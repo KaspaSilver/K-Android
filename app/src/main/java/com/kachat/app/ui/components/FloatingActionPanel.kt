@@ -140,15 +140,22 @@ internal object SlidePanelMath {
  *  rows close up, then the list scrolls. Pure, for tests. */
 internal object PanelFit {
     /** A row's padding above and below, and whether the rows scroll. */
-    data class Fit(val rowPadding: Float, val scrolls: Boolean)
+    data class Fit(val rowPadding: Float, val scrolls: Boolean, val nameLines: Int = 1)
+
+    /** The text size from which names take two lines (iOS's accessibility sizes shrink a name to 0.7 before that; Android's
+     *  is cut short instead). */
+    const val LARGE_TEXT = 1.3f
 
     /** [content] is a row's height without its padding; everything in dp. */
     fun height(rows: Int, dividers: Int, content: Float, rowPadding: Float): Float =
         // 6 at each end, 2 between every two of them, and a divider's 0.5 line in its 4 and 4
         12f + rows * (content + 2 * rowPadding) + dividers * 8.5f + (rows + dividers + 1) * 2f
 
-    /** [hints] is what the lines under the names add to the rows. */
-    fun of(rows: Int, dividers: Int, content: Float, room: Float, hints: Float = 0f): Fit = when {
+    /** [hints] is what the lines under the names add to the rows; [wholeNames] the same with the names on up to two lines,
+     *  null at the ordinary text sizes. */
+    fun of(rows: Int, dividers: Int, content: Float, room: Float, hints: Float = 0f, wholeNames: Float? = null): Fit = when {
+        // whole names at the largest text, but never at the cost of a choice below the edge (iOS 38e3570e, audit 2026-12-28 M15)
+        wholeNames != null && height(rows, dividers, content, 7f) + wholeNames <= room -> Fit(7f, scrolls = false, nameLines = 2)
         height(rows, dividers, content, 7f) + hints <= room -> Fit(7f, scrolls = false)
         height(rows, dividers, content, 2f) + hints <= room -> Fit(2f, scrolls = false)
         else -> Fit(4f, scrolls = true)
@@ -236,7 +243,10 @@ fun FloatingActionPanel(
     val rowContent = maxOf(34f, with(LocalDensity.current) { 22.sp.toDp().value })
     val hints = (if (maxHeight != null && items.any { it.showsHint }) hintHeights(items, width, rowContent) else 0f) +
         (if (maxHeight != null) asideHeights(question, warning, width) else 0f)
-    val fit = maxHeight?.let { PanelFit.of(items.size, items.count { item -> item.startsGroup }, rowContent, it.value, hints) }
+    val wholeNames = if (maxHeight != null && LocalDensity.current.fontScale >= PanelFit.LARGE_TEXT) {
+        hintHeights(items, width, rowContent, nameLines = 2) + asideHeights(question, warning, width)
+    } else null
+    val fit = maxHeight?.let { PanelFit.of(items.size, items.count { item -> item.startsGroup }, rowContent, it.value, hints, wholeNames) }
     val rowPadding = (fit?.rowPadding ?: 7f).dp
     val scroll = rememberScrollState()
     SideEffect { state.scrolled = { if (fit?.scrolls == true) scroll.value.toFloat() else 0f } }
@@ -323,7 +333,7 @@ fun FloatingActionPanel(
                         color = if (item.isDestructive) colors.danger else colors.textPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = fit?.nameLines ?: 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (item.showsHint && item.hint.isNotEmpty()) {
@@ -387,16 +397,20 @@ private fun asideHeights(question: PanelMenu.Question?, warning: String, width: 
 
 /** What the lines under the names add to a panel [width] wide, in dp, over rows [rowContent] tall. */
 @Composable
-private fun hintHeights(items: List<FloatingActionItem>, width: Dp, rowContent: Float): Float {
+private fun hintHeights(items: List<FloatingActionItem>, width: Dp, rowContent: Float, nameLines: Int = 1): Float {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return with(density) {
         // the row's 6 and 10 at each side, the icon's 34 and the 12 after it
         val room = (width - 78.dp).roundToPx().coerceAtLeast(1)
         val style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
-        items.filter { it.showsHint && it.hint.isNotEmpty() }.fold(0f) { sum, item ->
-            val lines = measurer.measure(item.hint, style, constraints = Constraints(maxWidth = room)).lineCount
-            sum + maxOf(0f, 24.sp.toDp().value + 1f + 16.sp.toDp().value * lines - rowContent)
+        val nameStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        items.fold(0f) { sum, item ->
+            val hasHint = item.showsHint && item.hint.isNotEmpty()
+            val names = if (nameLines == 1) 1 else measurer.measure(item.title, nameStyle, maxLines = nameLines, constraints = Constraints(maxWidth = room)).lineCount
+            if (!hasHint && names == 1) return@fold sum
+            val lines = if (hasHint) measurer.measure(item.hint, style, constraints = Constraints(maxWidth = room)).lineCount else 0
+            sum + maxOf(0f, 24.sp.toDp().value * names + (if (hasHint) 1f else 0f) + 16.sp.toDp().value * lines - rowContent)
         }
     }
 }

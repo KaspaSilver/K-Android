@@ -20,6 +20,7 @@ import com.kachat.app.models.GroupActionProgress
 import com.kachat.app.models.GroupActionStep
 import com.kachat.app.repository.GroupConversation
 import com.kachat.app.services.ChatHistoryExportImportService
+import com.kachat.app.services.TextBeforeEdit
 import com.kachat.app.services.VoiceRecorderService
 import com.kachat.app.util.ImageMessage
 import com.kachat.app.util.ImagePrep
@@ -942,7 +943,7 @@ class ChatViewModel @Inject constructor(
         val key = ConversationOwnership.contact(contactId)
         if (!ConversationOwnership.belongsTo(feeRateOverrideOwner, key)) setFeeRateOverride(null)
         if (_replyingTo.value.let { it != null && it.contactId != contactId }) _replyingTo.value = null
-        if (_editingMessage.value.let { it != null && it.contactId != contactId }) _editingMessage.value = null
+        _editingMessage.value?.contactId?.takeIf { it != contactId }?.let(::leaveEdit)
         if (_pendingPhotoUri.value != null && !ownsPendingPhoto(contactId)) cancelPendingPhoto()
     }
 
@@ -951,7 +952,7 @@ class ChatViewModel @Inject constructor(
         shownGroupId = groupId
         if (!ConversationOwnership.belongsTo(feeRateOverrideOwner, ConversationOwnership.group(groupId))) setFeeRateOverride(null)
         if (_groupReplyingTo.value.let { it != null && it.groupId != groupId }) _groupReplyingTo.value = null
-        if (_groupEditingMessage.value.let { it != null && it.groupId != groupId }) _groupEditingMessage.value = null
+        _groupEditingMessage.value?.groupId?.takeIf { it != groupId }?.let(::leaveGroupEdit)
         if (_groupPendingPhotoUri.value != null && groupPendingPhotoGroupId != groupId) cancelGroupPendingPhoto()
     }
 
@@ -959,7 +960,7 @@ class ChatViewModel @Inject constructor(
      *  top of it): what was staged in it goes with it. */
     fun clearContactComposer(contactId: String) {
         if (_replyingTo.value?.contactId == contactId) _replyingTo.value = null
-        if (_editingMessage.value?.contactId == contactId) _editingMessage.value = null
+        leaveEdit(contactId)
         if (_pendingPhotoUri.value != null && ownsPendingPhoto(contactId)) cancelPendingPhoto()
         if (feeRateOverrideOwner == ConversationOwnership.contact(contactId)) setFeeRateOverride(null)
         // its kUSDT card goes with it, as the iPhone's chat screen takes it along (iOS 7d3fc478)
@@ -1010,7 +1011,7 @@ class ChatViewModel @Inject constructor(
     fun clearGroupComposer(groupId: String) {
         if (shownGroupId == groupId) shownGroupId = null
         if (_groupReplyingTo.value?.groupId == groupId) _groupReplyingTo.value = null
-        if (_groupEditingMessage.value?.groupId == groupId) _groupEditingMessage.value = null
+        leaveGroupEdit(groupId)
         if (_groupPendingPhotoUri.value != null && groupPendingPhotoGroupId == groupId) cancelGroupPendingPhoto()
         if (feeRateOverrideOwner == ConversationOwnership.group(groupId)) setFeeRateOverride(null)
     }
@@ -2204,9 +2205,24 @@ class ChatViewModel @Inject constructor(
     private val _groupEditingMessage = MutableStateFlow<com.kachat.app.repository.GroupMessage?>(null)
     val groupEditingMessage: StateFlow<com.kachat.app.repository.GroupMessage?> = _groupEditingMessage.asStateFlow()
 
-    fun startGroupEditing(message: com.kachat.app.repository.GroupMessage) {
+    /** [typed]: what the composer holds, back in it after ([takeGroupTextBeforeEdit]). */
+    fun startGroupEditing(message: com.kachat.app.repository.GroupMessage, typed: String) {
+        if (_groupEditingMessage.value?.groupId != message.groupId) {
+            currentAccountAddress()?.let { TextBeforeEdit.keep(typed, it, com.kachat.app.services.DraftStore.groupKey(message.groupId)) }
+        }
         _groupReplyingTo.value = null
         _groupEditingMessage.value = message
+    }
+
+    /** What was typed when an edit in [groupId] began, once it's cancelled or has gone. */
+    fun takeGroupTextBeforeEdit(groupId: String): String =
+        currentAccountAddress()?.let { TextBeforeEdit.take(it, com.kachat.app.services.DraftStore.groupKey(groupId)) }.orEmpty()
+
+    /** The thread left with an edit open: what was typed before it is the draft again. */
+    private fun leaveGroupEdit(groupId: String) {
+        if (_groupEditingMessage.value?.groupId != groupId) return
+        _groupEditingMessage.value = null
+        draftStore.setDraft(com.kachat.app.services.DraftStore.groupKey(groupId), takeGroupTextBeforeEdit(groupId))
     }
 
     fun cancelGroupEditing() {
@@ -2214,7 +2230,7 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Edits one of this wallet's own group messages - see [GroupRepository.sendGroupEdit]. */
-    fun sendGroupEdit(groupId: String, targetTxId: String, text: String, onError: (String) -> Unit = {}) {
+    fun sendGroupEdit(groupId: String, targetTxId: String, text: String, onDone: () -> Unit = {}, onError: (String) -> Unit = {}) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         if (_groupEditingMessage.value.let { it != null && it.groupId == groupId && it.txId == targetTxId }) _groupEditingMessage.value = null
@@ -2224,6 +2240,14 @@ class ChatViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error sending group edit", e)
                 onError(UserFacingError.message(e, "Edit failed"))
+            }
+            if (shownGroupId == groupId) {
+                onDone()
+            } else {
+                // left meanwhile: its draft
+                val key = com.kachat.app.services.DraftStore.groupKey(groupId)
+                val typed = takeGroupTextBeforeEdit(groupId)
+                if (typed.isNotBlank() && draftStore.draft(key).isEmpty()) draftStore.setDraft(key, typed)
             }
         }
     }
@@ -2613,6 +2637,9 @@ class ChatViewModel @Inject constructor(
     suspend fun groupStoredOriginal(groupId: String, txId: String) = groupRepository.storedOriginal(groupId, txId)
 
     /** Members a membership change still owes the group's key, for Group Info's "Not delivered" (iOS 1c54aa68). */
+    /** Whether the admin took this account out of [groupId] (iOS 38e3570e `isRemoved(from:)`). */
+    fun isRemovedFromGroup(groupId: String): Flow<Boolean> = groupRepository.getRemovedGroups().map { groupId in it }.distinctUntilChanged()
+
     fun groupUndeliveredMembers(groupId: String) = groupRepository.undeliveredMembers(groupId)
 
     /** Deletes individual messages from a group, this device only - local-only, never on-chain.
@@ -2806,7 +2833,47 @@ class ChatViewModel @Inject constructor(
     private val _editingMessage = MutableStateFlow<MessageEntity?>(null)
     val editingMessage: StateFlow<MessageEntity?> = _editingMessage.asStateFlow()
 
+    /** Chats with an edit on its way: what was typed before it comes back once it has gone, never with the tap (a second
+     *  tap would send it). */
+    private val editsGoing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** The chat left with an edit open: what was typed before it is the draft again. */
+    private fun leaveEdit(contactId: String) {
+        if (_editingMessage.value?.contactId != contactId) return
+        _editingMessage.value = null
+        draftStore.setDraft(contactId, currentAccountAddress()?.let { TextBeforeEdit.take(it, contactId) }.orEmpty())
+    }
+
+    /** What was typed when an edit in [contactId]'s chat began goes back in the composer, unless something was typed since
+     *  (iOS 38e3570e `bringBackTextBeforeEdit`). */
+    fun bringBackTextBeforeEdit(contactId: String) {
+        if (_editingMessage.value?.contactId == contactId || contactId in editsGoing) return
+        val typed = currentAccountAddress()?.let { TextBeforeEdit.take(it, contactId) }.orEmpty()
+        if (typed.isBlank()) return
+        val here = activeDraftKey == contactId
+        if (here && _messageText.value.isNotEmpty()) return
+        // a payment started since keeps its memo's field; the draft shows once that's done
+        if (draftStore.draft(contactId).let { it.isNotEmpty() && it != typed }) return
+        draftStore.setDraft(contactId, typed)
+        if (!here || composerTextIsMemo) return
+        _messageText.value = typed
+        _feePreviewForce.value++
+    }
+
+    /** A payment gives an edit's place in the composer to its memo: never the edit's text (iOS 38e3570e `endEditForPayment`,
+     *  audit 2026-12-28). What was typed before the edit waits for the payment to be done. */
+    fun endEditForPayment(contactId: String) {
+        if (_editingMessage.value?.contactId != contactId) return
+        _editingMessage.value = null
+        _messageText.value = ""
+        _feePreviewForce.value++
+        draftStore.setDraft(contactId, currentAccountAddress()?.let { TextBeforeEdit.peek(it, contactId) }.orEmpty())
+    }
+
     fun startEditing(message: MessageEntity) {
+        if (_editingMessage.value?.contactId != message.contactId) {
+            currentAccountAddress()?.let { TextBeforeEdit.keep(_messageText.value, it, message.contactId) }
+        }
         _replyingTo.value = null
         _editingMessage.value = message
     }
@@ -2825,6 +2892,7 @@ class ChatViewModel @Inject constructor(
         val clean = text.trim()
         if (clean.isEmpty() || target.direction != "sent" ||
             !com.kachat.app.util.MessageEdit.isEditable(target.plaintextBody) || target.contactId != contactId) return
+        editsGoing.add(contactId)
         if (_editingMessage.value?.id == target.id) _editingMessage.value = null
         viewModelScope.launch {
             val owner = walletManager.getAddress()
@@ -2842,6 +2910,9 @@ class ChatViewModel @Inject constructor(
                 chatRepository.upsertOwnEdit(target.id, contactId, clean, null, now, deliveryStatus = "failed")
                 onError(UserFacingError.message(e, "Edit failed"))
             }
+        }.invokeOnCompletion {
+            editsGoing.remove(contactId)
+            viewModelScope.launch { bringBackTextBeforeEdit(contactId) }
         }
     }
 

@@ -42,7 +42,6 @@
     <string name="pc_report">إبلاغ</string>
     <string name="pc_report_subtitle">أبلغ عن محتوى مسيء أو مرفوض. يفتح بريدًا إلكترونيًا مرفقًا به هذه الرسالة.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">يخفي منشوراتهم ورسائلهم في الغرف، ويمنعهم من التفاعل معك.</string>
     <string name="pc_sender_view_profile_subtitle">ملفه الشخصي: المنشورات والردود والمتابعون.</string>
     <string name="pc_sender_send_kaspa_subtitle">أرسل Kaspa إلى عنوانه.</string>
     <string name="pc_sender_copy_address_subtitle">انسخ عنوان Kaspa الخاص به.</string>

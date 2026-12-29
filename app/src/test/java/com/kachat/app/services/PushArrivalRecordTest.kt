@@ -80,4 +80,23 @@ class PushArrivalRecordTest {
         assertTrue(capped.containsKey(tx.lowercase()))
         assertFalse(capped.containsKey("k0"))
     }
+
+    /** iOS 38e3570e: Raise the Fee sends a second notice of the same payment. */
+    @Test
+    fun `a raised payment rings once, for a day`() {
+        val first = "a".repeat(64)
+        val second = "b".repeat(64)
+        val (one, rang) = RungPaymentNotices.noted(emptyMap(), first, null, now)
+        assertEquals(false, rang)
+        val (two, again) = RungPaymentNotices.noted(one, second, first, now + 5)
+        assertEquals(true, again)
+        assertEquals(setOf(first, second), two.keys)
+        // a third try names the second
+        assertEquals(true, RungPaymentNotices.noted(two, "c".repeat(64), second, now + 9).second)
+        // its first try never rang here, or did so long ago
+        assertEquals(false, RungPaymentNotices.noted(emptyMap(), second, first, now).second)
+        assertEquals(false, RungPaymentNotices.noted(one, second, first, now + RungPaymentNotices.WINDOW_MS).second)
+        val many = (0 until 300).associate { "%064x".format(it) to now + it }
+        assertEquals(RungPaymentNotices.LIMIT + 1, RungPaymentNotices.noted(many, first, null, now + 400).first.size)
+    }
 }

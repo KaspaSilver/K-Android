@@ -327,4 +327,19 @@ object Mass {
         if (!fee.isFinite() || fee < 0 || fee >= 9.0e18) return 9.0e18.toLong()
         return fee.toLong()
     }
+
+    /** The most storage mass alone can bring a fee to: 0.5 KAS. */
+    const val MAX_STORAGE_FEE: Long = 50_000_000L
+
+    /** The same, for a node that ranks by the larger of all the masses (rusty-kaspa `calculated_feerate`): a claim's 0.2 KAS
+     *  commit weighs about 50,000 grams, not 2,000, and waited on a busy network at any speed (iOS 38e3570e, audit 2026-12-28
+     *  M5). On a quiet one, at the least rate, nothing competes and the fee is as before. */
+    fun networkFee(tx: Tx, entries: List<UtxoEntry>, feerate: Double): Long {
+        val base = networkFee(tx, feerate)
+        val rate = KachatNames.safeFeerate(feerate)
+        if (rate <= KachatNames.MIN_FEERATE * 1.001) return base
+        val storage = storageMass(tx, entries) ?: return base
+        val fee = ceil(storage.toDouble() * rate)
+        return maxOf(base, if (fee < MAX_STORAGE_FEE.toDouble()) fee.toLong() else MAX_STORAGE_FEE)
+    }
 }

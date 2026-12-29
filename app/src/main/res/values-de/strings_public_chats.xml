@@ -42,7 +42,6 @@
     <string name="pc_report">Melden</string>
     <string name="pc_report_subtitle">Melde missbräuchliche oder anstößige Inhalte. Öffnet eine E-Mail mit dieser Nachricht im Anhang.</string>
     <string name="pc_block_name">Block %1$s</string>
-    <string name="pc_block_subtitle">Versteckt ihre Beiträge und Raumnachrichten und verhindert, dass sie mit dir interagieren.</string>
     <string name="pc_sender_view_profile_subtitle">Das Profil: Beiträge, Antworten und Follower.</string>
     <string name="pc_sender_send_kaspa_subtitle">Sende Kaspa an ihre Adresse.</string>
     <string name="pc_sender_copy_address_subtitle">Ihre Kaspa-Adresse kopieren.</string>

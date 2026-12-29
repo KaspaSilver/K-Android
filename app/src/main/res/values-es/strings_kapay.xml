@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">Trestly pide a K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">El código del pool de Trestly no pudo iniciarse en K.</string>
     <string name="kp_trestly_pool_note_kc">Creado y comprobado por el propio código de Trestly dentro de K. Si el pool se mueve antes y da menos, K te pregunta otra vez; nunca acepta menos del 99% de esta cotización.</string>
-    <string name="kp_trestly_site_footer_kc">El sitio que muestra Intercambiar stablecoins dentro de K, conectado a la dirección que elijas. Déjalo vacío para usar el predeterminado de esta red.</string>
     <string name="kp_trestly_site_kc">Sitio de Trestly</string>
     <string name="kp_trestly_site_url_kc">URL del sitio de Trestly</string>
     <string name="kp_trestly_swap_note_kc">Creado y comprobado por el propio código de Trestly dentro de K. Si el pool se mueve antes, cotiza de nuevo: solo sigue con esta cotización o una mejor, te pregunta otra vez si es menos y nunca baja del mínimo de la web.</string>

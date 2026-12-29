@@ -258,7 +258,6 @@
     <string name="kp_trestly_asks_kachat_to_kc">TrestlyがKに依頼：</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">TrestlyのプールコードをKで起動できませんでした。</string>
     <string name="kp_trestly_pool_note_kc">K内でTrestly自身のコードが作成・確認します。先にプールが動いて減った場合はKが再確認します。この見積もりの99%を下回ることはありません。</string>
-    <string name="kp_trestly_site_footer_kc">「ステーブルコインをスワップ」が K 内に表示するサイト。選んだアドレスに接続されます。このネットワークの既定値にするには空欄のままにします。</string>
     <string name="kp_trestly_site_kc">Trestly サイト</string>
     <string name="kp_trestly_site_url_kc">Trestly サイト URL</string>
     <string name="kp_trestly_swap_note_kc">K内でTrestly自身のコードが作成・確認します。先にプールが動いた場合は再見積もりし、この見積もり以上でのみ進め、下回るときは再確認し、サイトの最低額を下回ることはありません。</string>

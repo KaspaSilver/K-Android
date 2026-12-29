@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6.1, from iPhone's own translations -->
+<resources>
+    <string name="s561_resync_payments_failed">לא ניתן היה למשוך שוב את התשלומים מהאינדקסר. ההודעות שכבר שוחזרו נשמרו; נסה שוב עם חיבור טוב יותר.</string>
+    <string name="s561_removed_from_group">הוסרת מהצ׳אט הקבוצתי</string>
+    <string name="s561_end_round_question">לסיים את הסיבוב?</string>
+    <string name="s561_end_round_note">הניקוד לא יישמר.</string>
+    <string name="s561_end_round">סיום הסיבוב</string>
+    <string name="s561_keep_playing">להמשיך לשחק</string>
+    <string name="s561_block_hint">מסתיר את הצ\'אט, הפוסטים והודעות החדר שלהם, ומונע מהם לתקשר איתך.</string>
+    <string name="s561_trestly_site_footer">האתר ש-Trestly מציג ב-Kaspa Hub, מחובר לכתובת שבחרת. השאירו ריק לברירת המחדל של הרשת.</string>
+    <string name="s561_share_cut">רק %1$s התווים הראשונים נכנסים, ולכן הסוף נחתך.</string>
+</resources>
