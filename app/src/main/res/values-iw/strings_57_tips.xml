@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_view_post">הצגת הפוסט</string>
+    <string name="s57_send_message">שליחת הודעה</string>
+</resources>

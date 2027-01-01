@@ -376,7 +376,6 @@
     <string name="payment_received">Kabul edilmiş</string>
     <string name="copy_transaction_id">İşlem ID\'sini Kopyala</string>
     <string name="payment_explorer_subtitle">Bu işlemi blok gezgininde açar.</string>
-    <string name="payment_copy_txid_subtitle">İşlem kimliğini panoya kopyalar.</string>
     <string name="transaction_id_copied">İşlem kimliği kopyalandı</string>
     <string name="payment_not_on_chain_yet">Bu ödeme henüz zincirde değil.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

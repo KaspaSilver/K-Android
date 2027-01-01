@@ -376,7 +376,6 @@
     <string name="payment_received">Получено</string>
     <string name="copy_transaction_id">Скопировать ID транзакции</string>
     <string name="payment_explorer_subtitle">Открывает эту транзакцию в обозревателе блоков.</string>
-    <string name="payment_copy_txid_subtitle">Копирует ID транзакции в буфер обмена.</string>
     <string name="transaction_id_copied">ID транзакции скопирован</string>
     <string name="payment_not_on_chain_yet">Этот платёж ещё не в блокчейне.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

@@ -414,8 +414,7 @@ fun ChatThreadScreen(
     /** The Send KAS sheet's confirmation: set once the payment went out, shown by the swipe-up
      *  send screen until Done (iOS 7abc06e). */
     var sentPayment by remember { mutableStateOf<SentTransaction?>(null) }
-    /** The payment bubble that was tapped, driving its details half sheet (amount, memo, View in
-     *  Explorer, Copy Transaction ID). It replaced the sent-confirmation sheet after a chat
+    /** The payment bubble that was tapped, driving its pop-up ([PaymentDetailPanel]). It replaced the sent-confirmation sheet after a chat
      *  payment (iOS 80a6aae). */
     var paymentDetailMessage by remember { mutableStateOf<MessageEntity?>(null) }
     /** Where this payment comes from (the sheet's From, iOS 6333dd3): the chatting address, or one
@@ -2319,9 +2318,8 @@ fun ChatThreadScreen(
                                     isSelectingMessages = true
                                     selectedMessageIds = selectedMessageIds + msg.id
                                 },
-                                // A KaPost tip's card opens the post it tipped; any other payment
-                                // its details (iOS ChatDetailView onOpenPayment, 2026-11-22).
-                                onOpenPayment = if (msg.type == "pay") ({ openPaymentCard(micContext, msg.id) { paymentDetailMessage = msg } }) else null,
+                                // any payment's card, a tip's too, opens its pop-up (iOS 12f86a71, owner 2027-01-01)
+                                onOpenPayment = if (msg.type == "pay") ({ paymentDetailMessage = msg }) else null,
                                 giftRequest = giftCardForRow,
                                 quantumSafe = chatIsQuantumSafe && com.kachat.app.services.quantumsafe.QuantumSafeLedger.contains(msg.id),
                                 onQuantumSafeInfo = { showQuantumSafeInfo = true },
@@ -2884,13 +2882,7 @@ fun ChatThreadScreen(
         }
     }
 
-    paymentDetailMessage?.let { message ->
-        PaymentDetailSheet(
-            message = message,
-            explorer = kaspaExplorer,
-            onDismiss = { paymentDetailMessage = null },
-        )
-    }
+    PaymentDetailPanel(paymentDetailMessage, kaspaExplorer, onDone = { paymentDetailMessage = null })
 
     // + > Send > kUSDT's steps are in the panel under the composer (ChatSendPanel in the bottom bar, iOS 7d3fc478
     // `tokenSendPanel`).

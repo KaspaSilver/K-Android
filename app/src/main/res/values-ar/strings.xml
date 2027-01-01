@@ -376,7 +376,6 @@
     <string name="payment_received">تلقى</string>
     <string name="copy_transaction_id">نسخ معرف المعاملة</string>
     <string name="payment_explorer_subtitle">يفتح هذه المعاملة في مستكشف الكتل.</string>
-    <string name="payment_copy_txid_subtitle">ينسخ معرّف المعاملة إلى الحافظة.</string>
     <string name="transaction_id_copied">تم نسخ معرّف المعاملة</string>
     <string name="payment_not_on_chain_yet">هذه الدفعة ليست على السلسلة بعد.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

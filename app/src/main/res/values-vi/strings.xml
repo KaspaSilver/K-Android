@@ -376,7 +376,6 @@
     <string name="payment_received">Đã nhận</string>
     <string name="copy_transaction_id">Sao chép ID giao dịch</string>
     <string name="payment_explorer_subtitle">Mở giao dịch này trong trình khám phá khối.</string>
-    <string name="payment_copy_txid_subtitle">Sao chép ID giao dịch vào bộ nhớ tạm.</string>
     <string name="transaction_id_copied">Đã sao chép ID giao dịch</string>
     <string name="payment_not_on_chain_yet">Khoản thanh toán này chưa lên chuỗi.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

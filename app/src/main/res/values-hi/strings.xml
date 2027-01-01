@@ -376,7 +376,6 @@
     <string name="payment_received">प्राप्त</string>
     <string name="copy_transaction_id">ट्रांज़ैक्शन ID कॉपी करें</string>
     <string name="payment_explorer_subtitle">इस लेन-देन को ब्लॉक एक्सप्लोरर में खोलता है।</string>
-    <string name="payment_copy_txid_subtitle">लेन-देन ID को क्लिपबोर्ड पर कॉपी करता है।</string>
     <string name="transaction_id_copied">लेन-देन ID कॉपी हो गई</string>
     <string name="payment_not_on_chain_yet">यह भुगतान अभी ऑन-चेन नहीं है।</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

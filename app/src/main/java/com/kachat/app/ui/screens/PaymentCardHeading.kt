@@ -12,7 +12,7 @@ import com.kachat.app.services.KaPostTipLedger
 
 /**
  * A payment card's "Sent" / "Received" line, which says "Sent tip" / "Received tip" for a KaPost
- * tip ([KaPostTipLedger]; the card then opens the tipped post). Looks the payment up once (iOS
+ * tip ([KaPostTipLedger]; its pop-up then has View Post, [PaymentDetailPanel]). Looks the payment up once (iOS
  * `PaymentCardHeading`, 2026-11-22). [canBeTip] is false for a token payment.
  */
 @Composable
@@ -30,18 +30,5 @@ internal fun paymentCardHeading(txId: String?, isSent: Boolean, canBeTip: Boolea
         isTip -> stringResource(R.string.received_tip)
         isSent -> stringResource(R.string.sent)
         else -> stringResource(R.string.payment_received)
-    }
-}
-
-/**
- * A payment card's tap (iOS ChatDetailView `onOpenPayment`): a KaPost tip's card opens the post it
- * tipped; any other payment its details ([openDetails]).
- */
-internal fun openPaymentCard(context: android.content.Context, txId: String, openDetails: () -> Unit) {
-    val postId = KaPostTipLedger.postId(context, txId)
-    if (postId != null) {
-        openKaChatLink(context, KaChatLinkRef.KaPost(txId = postId), fromChat = true)
-    } else {
-        openDetails()
     }
 }

@@ -367,7 +367,6 @@
     <string name="payment_received">Diterima</string>
     <string name="copy_transaction_id">Salin ID Transaksi</string>
     <string name="payment_explorer_subtitle">Membuka transaksi ini di penjelajah blok.</string>
-    <string name="payment_copy_txid_subtitle">Menyalin ID transaksi ke papan klip.</string>
     <string name="transaction_id_copied">ID transaksi disalin</string>
     <string name="payment_not_on_chain_yet">Pembayaran ini belum on-chain.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

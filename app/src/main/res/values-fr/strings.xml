@@ -376,7 +376,6 @@
     <string name="payment_received">Reçu(s)</string>
     <string name="copy_transaction_id">Copier l\'ID de transaction</string>
     <string name="payment_explorer_subtitle">Ouvre cette transaction dans l\'explorateur de blocs.</string>
-    <string name="payment_copy_txid_subtitle">Copie l\'ID de transaction dans le presse-papiers.</string>
     <string name="transaction_id_copied">ID de transaction copié</string>
     <string name="payment_not_on_chain_yet">Ce paiement n\'est pas encore on-chain.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

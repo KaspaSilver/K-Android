@@ -376,7 +376,6 @@
     <string name="payment_received">已收到</string>
     <string name="copy_transaction_id">复制交易 ID</string>
     <string name="payment_explorer_subtitle">在区块浏览器中打开此交易。</string>
-    <string name="payment_copy_txid_subtitle">将交易 ID 复制到剪贴板。</string>
     <string name="transaction_id_copied">已复制交易 ID</string>
     <string name="payment_not_on_chain_yet">此付款尚未上链。</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

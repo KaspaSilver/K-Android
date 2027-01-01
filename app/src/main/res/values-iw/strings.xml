@@ -376,7 +376,6 @@
     <string name="payment_received">התקבל</string>
     <string name="copy_transaction_id">העתק מזהה עסקה</string>
     <string name="payment_explorer_subtitle">פותח את העסקה הזו בסייר הבלוקים.</string>
-    <string name="payment_copy_txid_subtitle">מעתיק את מזהה העסקה ללוח.</string>
     <string name="transaction_id_copied">מזהה העסקה הועתק</string>
     <string name="payment_not_on_chain_yet">התשלום הזה עדיין לא על השרשרת.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

@@ -649,6 +649,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         val txId = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.length == 64 } ?: return
         POST_ID_KEYS.firstNotNullOfOrNull { key -> data[key]?.trim()?.takeIf { it.length == 64 } }
             ?.let { KaPostTipLedger.record(applicationContext, txId, it) }
+        if (!com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) chatRepository.followReceivedPayment(txId)
         // (In the foreground the system draws nothing: [onMessageReceived] has it.)
         if (!pushSeenBefore) return
         val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
@@ -873,6 +874,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                             data["tx_id"]?.takeIf { it.isNotBlank() }?.let { notificationHelper.claimWithoutNotifying(it) }
                             return@runBlocking
                         }
+                        // read until it's in its chat, not only at the next sweep or opening (iOS 12f86a71)
+                        if (type == "payment") data["tx_id"]?.let { chatRepository.followReceivedPayment(it) }
                         // Payments land in your own chat and ring as before; a handshake is
                         // first contact like any other (Message Requests).
                         if (type == "handshake" && applyMessageRequestRule(sender, data)) return@runBlocking
@@ -1051,6 +1054,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // The bell's count comes from the poll: a push while the app is open asks for one now
         // (iOS 428a797b `pollSoon`).
         if (notificationHelper.isAppInForeground) kaPostsNotificationPollerLazy.get().pollSoon()
+        val isTip = KaPostTipLedger.kaPostsPushKind(data["kaposts_kind"], body) == "tip"
+        // a tip's push is named by its payment: read into Your Address now (iOS 12f86a71)
+        if (isTip) chatRepository.followReceivedPayment(txId)
         if (kaPostsActorHidden(data["actor_pubkey"])) {
             Log.i(TAG, "KaPosts push from a muted or blocked account dropped")
             return
@@ -1062,7 +1068,6 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // A tip stays a Posts notice, opening the post (iOS c0c4ee64, owner 2026-12-14: never the tipper's chat, so being
         // tipped starts no chat): its post is only filed, so the tip's payment isn't a chat row either. Whichever of the
         // tip's two pushes (this one and its payment's) comes second shows nothing: both are claimed under the tip's txid.
-        val isTip = KaPostTipLedger.kaPostsPushKind(data["kaposts_kind"], body) == "tip"
         if (isTip) recordKaPostsTip(data)
         // KaPost's notifications on screen show it already: no banner, but the action is claimed
         // so the poller doesn't draw it later.

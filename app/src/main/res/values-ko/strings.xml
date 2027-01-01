@@ -376,7 +376,6 @@
     <string name="payment_received">받았다</string>
     <string name="copy_transaction_id">트랜잭션 ID 복사</string>
     <string name="payment_explorer_subtitle">블록 탐색기에서 이 거래를 엽니다.</string>
-    <string name="payment_copy_txid_subtitle">거래 ID를 클립보드에 복사합니다.</string>
     <string name="transaction_id_copied">거래 ID가 복사되었습니다</string>
     <string name="payment_not_on_chain_yet">이 결제는 아직 온체인에 없습니다.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

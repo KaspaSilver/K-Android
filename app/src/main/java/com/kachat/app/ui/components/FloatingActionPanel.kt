@@ -81,6 +81,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** What a payment moved, in its pop-up (iOS `.title`). */
+private val PanelAmountSize = 28.sp
+
 /** One choice in an action button's, a title's or a held chat's panel (iOS `FloatingActionMenu.Item`). */
 class FloatingActionItem(
     val title: String,
@@ -270,6 +273,11 @@ fun FloatingActionPanel(
                     question.title, color = colors.textPrimary, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() },
                 )
+                // one line, shrinking to half before it's cut
+                if (question.amount.isNotEmpty()) com.kachat.app.ui.screens.KachatFitText(
+                    question.amount, color = colors.textPrimary, fontSize = PanelAmountSize, fontWeight = FontWeight.Bold,
+                    fontFamily = com.kachat.app.ui.theme.IosRoundedFontFamily, minScale = 0.5f,
+                )
                 if (question.note.isNotEmpty()) Text(question.note, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
                 // orange, with a warning sign, under the note (Storage's sync trouble; iOS b4ca4a7b, L20)
                 if (question.warning.isNotEmpty()) {
@@ -385,6 +393,10 @@ private fun asideHeights(question: PanelMenu.Question?, warning: String, width: 
         // each: its 6 and 6, its divider's 8.5, and the 2 around both
         if (question != null) {
             sum += 12f + 8.5f + 4f + height(question.title, TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), width - 36.dp)
+            if (question.amount.isNotEmpty()) sum += 4f + measurer.measure(
+                question.amount, TextStyle(fontSize = PanelAmountSize, fontWeight = FontWeight.Bold, fontFamily = com.kachat.app.ui.theme.IosRoundedFontFamily),
+                maxLines = 1,
+            ).size.height.toDp().value
             if (question.note.isNotEmpty()) sum += 4f + height(question.note, TextStyle(fontSize = 13.sp, lineHeight = 18.sp), width - 36.dp)
             if (question.warning.isNotEmpty()) sum += 4f + height(question.warning, TextStyle(fontSize = 13.sp, lineHeight = 18.sp), width - 57.dp)
         }

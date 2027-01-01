@@ -131,6 +131,9 @@ class ChatRepository @Inject constructor(
     @Volatile
     private var fullSyncEpoch = -1
 
+    /** Payments being, or that were, looked for this run, as "account|txid" ([followReceivedPayment]). */
+    private val lookedForPayments = java.util.Collections.synchronizedSet(HashSet<String>())
+
     /** Where each account's history ends and live traffic begins ([loadLiveBaseline]). */
     private val liveBaselines = LiveBaselines()
 
@@ -347,6 +350,13 @@ class ChatRepository @Inject constructor(
     }
 
     init {
+        // payments are read once more a little after K opens
+        scope.launch {
+            var secondLook: kotlinx.coroutines.Job? = null
+            notificationHelper.appForegroundFlow.collect { inFront ->
+                if (inFront && secondLook?.isActive != true) secondLook = scope.launch { readPaymentsOnceMore() }
+            }
+        }
         // A hidden request rings once its sender's name is known (Who Can Message You?, audit
         // 2026-11-24 #13): asked again when names land (2 s, as iOS), when chats arrive (1 s) and
         // when the choice changes.
@@ -2961,32 +2971,7 @@ class ChatRepository @Inject constructor(
         // even on the open chat's tick (iOS 20155aa).
         // One the server cut short is read on once its allowance has had time to fill up, or by the next full fetch
         // (iOS 38e3570e `owePayments`, audit 2026-12-28 M1).
-        val owedAgainAt = paymentRetryAt[myAddress]
-        val retryDue = owedAgainAt != null && System.currentTimeMillis() >= owedAgainAt
-        val catchUpSince = paymentCatchUpSince(myAddress).takeIf { owedAgainAt == null || retryDue || full || pass == PollPass.CATCH_UP }
-        if (sweeping || catchUpSince != null || retryDue) {
-            networkService.kaspaRestApi.value?.let {
-                paymentRetryAt.remove(myAddress)
-                paymentCatchUpAsked.remove(myAddress)
-                val caughtUp = syncPayments(
-                    myAddress, it,
-                    limit = if (!full && catchUpSince == null) PAYMENT_POLL_LIMIT else 50,
-                    since = catchUpSince,
-                    // The one-time whole-history read ([syncPayments]) belongs to a full sync -
-                    // the post-import initial sync, launch, pull-to-refresh - never to the
-                    // poll, which would otherwise retry a failing 200-page read every sweep.
-                    allowHistoryScan = full || retryDue
-                )
-                when {
-                    // what was asked for while it was read is still owed
-                    caughtUp && catchUpSince != null -> setPaymentCatchUpSince(myAddress, paymentCatchUpAsked[myAddress])
-                    !caughtUp && (catchUpSince != null || !settingsRepository.paymentHistoryScanned(myAddress).first()) ->
-                        paymentRetryAt[myAddress] = System.currentTimeMillis() + PAYMENT_RETRY_MS
-                    // a poll's own read waits for the one that's owed
-                    owedAgainAt != null && !retryDue -> paymentRetryAt[myAddress] = owedAgainAt
-                }
-            }
-        }
+        readPayments(myAddress, full = full, catchUp = pass == PollPass.CATCH_UP, sweeping = sweeping)
         // A full fetch read every chat: a full sync, or the catch-up sweep over the most recent
         // chats. Only one in which every phase read the indexer, for the account it started
         // under, settles last run's sends (iOS: `syncSucceeded && isFullFetch`).
@@ -3016,6 +3001,101 @@ class ChatRepository @Inject constructor(
         // stay ordinary chats (iOS 60c9fd0).
         if (grandfatheredWallets.add(myAddress.lowercase())) grandfatherPreexistingChats(myAddress)
         return true
+    }
+
+    /** A sync's payment read, and what's owed between syncs ([readOwedPayments]). Under [syncMutex]. */
+    private suspend fun readPayments(myAddress: String, full: Boolean, catchUp: Boolean, sweeping: Boolean) {
+        val owedAgainAt = paymentRetryAt[myAddress]
+        val retryDue = owedAgainAt != null && System.currentTimeMillis() >= owedAgainAt
+        val catchUpSince = paymentCatchUpSince(myAddress).takeIf { owedAgainAt == null || retryDue || full || catchUp }
+        if (!sweeping && catchUpSince == null && !retryDue) return
+        val restApi = networkService.kaspaRestApi.value ?: return
+        paymentRetryAt.remove(myAddress)
+        paymentCatchUpAsked.remove(myAddress)
+        val caughtUp = syncPayments(
+            myAddress, restApi,
+            limit = if (!full && catchUpSince == null) PAYMENT_POLL_LIMIT else 50,
+            since = catchUpSince,
+            // The one-time whole-history read ([syncPayments]) belongs to a full sync -
+            // the post-import initial sync, launch, pull-to-refresh - never to the
+            // poll, which would otherwise retry a failing 200-page read every sweep.
+            allowHistoryScan = full || retryDue
+        )
+        when {
+            // what was asked for while it was read is still owed
+            caughtUp && catchUpSince != null -> setPaymentCatchUpSince(myAddress, paymentCatchUpAsked[myAddress])
+            !caughtUp && (catchUpSince != null || !settingsRepository.paymentHistoryScanned(myAddress).first()) ->
+                paymentRetryAt[myAddress] = System.currentTimeMillis() + PAYMENT_RETRY_MS
+            // a poll's own read waits for the one that's owed
+            owedAgainAt != null && !retryDue -> paymentRetryAt[myAddress] = owedAgainAt
+        }
+    }
+
+    private fun isReadingAccount(address: String): Boolean =
+        !walletManager.isLoggedOut && !com.kachat.app.services.WalletOnly.isOn && isActiveWalletAddress(address)
+
+    /** The payments asked for with [requestPaymentCatchUp], now rather than at the next sweep (iOS
+     *  `fetchMissedPaymentsIfNeeded`). */
+    private suspend fun readOwedPayments(address: String) {
+        // not before the signed-in account is known, as every sync
+        signInEpoch.first { it > 0 }
+        syncMutex.withLock {
+            if (!isReadingAccount(address)) return@withLock
+            // as every sync does first: what it files is new, not history
+            loadLiveBaseline(address)
+            readPayments(address, full = false, catchUp = false, sweeping = false)
+        }
+    }
+
+    /**
+     * The Kaspa REST API lists a payment some seconds after it happened, so the read made as K opens (from a tip's own
+     * notification, say) can be ahead of it: one more look, 20 seconds on (iOS 12f86a71 `readPaymentsOnceMoreSoon`, owner
+     * 2027-01-01: a tip came into Your Address much later).
+     */
+    private suspend fun readPaymentsOnceMore() {
+        val before = walletManager.activeAddressFlow.value
+        delay(com.kachat.app.services.PaymentFollow.SECOND_LOOK_MS)
+        notificationHelper.appForegroundFlow.first { it }
+        // (the account may still have been loading as K opened)
+        val address = walletManager.activeAddressFlow.value ?: return
+        if ((before != null && !before.equals(address, ignoreCase = true)) || !isReadingAccount(address)) return
+        try {
+            requestPaymentCatchUp(lookBackMs = com.kachat.app.services.PaymentFollow.MARGIN_MS, address = address)
+            readOwedPayments(address)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ChatRepository", "The second look at payments failed", e)
+        }
+    }
+
+    /**
+     * A payment K was told of (a tip's or a payment's push, or the Posts notifications): read until it's in its chat (a tip's
+     * is Your Address), so the notice and the chat agree. Each once per run of K, and only while K is in front (iOS 12f86a71
+     * `followReceivedTip`, and its retry of a payment push that couldn't be read).
+     */
+    fun followReceivedPayment(txId: String, atMs: Long = System.currentTimeMillis()) {
+        val follow = com.kachat.app.services.PaymentFollow
+        val key = follow.key(txId, atMs, System.currentTimeMillis()) ?: return
+        val address = walletManager.activeAddressFlow.value ?: return
+        if (!isReadingAccount(address) || !lookedForPayments.add("${address.lowercase()}|$key")) return
+        scope.launch {
+            try {
+                if (com.kachat.app.services.DeletedMessageLog.contains(
+                        appContext, key, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, address)) return@launch
+                for (wait in follow.WAITS_MS) {
+                    delay(wait)
+                    notificationHelper.appForegroundFlow.first { it }
+                    if (!isReadingAccount(address) || database.messageDao().exists(key, address)) return@launch
+                    requestPaymentCatchUp(lookBackMs = follow.lookBackMs(atMs, System.currentTimeMillis()), address = address)
+                    readOwedPayments(address)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ChatRepository", "Looking for a payment failed", e)
+            }
+        }
     }
 
     private val paymentMemoRecheckRunning = java.util.concurrent.atomic.AtomicBoolean(false)

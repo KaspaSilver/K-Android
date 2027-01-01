@@ -376,7 +376,6 @@
     <string name="payment_received">受け取った</string>
     <string name="copy_transaction_id">トランザクションIDをコピー</string>
     <string name="payment_explorer_subtitle">このトランザクションをブロックエクスプローラで開きます。</string>
-    <string name="payment_copy_txid_subtitle">トランザクションIDをクリップボードにコピーします。</string>
     <string name="transaction_id_copied">トランザクションIDをコピーしました</string>
     <string name="payment_not_on_chain_yet">この支払いはまだオンチェーンにありません。</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

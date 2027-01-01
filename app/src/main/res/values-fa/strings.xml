@@ -394,7 +394,6 @@
     <string name="payment_received">دریافت کرد</string>
     <string name="copy_transaction_id">کپی شناسه تراکنش</string>
     <string name="payment_explorer_subtitle">این تراکنش را در کاوشگر بلاک باز می‌کند.</string>
-    <string name="payment_copy_txid_subtitle">شناسه تراکنش را در کلیپ‌بورد کپی می‌کند.</string>
     <string name="transaction_id_copied">شناسه تراکنش کپی شد</string>
     <string name="payment_not_on_chain_yet">این پرداخت هنوز روی زنجیره نیست.</string>
     <!-- Your Domains > .kachat Inscribe (iOS e4da63d) -->

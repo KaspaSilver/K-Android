@@ -247,6 +247,10 @@ class KaPostsNotificationPoller @Inject constructor(
         // The account may have changed while the pages loaded: these rows (and `key`) belong to
         // the old one, and counting them now would add them to the new account's bell (iOS 369794e).
         if ((try { walletManager.getAddress() } catch (_: Exception) { null }) != address) return
+        // a tip is a payment too: in Your Address as soon as it's in the bell (iOS 12f86a71, owner 2027-01-01)
+        for (tip in notifications) {
+            if (tip.contentType == "tip") chatRepository.followReceivedPayment(tip.id, atMs = minOf(milliseconds(tip.timestamp), System.currentTimeMillis()))
+        }
         val newest = notifications.maxOfOrNull { it.timestamp } ?: return
         // Every id read this time joins the seen list (newest 500), whatever is counted below (iOS 1c54aa68).
         val idsKey = seenIdsKey(address)

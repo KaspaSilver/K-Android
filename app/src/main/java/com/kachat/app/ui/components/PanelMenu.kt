@@ -73,8 +73,11 @@ class PanelMenu : PanelHolder {
     /** What an open panel asks, over its rows (Remove?): shown as they are, never read as markup (audit
      *  2026-12-05-2 L16). [warning]: orange, with a warning sign, under the note (Storage's sync trouble;
      *  iOS b4ca4a7b). [mustAnswer]: a pop-up, not a menu with a note: only one of its choices closes it, never a tap
-     *  outside or Back (iOS f4e704f4, owner 2026-12-25). */
-    data class Question(val title: String, val note: String, val warning: String = "", val mustAnswer: Boolean = false)
+     *  outside or Back (iOS f4e704f4, owner 2026-12-25). [amount]: large, between the two: what a payment moved (iOS
+     *  12f86a71). */
+    data class Question(
+        val title: String, val note: String, val warning: String = "", val mustAnswer: Boolean = false, val amount: String = "",
+    )
 
     internal var question by mutableStateOf<Question?>(null)
 

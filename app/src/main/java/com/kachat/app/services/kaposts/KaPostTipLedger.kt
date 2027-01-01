@@ -17,8 +17,8 @@ interface KaPostTipLedgerDeps {
 
 /**
  * Which chat payments are KaPost tips (`kchat:1:tip:`), and the post each one tipped (iOS
- * `KaPostTipLedger`, 2026-11-22): the chat card says "Received tip" / "Sent tip" and a tap opens
- * that post. Filled when a tip is sent ([ChatPaymentSender]), when a tip's push comes
+ * `KaPostTipLedger`, 2026-11-22): the chat card says "Received tip" / "Sent tip" and its pop-up has
+ * View Post. Filled when a tip is sent ([ChatPaymentSender]), when a tip's push comes
  * ([KaChatFirebaseMessagingService]: the payment push read off chain, or the KaPost "tipped your
  * post" push naming the post), when the payment sync reads a tip, and otherwise by reading the
  * payment's transaction once ([tipPostId]). Not-a-tip answers are remembered too, so each payment
@@ -146,6 +146,16 @@ object KaPostTipLedger {
         return if (synchronized(lock) { key in loadedNotTip(context) }) TipAnswer.NotTip else TipAnswer.Unknown
     }
 
+    /**
+     * Who gave a received tip, by the key that signed it: the payment itself may come from another address of theirs, which
+     * no chat belongs to. Null when it can't be read, or isn't signed by the key it names (iOS 12f86a71 `tipperAddress`).
+     */
+    suspend fun tipperAddress(context: Context, txId: String): String? {
+        val payload = readPayload(context, txId) ?: return null
+        val pubkey = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tipSignerFromPayloadHex(payload) } ?: return null
+        return KaPostsService.kaspaAddressFromPubkey(pubkey)
+    }
+
     /** The payment's payload hex ("" for none), or null when the REST API didn't answer. */
     private suspend fun readPayload(context: Context, txId: String): String? = try {
         val network = dagger.hilt.android.EntryPointAccessors
@@ -181,23 +191,33 @@ object KaPostTipLedger {
      * `kchat:1:tip:<pubkey>:<signature>:<post_id>:<author_pubkey>:<sealed_hex>` (iOS
      * NotificationService `tipPostId(payloadHex:)`).
      */
-    fun tipPostIdFromPayloadHex(payloadHex: String): String? {
+    fun tipPostIdFromPayloadHex(payloadHex: String): String? = bytes(payloadHex)?.let(::tipPostIdFromPayload)
+
+    private fun bytes(payloadHex: String): ByteArray? {
         if (payloadHex.isEmpty() || payloadHex.length % 2 != 0) return null
-        val bytes = try {
+        return try {
             ByteArray(payloadHex.length / 2) { i -> payloadHex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
         } catch (_: NumberFormatException) {
-            return null
+            null
         }
-        return tipPostIdFromPayload(bytes)
+    }
+
+    /** The key a tip's payload names, when it's the one that signed it. */
+    fun tipSignerFromPayloadHex(payloadHex: String): String? {
+        val fields = bytes(payloadHex)?.let(::tipFields) ?: return null
+        val signed = com.kachat.app.util.KaPostsProtocol.tipSigningString(postId = fields[2], authorPubkey = fields[3], sealedHex = fields[4])
+        return fields[0].takeIf { KaPostsChainPosts.signatureIsValid(fields[1], signed, it) }
     }
 
     /** [tipPostIdFromPayloadHex] for payload bytes already in hand (the payment sync's). */
-    fun tipPostIdFromPayload(bytes: ByteArray): String? {
+    fun tipPostIdFromPayload(bytes: ByteArray): String? = tipFields(bytes)?.get(2)?.lowercase()
+
+    /** A tip's fields: who tipped, their signature, the post, its author, the sealed note. */
+    private fun tipFields(bytes: ByteArray): List<String>? {
         val text = runCatching { String(bytes, Charsets.UTF_8) }.getOrNull() ?: return null
         if (!text.startsWith(TIP_PREFIX)) return null
         val fields = text.substring(TIP_PREFIX.length).split(":")
-        if (fields.size != 5 || fields[4].isEmpty() || fields[2].length != 64) return null
-        return fields[2].lowercase()
+        return fields.takeIf { it.size == 5 && it[4].isNotEmpty() && it[2].length == 64 }
     }
 
     /** A push's `amount` (sompi, as text) in KAS without trailing zeros (iOS `kasText`). */
