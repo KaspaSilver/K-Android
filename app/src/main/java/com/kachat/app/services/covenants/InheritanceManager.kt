@@ -2106,6 +2106,27 @@ class InheritanceManager @Inject constructor(
         }
         for (setup in saved.owedSetups) {
             if (!isDone(setup)) continue
+            // another phone finished one with the same words and Reset Address: the coins that say it are its backup too, and this
+            // setup is one with a vault in it (iOS 734f65fe, audit 2026-12-31). No answer: nothing is taken back, and it's asked again
+            val reset = saved.tried["$setup"]
+            if (reset != null) {
+                val hasOther = quietly { hasAnotherVault(setup) }
+                if (owner != account) return
+                if (hasOther == null) continue
+                if (hasOther) {
+                    change {
+                        copy(
+                            owedSetups = owedSetups.filter { it != setup }, setups = setups + ("$setup" to reset), tried = tried - "$setup",
+                            generation = maxOf(generation, setup),
+                        )
+                    }
+                    save()
+                    Log.i(TAG, "setup $setup has a vault made on another phone, kept")
+                    quietly { restore() }
+                    if (owner != account) return
+                    continue
+                }
+            }
             val all = quietly { setupOnChain(setup) } ?: continue
             if (owner != account) continue
             if (all.isEmpty()) {
@@ -2116,6 +2137,30 @@ class InheritanceManager @Inject constructor(
             }
             if (owner != account) return
         }
+    }
+
+    /** Whether a setup holds a vault this phone didn't make: a marker at one of its places, with that vault's own coins there,
+     *  scrambled with these words (anyone it's left to can send a marker). */
+    private suspend fun hasAnotherVault(setup: Int): Boolean {
+        val root = warm() ?: return false
+        val reset = (saved.setups["$setup"] ?: saved.tried["$setup"])?.let { runCatching { KachatNames.unhex(it) }.getOrNull() } ?: return false
+        val slotOf = withContext(Dispatchers.Default) {
+            val out = HashMap<String, Int>()
+            for (slot in 0 until InheritanceID.SLOTS) {
+                val seal = InheritanceSeal.of(root, setup * InheritanceID.SLOTS + slot, reset) ?: continue
+                InheritanceMarker.address(seal.bytes)?.lowercase()?.let { out[it] = slot }
+            }
+            out
+        }
+        val own = (saved.owedVaults + (saved.unfinished.keys + saved.goneAt.keys).mapNotNull { it.toLongOrNull() }).toSet()
+        val named = plain(slotOf.keys.toList()).flatMap { (address, coins) ->
+            slotOf[address]?.let { InheritanceMarker.ids(coins, setup, it, most = 16) }.orEmpty()
+        }.filter { it.raw !in own }
+        for (id in named) {
+            // all of it: one nobody can finish or read would bring a setup the owner reset back, every time
+            if (said(readData(root, InheritanceData.Item.Trusted(id)), root, InheritanceData.Item.Trusted(id)) != null) return true
+        }
+        return false
     }
 
     private class Part(val id: InheritanceID?, val name: String, val fund: Int, val sends: List<InheritancePayment>)
@@ -2376,8 +2421,9 @@ class InheritanceManager @Inject constructor(
             val sompi = now[main] ?: continue
             fun add(day: Int, sompi: Long, name: String) {
                 val amount = InheritanceText.amount(sompi)
-                for (before in listOf(30, 7, 1)) {
-                    if (before >= id.limitDays) continue
+                // three months before too with a limit of six or more (owner, 2026-12-30)
+                for (before in listOf(90, 30, 7, 1)) {
+                    if (before >= id.limitDays || (before >= 90 && id.limitDays < 180)) continue
                     all.add(
                         Reminder(
                             "${id.raw}-$name$before", id.clock.date(day - before), covenantText(R.string.inh56_check_in_reminder, "Check In to Your Inheritance Vault"),

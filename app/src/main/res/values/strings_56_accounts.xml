@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">Advanced</string>
     <string name="wo56_create_with_passphrase">Create with a Passphrase</string>
-    <string name="wo56_create_with_passphrase_hint">An extra secret on top of your words. Without it, they open a different account.</string>
-    <string name="wo56_create_wallet_only">Create a Wallet-Only Account</string>
     <string name="wo56_wallet_only_hint">Just your Kaspa and usernames. No chats, posts or anything else social.</string>
     <string name="wo56_what_kind">What kind of account?</string>
-    <string name="wo56_what_kind_detail">Either way, your words open the same Kaspa. To change it later, import them again.</string>
-    <string name="wo56_social_account">Social Account</string>
     <string name="wo56_social_account_detail">Everything in K: chats, posts, public chats, games and your wallet.</string>
-    <string name="wo56_wallet_only_account">Wallet-Only Account</string>
     <string name="wo56_wallet_only_tag">Wallet Only</string>
     <string name="wo56_cant_open">This account is wallet only, so it can\'t open that.</string>
     <string name="wo56_dock_usernames">Usernames</string>

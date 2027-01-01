@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d पढ़ी गईं</string>
     <string name="kpui_new_thread">नया थ्रेड</string>
     <string name="kpui_no_followers_yet">अभी कोई फ़ॉलोअर नहीं</string>
-    <string name="kpui_no_hidden_users_in">#%1$s में कोई छिपा हुआ उपयोगकर्ता नहीं है। भेजने वाले को छिपाने के लिए किसी संदेश को देर तक दबाएं।</string>
     <string name="kpui_nothing_from_following">आप जिन्हें फ़ॉलो करते हैं उनसे कुछ नहीं</string>
     <string name="kpui_nothing_trending">अभी कुछ ट्रेंडिंग नहीं</string>
     <string name="kpui_notif_disliked">ने आपकी पोस्ट नापसंद की</string>

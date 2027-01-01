@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">Healthy</string>
+    <string name="s57_critical">Critical</string>
+    <string name="s57_active">Active</string>
+    <string name="s57_candidate">Candidate</string>
+    <string name="s57_suspect">Suspect</string>
+    <string name="s57_quarantined">Quarantined</string>
+    <string name="s57_seed">Seed</string>
+    <string name="s57_discovered">Discovered</string>
+    <string name="s57_manual">Manual</string>
+    <string name="s57_utxo_selected_one">1 UTXO selected</string>
+    <string name="s57_utxos_selected">%1$d UTXOs selected</string>
+    <string name="s57_no_hidden_users">No hidden users in #%1$s. Tap someone\'s picture to hide them.</string>
+    <string name="s57_photo_unreadable">Couldn\'t load that photo. Please try another.</string>
+</resources>

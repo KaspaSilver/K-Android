@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">سالم</string>
+    <string name="s57_critical">بحرانی</string>
+    <string name="s57_active">فعال</string>
+    <string name="s57_candidate">نامزد</string>
+    <string name="s57_suspect">مشکوک</string>
+    <string name="s57_quarantined">قرنطینه‌شده</string>
+    <string name="s57_seed">پایه</string>
+    <string name="s57_discovered">کشف‌شده</string>
+    <string name="s57_manual">دستی</string>
+    <string name="s57_utxo_selected_one">۱ UTXO انتخاب شد</string>
+    <string name="s57_utxos_selected">%1$d UTXO انتخاب شد</string>
+    <string name="s57_no_hidden_users">هیچ کاربر پنهانی در #%1$s نیست. برای پنهان کردن هر فرد، روی تصویرش بزنید.</string>
+    <string name="s57_photo_unreadable">بارگذاری آن عکس ممکن نشد. لطفاً عکس دیگری را امتحان کنید.</string>
+</resources>

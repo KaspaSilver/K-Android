@@ -133,7 +133,6 @@
     <string name="sending">Envoi en cours</string>
     <string name="sent">Envoyé(s)</string>
     <string name="show_more">Voir plus</string>
-    <string name="skip">Ignorer</string>
     <string name="start_a_new_chat_by_adding">Démarrez une nouvelle discussion en ajoutant un contact</string>
     <string name="status">Statut</string>
     <string name="tap_to_reveal_seed_phrase">Touchez pour afficher vos 12 ou 24 mots</string>
@@ -218,13 +217,8 @@
     <string name="language">Langue</string>
     <string name="system_default">Système</string>
     <string name="how_kachat_uses_kaspa">Comment K utilise Kaspa</string>
-    <string name="finish">Terminer</string>
-    <string name="choose_your_language">Choisissez votre langue</string>
-    <string name="select_the_language_youd_like_to">Selectionnez la langue que vous souhaitez utiliser dans K.</string>
     <string name="receive_kaspa">Recevoir Kaspa</string>
     <string name="currency">Devise</string>
-    <string name="choose_your_currency">Choisissez votre devise</string>
-    <string name="select_the_currency_youd_like_prices">Selectionnez la devise dans laquelle vous souhaitez afficher les prix.</string>
     <string name="default_label">Par defaut</string>
     <string name="continue_label">Continuer</string>
     <string name="change_chatting_address">Changer d\'adresse de discussion</string>
@@ -1042,7 +1036,6 @@
     <string name="sends_this_message_again">Renvoie ce message.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d d\'une époque pour laquelle cet appareil n\'a pas de clé</string>
     <string name="recovered_older_epoch_key_s">%1$d ancienne(s) clé(s) d\'époque récupérée(s)</string>
-    <string name="could_not_set_group_photo">Impossible de définir la photo du groupe</string>
     <string name="change_group_photo">Changer la photo du groupe</string>
     <string name="could_not_remove_member_please_try_again">Impossible de retirer le membre. Veuillez réessayer.</string>
     <string name="adding_of">Ajout de %1$d sur %2$d</string>
@@ -1105,8 +1098,6 @@
     <string name="connected">Connecté</string>
     <string name="degraded">Dégradé</string>
     <string name="disconnected">Déconnecté</string>
-    <string name="healthy">Sain</string>
-    <string name="unhealthy">Défaillant</string>
     <string name="grpc_secure">gRPC (sécurisé)</string>
     <string name="grpc_plaintext">gRPC (texte clair)</string>
     <string name="node_address_copied">Adresse du nœud copiée.</string>
@@ -1280,7 +1271,6 @@
     <string name="clear_all_cache">Vider tout le cache</string>
     <string name="fund_your_chatting_address_to_start">Approvisionnez votre adresse de discussion pour commencer à discuter</string>
     <string name="copied_to_clipboard">Copié dans le presse-papiers</string>
-    <string name="welcome_guide">Guide de bienvenue</string>
     <string name="chess_notif_invite">♟️ Vous a invité à une partie d\'échecs</string>
     <string name="chess_notif_accepted">♟️ A accepté votre partie d\'échecs</string>
     <string name="chess_notif_declined">♟️ A refusé votre partie d\'échecs</string>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Beat five bots, level 1 to 5.</string>
+    <string name="s57_snake_blurb">Eat, grow, don\'t hit the walls.</string>
+    <string name="s57_g2048_blurb">Merge tiles to reach 2048.</string>
+    <string name="s57_blocks_blurb">Fill rows to clear them.</string>
+</resources>

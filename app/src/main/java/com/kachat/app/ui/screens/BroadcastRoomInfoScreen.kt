@@ -326,7 +326,7 @@ fun BroadcastHiddenUsersScreen(
             if (rows.isEmpty()) {
                 Text(
                     // iOS HiddenPublicChatSendersView's words.
-                    stringResource(R.string.kpui_no_hidden_users_in, normalized),
+                    stringResource(R.string.s57_no_hidden_users, normalized),
                     color = colors.textSecondary,
                     fontSize = 17.sp,
                     lineHeight = 22.sp,

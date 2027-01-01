@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Tất cả tính năng</string>
+    <string name="s57_chat_only">Chỉ trò chuyện</string>
+    <string name="s57_cant_open_chat">Tài khoản này chỉ để trò chuyện nên không thể mở mục đó.</string>
+    <string name="s57_chat_only_summary">Trò chuyện riêng, nhóm và công khai. Gửi Kaspa và quà cho bất kỳ ai bạn trò chuyện cùng.</string>
+    <string name="s57_change_later">Bạn có thể đổi sau trong Cài đặt &gt; Giao diện.</string>
+    <string name="s57_passphrase_note">Mỗi loại này được tạo với một cụm mật khẩu do bạn chọn: một bí mật thêm ngoài các từ của bạn. Không có nó, các từ của bạn mở một tài khoản khác.</string>
+    <string name="s57_import_chat_only_note">Chỉ trò chuyện chỉ hiển thị địa chỉ trò chuyện của bạn. Những gì các từ này giữ ở địa chỉ khác, kể cả kUSDT, vẫn an toàn: nhập lại với Tất cả tính năng để xem.</string>
+    <string name="s57_find_gift_profile">Bạn có thể tìm lại trong Hồ sơ &gt; Quà Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">Gửi Kaspa hoặc một món quà Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">Đây là địa chỉ bạn dùng để trò chuyện. Tin nhắn của bạn đi từ đây, nên mọi người biết đó là bạn.</string>
+    <string name="s57_chatting_address_4_chat">Chỉ giữ ở đây phần bạn cần để trò chuyện và tặng quà.</string>
+    <string name="s57_names_in_usernames">Tên của bạn nằm trong Tên người dùng, dưới mục Tên của bạn.</string>
+    <string name="s57_account_type">Loại tài khoản</string>
+    <string name="s57_account_type_footer">Chỉ giữ một phần của K trên tài khoản này. Không có gì bị xóa: tắt đi là có lại tất cả tính năng.</string>
+    <string name="s57_switch_to">Chuyển sang %1$s?</string>
+    <string name="s57_switch">Chuyển</string>
+    <string name="s57_kind_note_chat">Bài đăng, Arcade, trang web, ví và các địa chỉ khác của bạn sẽ bị ẩn. Kaspa trên đó vẫn ở nguyên chỗ.</string>
+    <string name="s57_kind_note_wallet">Trò chuyện, bài đăng và trò chuyện công khai sẽ bị ẩn và ngừng thông báo. Kaspa của bạn vẫn ở nguyên chỗ.</string>
+    <string name="s57_unable_to_sign_in">Không thể đăng nhập vào tài khoản này.</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.kachat.app.ui
 
 import com.kachat.app.R
+import com.kachat.app.services.AccountKind
 import com.kachat.app.services.WalletOnly
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,10 +24,10 @@ class WalletOnlyDock56Test {
 
     @Test
     fun socialRoutesGoNowhereAndProfileIsSettings() {
-        for (tab in listOf(AppTab.CHATS, AppTab.KAPOSTS, AppTab.HUB, AppTab.GAMES, AppTab.APPS, AppTab.KASSHI)) assertNull(tab.onWalletOnly)
-        assertEquals(AppTab.SETTINGS, AppTab.PROFILE.onWalletOnly)
+        for (tab in listOf(AppTab.CHATS, AppTab.KAPOSTS, AppTab.HUB, AppTab.GAMES, AppTab.APPS, AppTab.KASSHI)) assertNull(tab.onAccount(AccountKind.WALLET_ONLY))
+        assertEquals(AppTab.SETTINGS, AppTab.PROFILE.onAccount(AccountKind.WALLET_ONLY))
         for (tab in listOf(AppTab.WALLET, AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.COVENANTS, AppTab.EXPLORER, AppTab.KACHAT_NAMES)) {
-            assertEquals(tab, tab.onWalletOnly)
+            assertEquals(tab, tab.onAccount(AccountKind.WALLET_ONLY))
         }
     }
 

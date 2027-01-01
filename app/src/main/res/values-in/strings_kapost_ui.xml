@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d dibaca</string>
     <string name="kpui_new_thread">Utas Baru</string>
     <string name="kpui_no_followers_yet">Belum ada pengikut</string>
-    <string name="kpui_no_hidden_users_in">Tidak ada pengguna tersembunyi di #%1$s. Tekan lama pesan untuk menyembunyikan pengirimnya.</string>
     <string name="kpui_nothing_from_following">Belum ada dari orang yang Anda ikuti</string>
     <string name="kpui_nothing_trending">Belum ada yang sedang tren</string>
     <string name="kpui_notif_disliked">tidak menyukai postingan Anda</string>

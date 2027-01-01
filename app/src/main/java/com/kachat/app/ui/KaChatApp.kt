@@ -162,7 +162,7 @@ private val walletPushedRoutes = setOf(
     // Covenants, a Wallet square again (iOS 63daa3ed); its own pages are [covenantsPushedRoutes]
     com.kachat.app.ui.screens.WalletRoutes.COVENANTS,
     PortfolioRoutes.PRICE_CHART, PortfolioRoutes.VALUE_CHART,
-    "manage_addresses", "identity_address_detail", SPENDING_ADDRESS_DETAIL_ROUTE, "kns_domains",
+    "manage_addresses", "identity_address_detail?sends={sends}", SPENDING_ADDRESS_DETAIL_ROUTE, "kns_domains",
 )
 
 /** A public room, its Room Info and its hidden users, pushed inside Chats with the dock kept (iOS). */
@@ -183,12 +183,13 @@ internal fun dockOwnerTab(route: String?): AppTab? = when (route) {
     null -> null
     "chat/{contactId}?paymentMode={paymentMode}", "group_chat/{groupId}",
     PublicChatRoutes.ROOM, PublicChatRoutes.ROOM_INFO, PublicChatRoutes.HIDDEN_USERS -> AppTab.CHATS
-    in contactsPushedRoutes -> if (com.kachat.app.services.WalletOnly.isOn) AppTab.ADDRESS_BOOK else AppTab.CHATS
-    in walletPushedRoutes -> AppTab.WALLET
-    // a wallet-only account's Settings is on the dock itself (iOS 5.6)
-    in settingsPushedRoutes -> if (com.kachat.app.services.WalletOnly.isOn) AppTab.SETTINGS else AppTab.PROFILE
+    in contactsPushedRoutes -> if (com.kachat.app.services.AccountKind.isWhole) AppTab.CHATS else AppTab.ADDRESS_BOOK
+    // no Wallet on a chat-only account: its Chatting Address, usernames and gifts are on Profile (iOS 5.7)
+    in walletPushedRoutes -> if (com.kachat.app.services.ChatOnly.isOn) AppTab.PROFILE else AppTab.WALLET
+    // a wallet-only or chat-only account's Settings is on the dock itself (iOS 5.6, 5.7)
+    in settingsPushedRoutes -> if (com.kachat.app.services.AccountKind.isWhole) AppTab.PROFILE else AppTab.SETTINGS
     in KaPlayRoutes.DOCKED_ROUTES, in KaPlayRoutes.GAME_ROUTES -> AppTab.GAMES
-    in covenantsPushedRoutes -> AppTab.WALLET
+    in covenantsPushedRoutes -> if (com.kachat.app.services.ChatOnly.isOn) AppTab.PROFILE else AppTab.WALLET
     else -> AppTab.fromRoute(route)
 }
 
@@ -196,15 +197,14 @@ internal fun dockOwnerTab(route: String?): AppTab? = when (route) {
  * Routes Android pushes for pages iOS presents over its tabs as a sheet or a full-screen cover, checked against iOS: Settings'
  * Seed Phrase and Account Backup (sheets), the backup check (a sheet), a chat's and a group's info
  * (sheets), Message Requests (a sheet), a chess game from a chat (a full-screen cover), Open Source Licenses (a sheet), Edit
- * KaChat Profile (a sheet), the .kachat guide from Help (a full-screen cover), the Welcome Guide replayed from Help (a
- * full-screen cover), KaPlay's player card (a sheet), and Language and Currency (iOS's pickers, a menu over the page). The
+ * KaChat Profile (a sheet), the .kachat guide from Help (a full-screen cover), KaPlay's player card (a sheet), and Language and Currency (iOS's pickers, a menu over the page). The
  * starter tips never come over them, as iOS's never come over a presented page ([com.kachat.app.ui.screens.StarterTipsRules.screenIsFree]).
  */
 internal val iosPresentedRoutes: Set<String> = setOf(
     "seed_phrase", "account_backup", "backup_hygiene",
     "chat_info/{contactId}", "group_chat_info/{groupId}", "message_requests",
     "chess_game/{contactId}/{gameId}", "open_source_licenses", "edit_kachat_profile",
-    SettingsShellRoutes.KACHAT_NAMES_GUIDE, "welcome_guide?onboarding={onboarding}",
+    SettingsShellRoutes.KACHAT_NAMES_GUIDE,
     KaPlayRoutes.PLAYER, "language_settings", "currency_settings",
 )
 
@@ -401,10 +401,8 @@ fun MainShell(
     // The app opens on Chats (iOS `selectedTab = 1`): its dock slot, or open in Kaspa Hub.
     val startRoute = remember {
         // a wallet-only account's opens on Wallet (iOS 5.6 `selectedTab`)
-        if (com.kachat.app.services.WalletOnly.isOn) {
-            AppTab.WALLET.route
-        } else if (AppTab.CHATS in DockLayout.dock.value) {
-            AppTab.CHATS.route
+        if (AppTab.landing in DockLayout.dock.value) {
+            AppTab.landing.route
         } else {
             HubRouter.open(AppTab.CHATS)
             AppTab.HUB.route
@@ -565,12 +563,12 @@ fun MainShell(
         // Trestly's site only where its terms let it operate, links included, as Kaspa Hub's own list (iOS audit 2026-12-19)
         if (!DockLayout.offeredHere(asked)) return
         var tab = asked
-        if (com.kachat.app.services.WalletOnly.isOn) {
-            // a link or a notification to something social: said, and whatever social waited for it is dropped (iOS 5.6
-            // `MainTabView.show`, audit 2026-12-17-2)
-            val there = asked.onWalletOnly
+        if (!com.kachat.app.services.AccountKind.isWhole) {
+            // a link or a notification to something this account doesn't have: said, and whatever waited for it is dropped
+            // (iOS 5.7 `MainTabView.show`, audit 2026-12-17-2)
+            val there = asked.onThisAccount
             if (there == null) {
-                com.kachat.app.services.WalletOnlyRoutes.refuse(asked)
+                com.kachat.app.services.AccountRoutes.refuse(asked)
                 return
             }
             tab = there
@@ -607,8 +605,7 @@ fun MainShell(
         if (!onOwnRoute) navigateToTab(navController, tab.route)
     }
 
-    // No progress screen for the first sync any more (iOS 824a30bb, owner 2026-11-26): it runs
-    // during the Welcome Guide, and chats and history fill in as they sync.
+    // No progress screen for the first sync (iOS 824a30bb, owner 2026-11-26): chats and history fill in as they sync.
 
     // Tapping a notification for a message/handshake/payment jumps straight to that
     // conversation, matching what a real chat app does — otherwise you'd land on the
@@ -616,7 +613,7 @@ fun MainShell(
     LaunchedEffect(pendingContactId) {
         if (pendingContactId != null && com.kachat.app.services.WalletOnly.isOn) {
             // no chats on a wallet-only account (iOS 5.6 `openChat`)
-            com.kachat.app.services.WalletOnlyRoutes.refuse(AppTab.CHATS)
+            com.kachat.app.services.AccountRoutes.refuse(AppTab.CHATS)
             onPendingContactHandled()
         } else if (pendingContactId != null) {
             val contactId: String = pendingContactId
@@ -636,7 +633,7 @@ fun MainShell(
      *  and opened afresh (iOS 345a03c3, audit 2026-12-03 M9). */
     fun openGroupChat(groupId: String) = if (com.kachat.app.services.WalletOnly.isOn) {
         // no groups on a wallet-only account (iOS 5.6)
-        com.kachat.app.services.WalletOnlyRoutes.refuse(AppTab.CHATS)
+        com.kachat.app.services.AccountRoutes.refuse(AppTab.CHATS)
     } else routeWhenFree("chatsRoute") {
         // never from under a send that's running: once it's over (audit 2026-12-08-6 M10)
         closePostsScreens()
@@ -673,7 +670,11 @@ fun MainShell(
     // address: Wallet, which shows the addresses and balances (iOS `.openProfile` -> show(.wallet)).
     LaunchedEffect(pendingWalletActivityKind) {
         val kind = pendingWalletActivityKind
-        if (kind != null) {
+        if (kind != null && com.kachat.app.services.ChatOnly.isOn) {
+            // no Wallet to show it on (iOS 5.7 `show`)
+            com.kachat.app.services.AccountRoutes.refuse(AppTab.WALLET)
+            onPendingWalletActivityHandled()
+        } else if (kind != null) {
             // "Received kUSDT": that token's Manage screen, on the Wallet tab (iOS 5b7c772c
             // TokenRoute / .openToken). The Wallet screen opens it once it is up.
             if (kind == com.kachat.app.services.tokens.TokenWallet.NOTIFICATION_KIND) {
@@ -716,11 +717,25 @@ fun MainShell(
             }
         }
     }
+    /** What a chat-only account has no tab for, in a sheet over what's up (iOS 5.7 `openInSheet`; Profile has the gifts too).
+     *  False on any other account. */
+    var chatOnlySheet by remember { mutableStateOf<com.kachat.app.ui.screens.covenants.ChatOnlySheet?>(null) }
+    fun openInSheet(sheet: com.kachat.app.ui.screens.covenants.ChatOnlySheet): Boolean {
+        if (!com.kachat.app.services.ChatOnly.isOn) return false
+        routeWhenFree("chatOnlySheet") { chatOnlySheet = sheet }
+        return true
+    }
+    chatOnlySheet?.let { sheet ->
+        key(sheet) {
+            com.kachat.app.ui.screens.covenants.ChatOnlySheetHost(sheet, walletViewModel) { if (chatOnlySheet == sheet) chatOnlySheet = null }
+        }
+    }
     // Kaspa Gifts opens inside Covenants, where it lives (iOS 7d3fc478 `GiftsRoute.open()`, audit 2026-12-07-2 L14):
     // Wallet > Covenants since iOS 63daa3ed (`InsideTabRoute`). Taken here: Wallet leaves this route alone.
     LaunchedEffect(pendingGifts) {
         if (!pendingGifts) return@LaunchedEffect
         if (!com.kachat.app.services.covenants.GiftsRoute.pending.compareAndSet(true, false)) return@LaunchedEffect
+        if (openInSheet(com.kachat.app.ui.screens.covenants.ChatOnlySheet.GIFTS)) return@LaunchedEffect
         routeWhenFree("hubSection") {
             closePostsScreens()
             show(AppTab.COVENANTS)
@@ -734,6 +749,8 @@ fun MainShell(
     LaunchedEffect(pendingVaults) {
         if (!pendingVaults) return@LaunchedEffect
         if (!com.kachat.app.ui.screens.covenants.VaultRoutes.vaults.compareAndSet(true, false)) return@LaunchedEffect
+        // vaults its words made on another kind of account (iOS 5.7, audit 2026-12-31-2 L)
+        if (openInSheet(com.kachat.app.ui.screens.covenants.ChatOnlySheet.VAULTS)) return@LaunchedEffect
         routeWhenFree("hubSection") {
             closePostsScreens()
             show(AppTab.COVENANTS)
@@ -748,6 +765,7 @@ fun MainShell(
     LaunchedEffect(pendingInheritance) {
         if (!pendingInheritance) return@LaunchedEffect
         if (!com.kachat.app.ui.screens.covenants.VaultRoutes.inheritance.compareAndSet(true, false)) return@LaunchedEffect
+        if (openInSheet(com.kachat.app.ui.screens.covenants.ChatOnlySheet.INHERITANCE)) return@LaunchedEffect
         routeWhenFree("hubSection") {
             closePostsScreens()
             show(AppTab.COVENANTS)
@@ -761,6 +779,8 @@ fun MainShell(
     LaunchedEffect(pendingManageAddresses) {
         if (!pendingManageAddresses) return@LaunchedEffect
         if (!com.kachat.app.ui.screens.covenants.VaultRoutes.manageAddresses.compareAndSet(true, false)) return@LaunchedEffect
+        // no other addresses on a chat-only account (iOS 5.7)
+        if (com.kachat.app.services.ChatOnly.isOn) return@LaunchedEffect com.kachat.app.services.AccountRoutes.refuse(AppTab.WALLET)
         routeWhenFree("walletRoute") {
             closePostsScreens()
             show(AppTab.WALLET)
@@ -877,8 +897,8 @@ fun MainShell(
             routeWhenFree("bellRoute") {
                 // the bell stays if it's up: it's where this goes (iOS bf7867f7, audit 2026-12-07 L16)
                 com.kachat.app.ui.screens.KaPostsDock.closeCoversKeepingBell.tryEmit(Unit)
-                // a wallet-only account's own tab (iOS 5.6 `showNotifications`)
-                if (com.kachat.app.services.WalletOnly.isOn) {
+                // a wallet-only account's own tab; a chat-only account has no list of them: Chats (iOS 5.7 `showNotifications`)
+                if (!com.kachat.app.services.AccountKind.isWhole) {
                     com.kachat.app.ui.screens.NotificationsRoute.pending.value = false
                     com.kachat.app.ui.screens.KaPostsDeepLink.pendingOpenNotifications.value = false
                     show(AppTab.NOTIFICATIONS)
@@ -1057,7 +1077,7 @@ fun MainShell(
         if (onTab !in dockTabs) {
             // Kaspa Hub is a menu, with no screen of its own to land on: Chats (iOS bfb902b7); a wallet-only account's
             // Wallet (iOS 5.6)
-            show(if (com.kachat.app.services.WalletOnly.isOn) AppTab.WALLET else AppTab.CHATS)
+            show(AppTab.landing)
         }
     }
     // A section closed (Kasshi's X, Back): Kaspa Hub's own page shows (iOS 63daa3ed, owner 2026-12-10). Only a section
@@ -1094,15 +1114,9 @@ fun MainShell(
             }
         }
     }
-    // The Welcome Guide first: a Received notification tapped during it waits for it, as payment and gift links do, and
-    // is taken once it's gone (iOS 7d3fc478, audit 2026-12-08-2 L26). The gift link's hold, read here.
-    val ownAddressGuidePending by walletViewModel.pendingWelcomeGuide.collectAsState()
-    val ownAddressGuideMarker by walletViewModel.onboardingWizardPending.collectAsState()
-    val ownAddressHeld = ownAddressGuidePending || ownAddressGuideMarker != false ||
-        currentTopRoute?.startsWith("welcome_guide") == true
-    LaunchedEffect(pendingOwnAddress, ownAddressHeld) {
+    LaunchedEffect(pendingOwnAddress) {
         val address = pendingOwnAddress
-        if (address != null && !ownAddressHeld) {
+        if (address != null) {
             closePostsScreens()
             ownAddressSheet = address
             onPendingOwnAddressHandled()
@@ -1111,9 +1125,8 @@ fun MainShell(
     // A bell "Received" / "Balance increased" row that carries its address: the same sheet
     // (iOS 95e2cba, OwnAddressRoute.pending + .openOwnAddress).
     val pendingBellOwnAddress by OwnAddressRoute.pending.collectAsState()
-    LaunchedEffect(pendingBellOwnAddress, ownAddressHeld) {
+    LaunchedEffect(pendingBellOwnAddress) {
         val address = pendingBellOwnAddress ?: return@LaunchedEffect
-        if (ownAddressHeld) return@LaunchedEffect
         closePostsScreens()
         ownAddressSheet = address
         OwnAddressRoute.pending.value = null
@@ -1159,7 +1172,7 @@ fun MainShell(
         // a wallet-only account has no chats: said, never taken for sent (iOS 5.6, audit 2026-12-16 WO-3)
         if (com.kachat.app.services.WalletOnly.isOn) {
             com.kachat.app.services.ShareIntake.pending.value = null
-            com.kachat.app.services.WalletOnlyRoutes.sayCantOpen()
+            com.kachat.app.services.AccountKind.sayNotHere()
             return@LaunchedEffect
         }
         if (share.targetContactId != null) {
@@ -1236,84 +1249,21 @@ fun MainShell(
         }
     }
 
-    // Shows the Welcome Guide automatically the first time this shell renders after an account is
-    // added — whether created or imported — see `WalletViewModel.pendingWelcomeGuide`. Always shown
-    // on create/import, independent of the "show setup guides" setting.
-    val pendingWelcomeGuide by walletViewModel.pendingWelcomeGuide.collectAsState()
-    // Guards the interrupted-run re-presenter below against racing the auto-present:
-    // markOnboardingWizardPending() persists BEFORE the navigation composes, so the marker
-    // flow could re-fire that effect while the top route was still the old tab page - which
-    // stacked a SECOND welcome_guide under the first and made a fresh import walk the whole
-    // wizard twice. Once auto-presented, re-presenting is only ever a next-launch concern.
-    var welcomeGuidePresentedThisSession by remember { mutableStateOf(false) }
-    LaunchedEffect(pendingWelcomeGuide) {
-        if (pendingWelcomeGuide) {
-            welcomeGuidePresentedThisSession = true
-            // Onboarding runs are unskippable end to end - a run only completes at Finish, and
-            // this persisted marker re-presents an interrupted run at next launch.
-            walletViewModel.markOnboardingWizardPending()
-            // held until the guide is up: the flags above settle a moment later (iOS e15d1503)
-            com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending = true
-            // no starter tips in the guide's launch (iOS 63daa3ed `StarterTips.heldThisLaunch`)
-            com.kachat.app.ui.screens.StarterTips.heldThisLaunch = true
-            navController.navigate("welcome_guide?onboarding=true")
-            walletViewModel.consumePendingWelcomeGuide()
-        }
-    }
-
-    // Interrupted first run: the auto-present trigger above is in-memory only and lost on
-    // relaunch, so the persisted marker re-presents the guide until it's genuinely finished,
-    // replaying the whole onboarding run from the top (still unskippable).
-    val onboardingWizardPendingMarker by walletViewModel.onboardingWizardPending.collectAsState()
-    // A hold with no wizard behind it would strand the account unsynced forever. Once the guide
-    // is neither pending nor on screen, lift it.
-    LaunchedEffect(pendingWelcomeGuide, currentTopRoute) {
-        if (!pendingWelcomeGuide && currentTopRoute?.startsWith("welcome_guide") != true) {
-            chatViewModel.releaseOnboardingHoldIfIdle()
-        }
-    }
-
-    LaunchedEffect(onboardingWizardPendingMarker, pendingWelcomeGuide, currentTopRoute) {
-        if (pendingWelcomeGuide || welcomeGuidePresentedThisSession) return@LaunchedEffect
-        if (currentTopRoute == null) return@LaunchedEffect
-        // Finish clears the marker asynchronously and pops at once, so the marker can still read
-        // true when the top route changes back: a guide this session has shown (re-presented
-        // below, or restored with a killed app's back stack) must count, or Finish starts it again.
-        if (currentTopRoute.startsWith("welcome_guide")) {
-            if (onboardingWizardPendingMarker == true) welcomeGuidePresentedThisSession = true
-            return@LaunchedEffect
-        }
-        if (onboardingWizardPendingMarker == true) {
-            welcomeGuidePresentedThisSession = true
-            com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending = true
-            com.kachat.app.ui.screens.StarterTips.heldThisLaunch = true
-            navController.navigate("welcome_guide?onboarding=true")
-        }
-    }
-
-    // A wallet-only account has no Chats to ask for notifications from: asked here once the Welcome Guide is done (iOS 5.6
-    // `askForNotificationsWhenWalletOnly`)
+    // A wallet-only account has no Chats to ask for notifications from: asked here (iOS 5.6 `askForNotificationsWhenWalletOnly`)
     val shellActivityContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(pendingWelcomeGuide, onboardingWizardPendingMarker, currentTopRoute) {
+    LaunchedEffect(Unit) {
         if (!com.kachat.app.services.WalletOnly.isOn) return@LaunchedEffect
-        if (pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute == null || currentTopRoute.startsWith("welcome_guide")) return@LaunchedEffect
         (shellActivityContext.findFragmentActivity() as? com.kachat.app.MainActivity)?.maybeRequestNotificationPermission()
     }
 
-    // A gift link, from anywhere: a new account's waits for its Welcome Guide (iOS bbb15042
-    // `KaspaGiftLinkPresenter`), and until it's known whether one is still to come.
-    com.kachat.app.ui.screens.covenants.KaspaGiftLinkHost(
-        isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
-        walletViewModel = walletViewModel,
-    )
+    // A gift link, from anywhere: a new account's comes up as soon as it's in (iOS 5.7, owner 2026-12-30)
+    com.kachat.app.ui.screens.covenants.KaspaGiftLinkHost(walletViewModel = walletViewModel)
 
     // A payment request tapped, pasted or opened from outside the app (iOS c6851d6
     // PaymentRequestSheetPresenter): Send Kaspa with it filled in, or your own to copy or share.
-    // A new account's waits for its Welcome Guide, as a gift link does (iOS 7d3fc478, audit 2026-12-08 L30).
     com.kachat.app.ui.screens.PaymentRequestSheetHost(
         walletViewModel = walletViewModel,
         chatViewModel = chatViewModel,
-        isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
     )
 
     // A payment still waiting, from its banner or its row in the bell: its Raise the Fee over whatever is up (iOS 47463893
@@ -1321,17 +1271,16 @@ fun MainShell(
     com.kachat.app.ui.screens.SlowSendsHost()
 
     // Get a Username, then Find People to Talk To, when K opens (iOS 63daa3ed `StarterTipsPresenter`, owner 2026-12-10):
-    // never in the Welcome Guide's launch, nor over anything iOS presents over its tabs - a sheet, a dialog, a full-screen
+    // never in the launch an account was made or imported in, nor over anything iOS presents over its tabs - a sheet, a dialog, a full-screen
     // page (as a route or drawn in place), another panel or the accounts menu.
     val starterTipsView = androidx.compose.ui.platform.LocalView.current
-    val opensAreHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true
     val nothingOverTabs: () -> Boolean = {
         val routes = navController.currentBackStack.value.map { it.destination.route }
         com.kachat.app.ui.screens.StarterTipsRules.screenIsFree(
             windowFocused = starterTipsView.hasWindowFocus(),
             panelUp = com.kachat.app.ui.components.PanelPresence.isAnyUp,
             accountMenuUp = showAccountMenu,
-            presentedRoute = navController.currentDestination?.route.let { it in iosPresentedRoutes || it?.startsWith("welcome_guide") == true },
+            presentedRoute = navController.currentDestination?.route in iosPresentedRoutes,
             presentedCover = com.kachat.app.ui.screens.DockCover.presented ||
                 com.kachat.app.ui.screens.KaPostsDock.threadOpen ||
                 // a section full screen with Kaspa Hub off the dock (iOS `NoHubSectionCover`, a full-screen cover)
@@ -1344,7 +1293,6 @@ fun MainShell(
     // Before them, the backup while it's owed, each time K opens (iOS f4e704f4 `BackupReminderPresenter`, owner 2026-12-25)
     com.kachat.app.ui.screens.BackupReminderHost(
         viewModel = walletViewModel,
-        isHeld = opensAreHeld,
         currentRoute = currentTopRoute,
         screenIsFree = nothingOverTabs,
         onBackUp = { navController.navigate("account_backup") },
@@ -1353,12 +1301,10 @@ fun MainShell(
     // Kaspa found on another wallet's addresses of the same words, offered (iOS 79dc29e8 `OtherWalletPresenter`)
     com.kachat.app.ui.screens.OtherWalletHost(
         viewModel = walletViewModel,
-        isHeld = opensAreHeld,
         currentRoute = currentTopRoute,
         screenIsFree = nothingOverTabs,
     )
     com.kachat.app.ui.screens.StarterTipsHost(
-        isHeld = opensAreHeld,
         screenIsFree = nothingOverTabs,
         onClaimUsername = { KachatDeepLink.pendingTab.value = true },
         onFindPublicChats = {
@@ -1422,7 +1368,10 @@ fun MainShell(
     // an Inheritance Vault that's over, theirs or left to them (iOS 0c5a227d `AppTabBadge`, audit 2026-12-17 I2)
     val inheritanceReadyCount = com.kachat.app.ui.screens.covenants.rememberInheritanceReadyCount()
     fun badgeCount(tab: AppTab): Int = when (tab) {
-        AppTab.PROFILE -> if (profileBadgeShown) profileBadge else 0
+        // a chat-only account has no bell (iOS 5.7, owner 2026-12-31), so nothing to count
+        AppTab.PROFILE -> if (profileBadgeShown && !com.kachat.app.services.ChatOnly.isOn) profileBadge else 0
+        // on a chat-only account's dock, where there's no Wallet to carry the dot
+        AppTab.KACHAT_NAMES -> if (com.kachat.app.services.ChatOnly.isOn) expiredNames.size else 0
         // a wallet-only account has them on the dock (iOS 5.6 `AppTabBadge`)
         AppTab.NOTIFICATIONS -> profileBadge
         AppTab.CHATS -> dockChatsUnread + dockGroupsUnread
@@ -1484,10 +1433,8 @@ fun MainShell(
      * A Kasshi link tapped in K ([KasshiRoute.open]): Kasshi as a Hub section on that page, its X back to where it was
      * tapped (iOS 1c54aa68 `openKasshiLink`, owner 2026-12-10). Kasshi already on screen loads it there.
      */
-    fun openKasshiLink(held: Boolean) {
+    fun openKasshiLink() {
         val page = KasshiRoute.take() ?: return
-        // nothing opens later out of nowhere with the Welcome Guide to come (iOS audit 2026-12-10-7 Links)
-        if (held) return
         ownAddressSheet = null
         // a post or profile over Posts would sit on top of Kasshi
         closePostsScreens()
@@ -1523,12 +1470,11 @@ fun MainShell(
         if (onHubRoute() && back in DockLayout.dock.value) navigateToTab(navController, back.route)
     }
 
-    val kasshiHeld by rememberUpdatedState(ownAddressHeld)
     LaunchedEffect(Unit) {
         KasshiRoute.opens.collect { tick ->
             if (tick == 0L) return@collect
             // never from under a send that's running: once it's over (iOS `TabSheets.whenFree("kasshiLink")`)
-            routeWhenFree("kasshiLink") { openKasshiLink(kasshiHeld) }
+            routeWhenFree("kasshiLink") { openKasshiLink() }
         }
     }
 
@@ -1866,7 +1812,7 @@ fun MainShell(
                             // Lit by the same answer the glass pill sits under.
                             val selected = localTabOrder.getOrNull(selectedDockIndex) == tab
                             // five tabs on a wallet-only account's dock leave no room for the longest names (iOS 5.6)
-                            val label = stringResource(if (com.kachat.app.services.WalletOnly.isOn) tab.walletOnlyDockLabelRes else tab.labelRes)
+                            val label = stringResource(tab.dockLabelRes)
                             Box(
                                 modifier = Modifier
                                     .height(52.dp)
@@ -1899,7 +1845,7 @@ fun MainShell(
                                         // How many are waiting, not just that some are (iOS
                                         // AppTabBadge.dockLabel): "99+" past 99.
                                         val badgeCount = badgeCount(tab)
-                                        if (badgeCount > 0 && tab == AppTab.WALLET) {
+                                        if (badgeCount > 0 && (tab == AppTab.WALLET || tab == AppTab.KACHAT_NAMES)) {
                                             // Wallet's is a dot, not a number: an expired username
                                             // needs renewing (iOS b49a021d `AppTabBadge.dot`).
                                             Box(
@@ -1966,9 +1912,13 @@ fun MainShell(
         when (tab) {
             AppTab.CHATS -> ChatsScreen(navController, walletViewModel, chatViewModel = chatViewModel)
             AppTab.WALLET -> WalletScreen(viewModel = walletViewModel, navController = navController, chatViewModel = chatViewModel)
-            // on a wallet-only account's dock (iOS 5.6); inside Chats otherwise ([AppTab.insideRoute])
-            AppTab.ADDRESS_BOOK -> if (com.kachat.app.services.WalletOnly.isOn) {
-                AddressBookScreen(onBack = null, onOpenChat = {}, walletViewModel = walletViewModel)
+            // on a wallet-only or chat-only account's dock (iOS 5.6, 5.7); inside Chats otherwise ([AppTab.insideRoute])
+            AppTab.ADDRESS_BOOK -> if (!com.kachat.app.services.AccountKind.isWhole) {
+                AddressBookScreen(
+                    onBack = null,
+                    onOpenChat = { address -> if (com.kachat.app.services.ChatOnly.isOn) navController.navigate("chat/$address") },
+                    walletViewModel = walletViewModel,
+                )
             }
             // Your KaPost profile (iOS `KaPostsView(rootMode: .myProfile)`), with Settings behind its gear.
             AppTab.PROFILE -> KaPostsMyProfileScreen(
@@ -1976,8 +1926,8 @@ fun MainShell(
                 onOpenSettings = { navController.navigate(AppTab.SETTINGS_ROUTE) { launchSingleTop = true } },
                 walletViewModel = walletViewModel,
             )
-            // on a wallet-only account's dock (iOS 5.6); inside Profile otherwise ([AppTab.insideRoute])
-            AppTab.SETTINGS -> if (com.kachat.app.services.WalletOnly.isOn) {
+            // on a wallet-only or chat-only account's dock (iOS 5.6, 5.7); inside Profile otherwise ([AppTab.insideRoute])
+            AppTab.SETTINGS -> if (!com.kachat.app.services.AccountKind.isWhole) {
                 SettingsScreen(navController, walletViewModel = walletViewModel, onBack = null)
             }
             // a wallet-only account's dock (iOS 5.6 `AllNotificationsView(inDock: true)`); Profile's bell otherwise
@@ -2394,12 +2344,17 @@ fun MainShell(
 
             // The chatting/identity address's "Manage Address" row - field-for-field the same
             // screen as spending_address_detail, just for the single fixed identity address.
-            composable("identity_address_detail") {
+            composable(
+                "identity_address_detail?sends={sends}",
+                arguments = listOf(androidx.navigation.navArgument("sends") { type = androidx.navigation.NavType.BoolType; defaultValue = false }),
+            ) { entry ->
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     IdentityAddressDetailScreen(
                         onBack = { navController.popBackStack() },
                         viewModel = walletViewModel,
                         onOpenChat = { address -> navController.navigate("chat/$address") },
+                        // from a chat-only account's Profile: no Manage Addresses card behind it (iOS 5.7)
+                        showsSendReceive = entry.arguments?.getBoolean("sends") == true,
                     )
                 }
             }
@@ -2428,29 +2383,6 @@ fun MainShell(
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable(
-                "welcome_guide?onboarding={onboarding}",
-                arguments = listOf(
-                    // Explicit presentation context (never inferred from persisted markers):
-                    // true only for auto-presented onboarding runs, which are unskippable end
-                    // to end. Help replays keep the default false and stay skippable.
-                    navArgument("onboarding") { type = NavType.BoolType; defaultValue = false }
-                )
-            ) { backStackEntry ->
-                WelcomeGuideScreen(
-                    walletViewModel = walletViewModel,
-                    isOnboardingRun = backStackEntry.arguments?.getBoolean("onboarding") ?: false,
-                    onFinished = {
-                        // The import run is over (its gift request step told an imported account from a new one).
-                        walletViewModel.clearJustImportedWallet()
-                        // The first sync already ran during the guide, in the background: no
-                        // progress screen and no "You're all set" (iOS 824a30bb, owner 2026-11-26).
-                        chatViewModel.finishOnboardingGuide()
-                        navController.popBackStack()
-                    }
-                )
-            }
-
             composable("kns_domains") {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     // Your Usernames (Wallet's card; iOS 518fdc8c)

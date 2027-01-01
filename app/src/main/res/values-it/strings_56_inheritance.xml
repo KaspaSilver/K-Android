@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">Per %1$s il termine è finito e si possono riscattare ora. Il resto si potrà riscattare quando finisce, a meno che il proprietario confermi di nuovo.</string>
     <string name="inh56_left_to_you">Lasciato a te</string>
     <string name="inh56_limit_at_least">Un limite dura almeno 1 mese.</string>
-    <string name="inh56_limit_at_most">Un limite dura al massimo 10 anni.</string>
     <string name="inh56_look_up">Cerca</string>
     <string name="inh56_look_up_explain">K controlla già gli indirizzi di questo account, il suo Cold storage e i suoi wallet multisig. Questo serve per un indirizzo in un altro wallet. Una cassaforte terminata può essere inviata da qualsiasi K: può andare solo al suo indirizzo fidato.</string>
     <string name="inh56_look_up_trusted">Cerca un indirizzo fidato</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Circa 8 KAS restano sulla chain come backup di ogni cassaforte, e circa 3 KAS in più per la prima. Tornano quando elimini la cassaforte o ripristini.</string>
     <string name="inh56_point_check_in">Conferma quando vuoi per far ripartire il limite.</string>
     <string name="inh56_point_end_early">Hai cambiato idea? Termina prima lo invia al tuo indirizzo di ripristino.</string>
-    <string name="inh56_point_limit">Scegli un limite, da 1 mese a 10 anni. Finché non finisce, il Kaspa non può essere speso.</string>
     <string name="inh56_point_nothing_to_hand">Non c\'è nulla da consegnare. K trova la cassaforte dal solo indirizzo fidato, sulla rete Kaspa, e lì può essere riscossa.</string>
     <string name="inh56_point_trusted">Se smetti di confermare, può andare all\'indirizzo fidato scelto per quella cassaforte e da nessun\'altra parte.</string>
     <string name="inh56_ready_to_reset">Pronto per reimpostare</string>

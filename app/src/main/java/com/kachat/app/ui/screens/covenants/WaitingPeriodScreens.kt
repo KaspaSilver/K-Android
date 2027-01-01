@@ -532,7 +532,7 @@ fun WaitingPeriodsScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        CovenantPage(title = vs(R.string.vault56_timed_vaults, "Timed Vaults"), onBack = onBack) {
+        CovenantPage(title = vs(R.string.vault56_timed_vaults, "Timed Vaults"), onBack = onBack, isRoot = true) {
             if (!hasVaults) {
                 VaultIntro(Modifier.weight(1f))
                 if (!WaitingPeriodManager.IS_COMING_SOON) VaultActionsRoom(isLooking = !hasSetup && !hasLooked && !isScanning)

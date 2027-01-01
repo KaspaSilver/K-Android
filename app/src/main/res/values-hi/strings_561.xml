@@ -37,7 +37,6 @@
     <string name="s561_move_where">यह Kaspa कहाँ जाए?</string>
     <string name="s561_move_note">यह किसी और ने यहाँ भेजा है। यह आपकी निकासी नहीं है, और आप इसे ले जा सकते हैं।</string>
     <string name="s561_tap_to_view_profile">प्रोफ़ाइल देखने के लिए टैप करें</string>
-    <string name="s561_guide_help_note">अपनी भाषा और मुद्रा चुनें।</string>
     <string name="s561_usernames_guide">उपयोगकर्ता नाम गाइड</string>
     <string name="s561_usernames_guide_note">एक उपयोगकर्ता नाम क्लेम करें, उसे अपना बनाएँ और बनाए रखें।</string>
     <string name="s561_back_up_first">पहले बैकअप लेने के लिए, उसमें साइन इन करें और \"अभी बैकअप लें\" पर टैप करें।</string>

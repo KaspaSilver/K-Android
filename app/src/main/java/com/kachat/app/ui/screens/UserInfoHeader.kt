@@ -100,7 +100,17 @@ internal fun UserInfoProfileHeader(
         val shape = RoundedCornerShape(14.dp)
         if (bannerUrl != null) {
             // Whole, at its own proportions (iOS KNSBannerImageView fitsWidth, 140 high, 14 corners).
-            WholeBanner(model = bannerUrl, placeholderHeight = 140.dp, shape = shape) {
+            // Full screen on a tap, as the avatar (iOS 5.7, owner 2026-12-30).
+            var showsBanner by remember { mutableStateOf(false) }
+            if (showsBanner) KaPostsProfilePhotoViewer(
+                preview = KaPostsProfilePhotoPreview(contactId, isBanner = true, link = bannerUrl),
+                title = displayName,
+                onDismiss = { showsBanner = false },
+            )
+            WholeBanner(
+                model = bannerUrl, placeholderHeight = 140.dp, shape = shape,
+                modifier = Modifier.clickable(onClickLabel = stringResource(R.string.banner)) { showsBanner = true },
+            ) {
                 Box(Modifier.fillMaxSize().background(colors.surfaceVariant))
             }
         } else {

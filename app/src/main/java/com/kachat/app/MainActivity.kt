@@ -56,7 +56,6 @@ import androidx.compose.runtime.getValue
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
     private var accountStoresOpen = true
-    @Inject lateinit var onboardingGate: com.kachat.app.services.OnboardingGate
     // Through Lazy: it needs the wallet store, and that's checked before anything builds it.
     @Inject lateinit var walletManagerLazy: dagger.Lazy<com.kachat.app.services.WalletManager>
     @Inject lateinit var shareShortcutsLazy: dagger.Lazy<com.kachat.app.services.ShareShortcutsManager>
@@ -332,15 +331,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Says why before Android asks. Only inside the app proper - logged in, no onboarding wizard
-     * running.
+     * Says why before Android asks. Only inside the app proper - logged in.
      * Dismissing it counts as "Not now": asked once, as the system dialog always was.
      */
     @androidx.compose.runtime.Composable
     private fun BatteryExemptionRationale(isLoggedIn: Boolean) {
-        // not over the Welcome Guide (the sync no longer waits for it, iOS 824a30bb)
-        val onboardingHeld by onboardingGate.wizardShowing.collectAsState()
-        if (!batteryRationaleDue || !isLoggedIn || onboardingHeld) return
+        if (!batteryRationaleDue || !isLoggedIn) return
         com.kachat.app.ui.screens.ActionSheetContainer(
             title = androidx.compose.ui.res.stringResource(R.string.battery_rationale_title),
             subtitle = androidx.compose.ui.res.stringResource(R.string.battery_rationale_body),
@@ -694,7 +690,12 @@ class MainActivity : AppCompatActivity() {
             // A KaPost push (iOS 148a5331): a reply or a quote opens itself, else the post it was
             // made on, else Profile's bell. Only transaction ids: the payload is the push
             // service's word, not ours.
-            "kaposts" -> {
+            "kaposts" -> if (com.kachat.app.services.ChatOnly.isOn &&
+                com.kachat.app.services.KaPostTipLedger.kaPostsPushKind(intent.getStringExtra("kaposts_kind"), intent.getStringExtra("body").orEmpty()) == "tip"
+            ) {
+                // a tip on an account with no Posts: the chat it's filed in, its own (iOS 5.7, audit 2026-12-31-2 L)
+                pendingContactId = walletManagerLazy.get().takeUnless { it.isLoggedOut }?.activeAddressFlow?.value
+            } else {
                 val deepLink = com.kachat.app.ui.screens.KaPostsDeepLink
                 val actionTxId = intent.getStringExtra("tx_id")?.trim()?.takeIf {
                     deepLink.isTxId(it) &&

@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">Дополнительно</string>
     <string name="wo56_create_with_passphrase">Создать с парольной фразой</string>
-    <string name="wo56_create_with_passphrase_hint">Ещё один секрет поверх ваших слов. Без него они открывают другой аккаунт.</string>
-    <string name="wo56_create_wallet_only">Создать аккаунт «только кошелёк»</string>
     <string name="wo56_wallet_only_hint">Только ваши Kaspa и имена пользователя. Без чатов, постов и другого социального.</string>
     <string name="wo56_what_kind">Какой тип аккаунта?</string>
-    <string name="wo56_what_kind_detail">В любом случае ваши слова открывают одни и те же Kaspa. Чтобы сменить тип позже, импортируйте их снова.</string>
-    <string name="wo56_social_account">Социальный аккаунт</string>
     <string name="wo56_social_account_detail">Всё в K: чаты, посты, публичные чаты, игры и ваш кошелёк.</string>
-    <string name="wo56_wallet_only_account">Аккаунт «только кошелёк»</string>
     <string name="wo56_wallet_only_tag">Только кошелёк</string>
     <string name="wo56_cant_open">Этот аккаунт — только кошелёк, он не может это открыть.</string>
     <string name="wo56_dock_usernames">Имена</string>

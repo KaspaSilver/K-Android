@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa bewegt sich in deinem Zeittresor</string>
+    <string name="s57_moving_body">Das wurde nicht auf diesem Telefon ausgelöst. Nicht du? Nutze „An sichere Adresse retten“ mit deiner Wiederherstellungsphrase unter Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Einige Zeittresore konnten nicht gelesen werden</string>
+    <string name="s57_unread_body">K hat die Sicherung von mehr Zeittresoren gefunden, als es zurückholen konnte: Ein Teil davon fehlt im Netzwerk. Wenn ein anderes Handy sie noch hat, nutze sie dort.</string>
+    <string name="s57_limit_at_most">Eine Frist dauert höchstens 2 Jahre.</string>
+    <string name="s57_point_limit">Wähle eine Frist von 1 Monat bis 2 Jahren. Bis sie endet, können die Kaspa nicht ausgegeben werden.</string>
+</resources>

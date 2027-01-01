@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">İyi</string>
+    <string name="s57_critical">Kritik</string>
+    <string name="s57_active">Aktif</string>
+    <string name="s57_candidate">Aday</string>
+    <string name="s57_suspect">Şüpheli</string>
+    <string name="s57_quarantined">Karantinada</string>
+    <string name="s57_seed">Başlangıç</string>
+    <string name="s57_discovered">Keşfedildi</string>
+    <string name="s57_manual">Elle</string>
+    <string name="s57_utxo_selected_one">1 UTXO seçildi</string>
+    <string name="s57_utxos_selected">%1$d UTXO seçildi</string>
+    <string name="s57_no_hidden_users">#%1$s kanalında gizlenmiş kullanıcı yok. Birini gizlemek için resmine dokun.</string>
+    <string name="s57_photo_unreadable">Bu fotoğraf yüklenemedi. Lütfen başka birini dene.</string>
+</resources>

@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">متقدم</string>
     <string name="wo56_create_with_passphrase">إنشاء بعبارة مرور</string>
-    <string name="wo56_create_with_passphrase_hint">سر إضافي فوق كلماتك. من دونه تفتح الكلمات حسابًا مختلفًا.</string>
-    <string name="wo56_create_wallet_only">إنشاء حساب محفظة فقط</string>
     <string name="wo56_wallet_only_hint">Kaspa وأسماء المستخدمين فقط. بلا دردشات أو منشورات أو أي شيء اجتماعي.</string>
     <string name="wo56_what_kind">ما نوع الحساب؟</string>
-    <string name="wo56_what_kind_detail">في الحالتين تفتح كلماتك الـ Kaspa نفسه. لتغييره لاحقًا، استوردها مرة أخرى.</string>
-    <string name="wo56_social_account">حساب اجتماعي</string>
     <string name="wo56_social_account_detail">كل ما في K: الدردشات والمنشورات والدردشات العامة والألعاب ومحفظتك.</string>
-    <string name="wo56_wallet_only_account">حساب محفظة فقط</string>
     <string name="wo56_wallet_only_tag">محفظة فقط</string>
     <string name="wo56_cant_open">هذا الحساب محفظة فقط، لذا لا يمكنه فتح ذلك.</string>
     <string name="wo56_dock_usernames">الأسماء</string>

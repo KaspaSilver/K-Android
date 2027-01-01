@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">आपकी समयबद्ध तिजोरी में Kaspa हिल रहा है</string>
+    <string name="s57_moving_body">यह इस फ़ोन से नहीं किया गया। यह आप नहीं? Wallet &gt; Covenants में रिकवरी फ़्रेज़ के साथ “सुरक्षित पते पर बचाएँ” का उपयोग करें।</string>
+    <string name="s57_unread_title">कुछ समयबद्ध तिजोरियाँ पढ़ी नहीं जा सकीं</string>
+    <string name="s57_unread_body">K जितनी समयबद्ध तिजोरियाँ वापस ला सका उनसे ज़्यादा का बैकअप मिला: एक का हिस्सा नेटवर्क पर नहीं है। अगर वे किसी दूसरे फ़ोन पर अब भी हैं, तो उन्हें वहीं से इस्तेमाल करें।</string>
+    <string name="s57_limit_at_most">अवधि ज़्यादा से ज़्यादा 2 साल है।</string>
+    <string name="s57_point_limit">1 महीने से 2 साल तक की अवधि चुनें। इसके खत्म होने तक Kaspa खर्च नहीं हो सकता।</string>
+</resources>

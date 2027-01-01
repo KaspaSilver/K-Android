@@ -106,14 +106,29 @@ enum class AppTab(
             else -> labelRes
         }
 
-    /** Where a route goes on a wallet-only account (iOS 5.6 `onWalletOnly`): Settings has what Profile had. Null
-     *  for what it doesn't have. */
-    val onWalletOnly: AppTab?
-        get() = when (this) {
+    /** Its name on the signed-in account's dock (iOS 5.7 `dockLabel`). */
+    @get:StringRes
+    val dockLabelRes: Int
+        get() = if (com.kachat.app.services.AccountKind.isWhole) labelRes else walletOnlyDockLabelRes
+
+    /** Where a route goes on an account of [kind] (iOS 5.7 `onThisAccount`); null for what it doesn't have. A wallet-only
+     *  one's Settings has what Profile had; a chat-only one has Chats for what a notifications screen would list. Pure. */
+    fun onAccount(kind: com.kachat.app.services.AccountKind): AppTab? = when (kind) {
+        com.kachat.app.services.AccountKind.SOCIAL -> this
+        com.kachat.app.services.AccountKind.WALLET_ONLY -> when (this) {
             CHATS, KAPOSTS, HUB, GAMES, APPS, KASSHI -> null
             PROFILE -> SETTINGS
             else -> this
         }
+        com.kachat.app.services.AccountKind.CHAT_ONLY -> when (this) {
+            WALLET, PORTFOLIO, COLD_STORAGE, COVENANTS, KAPOSTS, HUB, GAMES, APPS, KASSHI, TRESTLY -> null
+            NOTIFICATIONS -> CHATS
+            else -> this
+        }
+    }
+
+    /** [onAccount] for the signed-in account. */
+    val onThisAccount: AppTab? get() = onAccount(com.kachat.app.services.AccountKind.current)
 
     /** Where a screen lives: its dock tab (itself, when it is one), else Kaspa Hub (iOS a512e744 `home`). */
     val home: AppTab get() = INSIDE_TABS[this] ?: if (this in DEFAULT_DOCK) this else HUB
@@ -162,6 +177,13 @@ enum class AppTab(
 
         /** A wallet-only account's dock: Wallet in the middle (iOS 5.6 `AppTab.walletOnlyDock`, owner 2026-12-16). */
         val WALLET_ONLY_DOCK: List<AppTab> = listOf(KACHAT_NAMES, ADDRESS_BOOK, WALLET, NOTIFICATIONS, SETTINGS)
+
+        /** A chat-only account's dock: Chats in the middle, Settings and Profile a tab each, no notifications screen (iOS
+         *  5.7 `chatOnlyDock`, owner 2026-12-31). */
+        val CHAT_ONLY_DOCK: List<AppTab> = listOf(KACHAT_NAMES, ADDRESS_BOOK, CHATS, SETTINGS, PROFILE)
+
+        /** The tab the signed-in account opens on (iOS 5.7 `landing`). */
+        val landing: AppTab get() = if (com.kachat.app.services.WalletOnly.isOn) WALLET else CHATS
 
         fun fromKey(key: String): AppTab? = entries.firstOrNull { it.key == key }
         fun fromRoute(route: String?): AppTab? = route?.let { r -> entries.firstOrNull { it.route == r } }
@@ -309,10 +331,14 @@ object DockLayout {
 
     /** Every section switched off: Kaspa Hub leaves the dock (iOS `DockLayout.dock(_:hub:hidden:)`). Pure. */
     internal fun dockFor(dock: List<AppTab>, hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> =
-        // a wallet-only account has its own (iOS 5.6, owner 2026-12-16)
-        if (com.kachat.app.services.WalletOnly.isOn) AppTab.WALLET_ONLY_DOCK
-        // a section not offered here is no reason for a Kaspa Hub, which opened empty (iOS 3404f8b7, audit 2026-12-29)
-        else dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden && offeredHere(it) } }
+        // a wallet-only account has its own (iOS 5.6, owner 2026-12-16), and so has a chat-only one (5.7, 2026-12-31)
+        when (com.kachat.app.services.AccountKind.current) {
+            com.kachat.app.services.AccountKind.WALLET_ONLY -> AppTab.WALLET_ONLY_DOCK
+            com.kachat.app.services.AccountKind.CHAT_ONLY -> AppTab.CHAT_ONLY_DOCK
+            // a section not offered here is no reason for a Kaspa Hub, which opened empty (iOS 3404f8b7, audit 2026-12-29)
+            com.kachat.app.services.AccountKind.SOCIAL ->
+                dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden && offeredHere(it) } }
+        }
 
     /** Another kind of account signed in: its dock (iOS 5.6 `accountKindChanged`). */
     fun accountKindChanged() {
@@ -493,12 +519,12 @@ object HubRouter {
  */
 object KaPostsFeature {
     private val _enabled = MutableStateFlow(true)
-    // off on a wallet-only account (iOS 5.6 `KaPostsFeature.isEnabled`)
+    // off on a wallet-only or chat-only account (iOS 5.7 `KaPostsFeature.isEnabled`)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     /** Another kind of account signed in ([DockLayout.accountKindChanged]). */
     internal fun accountKindChanged() {
-        _enabled.value = !com.kachat.app.services.WalletOnly.isOn
+        _enabled.value = com.kachat.app.services.AccountKind.isWhole
     }
 
     val isEnabled: Boolean get() = enabled.value

@@ -62,6 +62,8 @@ object KasshiRoute {
 
     /** Stages Kasshi on the link's page; false when it isn't a Kasshi link. */
     fun open(url: String, now: Long = System.currentTimeMillis()): Boolean {
+        // a chat-only account has no Kaspa Hub: the site opens in the phone's browser, as any other link (iOS 5.7)
+        if (com.kachat.app.services.ChatOnly.isOn) return false
         val page = pageUrl(url) ?: return false
         pending = Pending(page, now)
         _opens.value = _opens.value + 1

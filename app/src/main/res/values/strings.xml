@@ -160,7 +160,6 @@
     <string name="sending">Sending</string>
     <string name="sent">Sent</string>
     <string name="show_more">Show More</string>
-    <string name="skip">Skip</string>
     <string name="start_a_new_chat_by_adding">Start a new chat by adding a contact</string>
     <string name="status">Status</string>
     <string name="tap_to_reveal_seed_phrase">Tap to reveal your 12 or 24 words</string>
@@ -244,13 +243,8 @@
     <string name="language">Language</string>
     <string name="system_default">System</string>
     <string name="how_kachat_uses_kaspa">How K Uses Kaspa</string>
-    <string name="finish">Finish</string>
-    <string name="choose_your_language">Choose Your Language</string>
-    <string name="select_the_language_youd_like_to">Select the language you\'d like to use in K.</string>
     <string name="receive_kaspa">Receive Kaspa</string>
     <string name="currency">Currency</string>
-    <string name="choose_your_currency">Choose Your Currency</string>
-    <string name="select_the_currency_youd_like_prices">Select the currency you\'d like prices displayed in.</string>
 
     <!-- Import source-wallet chooser -->
     <string name="default_label">Default</string>
@@ -1003,7 +997,6 @@
     <string name="recovered_older_epoch_key_s">Recovered %1$d older epoch key(s)</string>
     <string name="rebuilding_this_group">Rebuilding this group</string>
     <string name="re_reading_the_whole_group_from_the">Re-reading the whole group from the chain, the same way importing your 12 or 24 words does. Leaving now would stop it partway.</string>
-    <string name="could_not_set_group_photo">Could not set group photo</string>
     <string name="change_group_photo">Change group photo</string>
     <string name="resend_invite">Resend invite</string>
     <string name="remove_from_group">Remove from group</string>
@@ -1146,8 +1139,6 @@
     <string name="connected">Connected</string>
     <string name="degraded">Degraded</string>
     <string name="disconnected">Disconnected</string>
-    <string name="healthy">Healthy</string>
-    <string name="unhealthy">Unhealthy</string>
     <string name="grpc_secure">gRPC (secure)</string>
     <string name="grpc_plaintext">gRPC (plaintext)</string>
     <string name="node_network">Node Network</string>
@@ -1316,7 +1307,6 @@
     <string name="clear_all_cache">Clear All Cache</string>
     <string name="fund_your_chatting_address_to_start">Fund your chatting address to start chatting</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
-    <string name="welcome_guide">Welcome Guide</string>
     <string name="chess_notif_invite">♟️ Invited you to a game of chess</string>
     <string name="chess_notif_accepted">♟️ Accepted your chess game</string>
     <string name="chess_notif_declined">♟️ Declined your chess game</string>

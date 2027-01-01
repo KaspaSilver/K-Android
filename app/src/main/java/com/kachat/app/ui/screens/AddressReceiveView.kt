@@ -100,6 +100,9 @@ object ReceiveNotes {
     @Composable fun chattingAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PUBLIC_ADDRESS, com.kachat.app.services.accountString(R.string.receive_note_chatting_address))
     @Composable fun quantumAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.QUANTUM, stringResource(R.string.receive_note_quantum_address))
     @Composable fun kaspaAndKusdt(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.receive_note_kaspa_and_kusdt))
+    /** Your Chatting Address: kUSDT sent to a chat-only account couldn't be moved from there, so it asks for Kaspa alone
+     *  (iOS 5.7 `ownAddress`). */
+    @Composable fun ownAddress(): ReceiveNote = if (com.kachat.app.services.ChatOnly.isOn) kaspaOnly() else kaspaAndKusdt()
     @Composable fun kaspaOnly(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.receive_note_kaspa_only))
     @Composable fun noKusdtOnQuantum(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.WARNING, stringResource(R.string.receive_note_no_kusdt_on_quantum))
 }

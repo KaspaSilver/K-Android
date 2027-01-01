@@ -91,11 +91,19 @@ interface ReactionDao {
     @Query("SELECT * FROM reactions WHERE targetTxId = :targetTxId AND walletAddress = :walletAddress AND reactorAddress = :reactorAddress LIMIT 1")
     suspend fun getReaction(targetTxId: String, walletAddress: String, reactorAddress: String): ReactionEntity?
 
+    /** Every reaction to one message, with the message a person deletes (iOS 5.7, audit 2026-12-31). */
+    @Query("DELETE FROM reactions WHERE targetTxId = :targetTxId AND walletAddress = :walletAddress")
+    suspend fun deleteAllForMessage(targetTxId: String, walletAddress: String)
+
     @Query("DELETE FROM reactions WHERE walletAddress = :walletAddress AND contactId = :contactId")
     suspend fun deleteAllForContact(contactId: String, walletAddress: String)
 
     @Query("DELETE FROM reactions WHERE walletAddress = :walletAddress AND groupId = :groupId")
     suspend fun deleteAllForGroup(groupId: String, walletAddress: String)
+
+    /** Message retention, for the private chats' own (iOS 5.7, audit 2026-12-31). */
+    @Query("DELETE FROM reactions WHERE walletAddress = :walletAddress AND contactId IS NOT NULL AND blockTimestamp > 0 AND blockTimestamp < :cutoffMillis")
+    suspend fun deleteOlderThan(walletAddress: String, cutoffMillis: Long)
 
     @Query("DELETE FROM reactions WHERE walletAddress = :walletAddress")
     suspend fun deleteAllForWallet(walletAddress: String)

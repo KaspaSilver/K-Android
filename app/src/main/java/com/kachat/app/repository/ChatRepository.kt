@@ -87,7 +87,6 @@ class ChatRepository @Inject constructor(
     private val meteredNetwork: MeteredNetwork,
     // Lazy: ContactNoteService sends through WalletService, which itself depends on this.
     private val contactNotesLazy: dagger.Lazy<com.kachat.app.services.ContactNoteService>,
-    private val onboardingGate: com.kachat.app.services.OnboardingGate,
     private val peerAliasStore: com.kachat.app.services.PeerAliasStore,
     /** Message Requests state - accepted, private, blocked (NO_HANDSHAKE_MESSAGING.md). */
     private val chatRequestStore: ChatRequestStore,
@@ -459,7 +458,6 @@ class ChatRepository @Inject constructor(
                                     notificationHelper.appForegroundFlow.first { it }
                                 }
                             } else {
-                                onboardingGate.awaitOpen()
                                 runPollPass(PollPass.BACKGROUND)
                                 lastPassEndAt = System.currentTimeMillis()
                             }
@@ -470,10 +468,6 @@ class ChatRepository @Inject constructor(
                         }
                         continue
                     }
-                    // Nothing syncs while the setup wizard is on screen - an import's from-genesis
-                    // sync of every contact made typing through it crawl. Suspends here (no
-                    // polling) until the wizard releases the gate.
-                    onboardingGate.awaitOpen()
                     val startedAt = System.currentTimeMillis()
                     val pass = when {
                         lastCatchUpAt == 0L ||
@@ -741,7 +735,7 @@ class ChatRepository @Inject constructor(
     suspend fun searchableMessages(): List<com.kachat.app.services.SearchableMessage> = kotlinx.coroutines.withContext(Dispatchers.Default) {
         val address = runCatching { walletManager.getAddress() }.getOrNull()
         if (address.isNullOrEmpty()) return@withContext emptyList()
-        val edits = database.messageEditDao().getAllEditsOnce(address).filter { it.contactId != null }.associate { it.targetTxId to it.text }
+        val edits = database.messageEditDao().getAllEditsOnce(address).filter { it.contactId != null && it.deliveryStatus != "failed" }.associate { it.targetTxId to it.text }
         database.messageDao().getSearchableMessages(address, com.kachat.app.services.MessageSearch.MAX_STORED_BYTES).mapNotNull { row ->
             var content = row.plaintextBody ?: return@mapNotNull null
             edits[row.id]?.let { content = com.kachat.app.util.MessageEdit.apply(it, content) }
@@ -1855,6 +1849,8 @@ class ChatRepository @Inject constructor(
         accepted: Boolean = isOutgoing,
         /** Filed read, with no banner: the opener's own gift or invite note (iOS 7d3fc478, audit 2026-12-07-2 L2). */
         quiet: Boolean = false,
+        /** Someone asking this account for a gift: rings as its push words it (iOS 5.7, owner 2026-12-30). */
+        isAsk: Boolean = false,
     ): Boolean {
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
             ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return false
@@ -1900,7 +1896,18 @@ class ChatRepository @Inject constructor(
         // no history read from the start for a request's row (iOS bf7867f7, audit 2026-12-07 M1: free requests would each
         // set one off)
         val contact = if (filed && !row.isRead) getContact(contactId, myAddress) else null
-        if (contact != null && !isMessageRequest(contact, myAddress) && notificationHelper.mayBannerLocally(pushState.isActive, atMs)) {
+        if (isAsk) {
+            // the pot is read every two minutes or so, so it's news for longer than a message is
+            if (contact != null && System.currentTimeMillis() - atMs < com.kachat.app.services.covenants.GiftRequestChat.NEWS_FOR_MS) {
+                notificationHelper.showGiftRequestFromApp(
+                    asker = contactId,
+                    text = if (content == com.kachat.app.services.covenants.GiftRequestChat.bareText(isOutgoing = false)) content else "\u201C$content\u201D",
+                    notificationOverride = ContactNotificationMode.fromName(contact.notificationOverride),
+                    txId = txId,
+                    pushActive = pushState.isActive,
+                )
+            }
+        } else if (contact != null && !isMessageRequest(contact, myAddress) && notificationHelper.mayBannerLocally(pushState.isActive, atMs)) {
             notificationHelper.show(
                 contactId = contactId,
                 title = contact.displayName ?: KaspaAddress.shortDisplay(contactId),
@@ -1948,6 +1955,9 @@ class ChatRepository @Inject constructor(
         // its early messages are gone (iOS 60c9fd0).
         grandfatherPreexistingChats(myAddress)
         database.messageDao().deleteOlderThan(myAddress, cutoff)
+        // edits and reactions as old: an edited text outlived its message (iOS 5.7, audit 2026-12-31)
+        database.messageEditDao().deleteOlderThan(myAddress, cutoff)
+        database.reactionDao().deleteOlderThan(myAddress, cutoff)
     }
 
     // -------------------------------------------------------------------------
@@ -2320,7 +2330,12 @@ class ChatRepository @Inject constructor(
         }
         try {
             deleteLeftoversOf(ids, wallet)
-            ids.forEach { database.messageDao().deleteById(it, wallet) }
+            ids.forEach {
+                database.messageDao().deleteById(it, wallet)
+                // its edited text and reactions too: they stayed in the file (iOS 5.7, audit 2026-12-31)
+                database.messageEditDao().deleteEdit(it, wallet)
+                database.reactionDao().deleteAllForMessage(it, wallet)
+            }
         } catch (e: android.database.SQLException) {
             // logged, never a crash (iOS 47463893 `guardedBatchDelete`, audit 2026-12-17-2)
             Log.w("ChatRepository", "Couldn't delete messages: ${e.message}")
@@ -2414,6 +2429,9 @@ class ChatRepository @Inject constructor(
                 // a stored one naming K's own rows isn't applied (iOS 7d3fc478, audit 2026-12-07-4 M1)
                 database.messageEditDao().getEditsForContact(contactId, address)
                     .map { rows -> withoutLocalRowTargets(rows, address) { it.targetTxId } }
+                    .combine(com.kachat.app.services.OutgoingEdits.shared.state) { rows, going ->
+                        rows.mapNotNull { com.kachat.app.services.OutgoingEdits.asRead(it, going) }
+                    }
             },
             emptyList(),
         )
@@ -2432,10 +2450,26 @@ class ChatRepository @Inject constructor(
             { address ->
                 database.messageEditDao().getContactEditsForTargets(targetTxIds.take(900), address)
                     // none under K's own rows (iOS 7d3fc478, audit 2026-12-07-4 M1)
-                    .map { rows -> withoutLocalRowTargets(rows, address) { it.targetTxId }.associate { it.targetTxId to it.text } }
+                    .map { rows -> withoutLocalRowTargets(rows, address) { it.targetTxId } }
+                    .combine(com.kachat.app.services.OutgoingEdits.shared.state) { rows, going ->
+                        rows.mapNotNull { com.kachat.app.services.OutgoingEdits.asRead(it, going) }.associate { it.targetTxId to it.text }
+                    }
             },
             emptyMap(),
         )
+    }
+
+    /** The local user's own edit is about to go: what the message reads now is kept, to go back to if it never leaves. */
+    suspend fun beginOwnEdit(targetTxId: String, time: Long) {
+        val outgoing = com.kachat.app.services.OutgoingEdits.shared
+        val stored = database.messageEditDao().getEdit(targetTxId, walletManager.getAddress())
+        outgoing.begin(targetTxId, time, stored?.let { com.kachat.app.services.OutgoingEdits.asRead(it, outgoing.state.value) })
+    }
+
+    /** It never left: the message goes back to what it read, and [text] waits for Retry (iOS 5.7, audit 2026-12-31 M1). */
+    suspend fun ownEditNeverLeft(targetTxId: String, text: String, time: Long, owner: String) {
+        val before = com.kachat.app.services.OutgoingEdits.shared.neverLeft(targetTxId, text, time) ?: return
+        database.messageEditDao().restoreEdit(targetTxId, owner, time, before.edit)
     }
 
     /** The local user's own edit, applied at once (pending) and updated with its outcome — the
@@ -2449,18 +2483,18 @@ class ChatRepository @Inject constructor(
         deliveryStatus: String
     ) {
         val myAddress = walletManager.getAddress()
-        database.messageEditDao().upsertEdit(
-            com.kachat.app.models.MessageEditEntity(
-                targetTxId = targetTxId,
-                walletAddress = myAddress,
-                editorAddress = myAddress,
-                text = text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH),
-                editTxId = editTxId,
-                blockTimestamp = blockTimestamp,
-                contactId = contactId,
-                deliveryStatus = deliveryStatus
-            )
+        val edit = com.kachat.app.models.MessageEditEntity(
+            targetTxId = targetTxId,
+            walletAddress = myAddress,
+            editorAddress = myAddress,
+            text = text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH),
+            editTxId = editTxId,
+            blockTimestamp = blockTimestamp,
+            contactId = contactId,
+            deliveryStatus = deliveryStatus
         )
+        database.messageEditDao().upsertEdit(edit)
+        if (deliveryStatus != "pending") com.kachat.app.services.OutgoingEdits.shared.went(edit, blockTimestamp)
     }
 
     /**
@@ -2634,6 +2668,9 @@ class ChatRepository @Inject constructor(
      *  [wipeAllLocalDataForAddress]. */
     fun discardDrafts(address: String) = draftStore.discardDrafts(address)
 
+    /** Edits under way end: what was typed before each is its chat's draft again. */
+    fun endEdits() = draftStore.endEdits()
+
     /** Deletes every local message and contact for [address] — used when wiping an account entirely. Does not touch the wallet's keys (see WalletManager.deleteAccount) or any cloud backup. */
     suspend fun wipeAllLocalDataForAddress(address: String) {
         // Its drafts are its own store (iOS 83806b3d, per-account drafts), gone with it.
@@ -2704,7 +2741,6 @@ class ChatRepository @Inject constructor(
      * stored history and nothing newer for up to its interval (iOS 360e5d2).
      */
     suspend fun syncConversationNow(contactId: String) {
-        if (onboardingGate.isHeld) return
         val myAddress = try { walletManager.getAddress() } catch (e: Exception) { return }
         val api = networkService.indexerApi.value ?: return
         loadLiveBaseline(myAddress)
@@ -2860,7 +2896,6 @@ class ChatRepository @Inject constructor(
         val epoch = signInEpoch.first { it > 0 }
         // Every other caller (pull-to-refresh, the sync worker, push handling) is held too - the
         // wizard is exclusive. The post-wizard initial sync releases the gate before running.
-        if (onboardingGate.isHeld) return false
         // Signed out: the account stays on the device for signing back in, but nothing is fetched
         // or announced for it until then (iOS logout stops the sync; bfe9f022).
         if (walletManager.isLoggedOut) return false
@@ -2957,7 +2992,8 @@ class ChatRepository @Inject constructor(
         val fullFetch = full || pass == PollPass.CATCH_UP
         if (!isStillWanted()) return false
         if (fullFetch && indexerErrorCount.get() == indexerErrorsBefore) {
-            failPendingSendsFromBeforeThisRun(myAddress)
+            // nor while one sent waits for the network: its row would say Failed, and be paid again by hand (iOS 5.7)
+            if (settingsRepository.heldPayments(heldSentKey(myAddress)).isEmpty()) failPendingSendsFromBeforeThisRun(myAddress)
             // a clean read from the rewound places; a chat past the catch-up's 40 keeps its own until a sweep gets to it
             if (catchingUpQuantumSafe) QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.CHATS)
         }
@@ -3082,7 +3118,7 @@ class ChatRepository @Inject constructor(
         /** A push's own follow-up read ([PUSHED_FOLLOW_UP_MS]): not held back by the sweep's spacing. */
         followUp: Boolean = false,
     ) {
-        if (myAddress.isEmpty() || api == null || onboardingGate.isHeld) return
+        if (myAddress.isEmpty() || api == null) return
         if (pushedMessageQueue.entries(myAddress).isEmpty()) return
         if (!pushedIngestMutex.tryLock()) return
         try {
@@ -4160,7 +4196,7 @@ class ChatRepository @Inject constructor(
     }
 
     private suspend fun ingestOwnSentPush(myAddress: String, txId: String) {
-        if (walletManager.isLoggedOut || onboardingGate.isHeld) return
+        if (walletManager.isLoggedOut) return
         if (database.messageDao().existsShown(txId, myAddress, MessageEntity.HIDDEN_PLACEHOLDERS)) return
         val privateKey = accountKey(myAddress) ?: return
         val restApi = networkService.kaspaRestApi.value ?: return
@@ -5392,7 +5428,11 @@ class ChatRepository @Inject constructor(
         // on these pages or read by id (iOS 8116ab9, IOS-091).
         val heldTxIds = HashSet<String>()
         val present = transactions.mapTo(HashSet()) { it.transactionId.lowercase() }
-        for (txId in heldPaymentTxIds(myAddress)) {
+        // sent ones are held too, while the network hasn't accepted them, and received ones apart from those waiting on a
+        // signature, which they'd crowd out (iOS 5.7, audit 2026-12-31-2 M1)
+        val waiting = (heldPaymentTxIds(heldWaitingKey(myAddress)) + heldPaymentTxIds(heldSentKey(myAddress))).toSet()
+        for (txId in (heldPaymentTxIds(myAddress) + waiting).distinct()) {
+            if (txId in waiting && !lookAtWaitingPayment(txId)) continue
             if (txId in present) {
                 heldTxIds += txId
                 continue
@@ -5433,6 +5473,7 @@ class ChatRepository @Inject constructor(
                 // a held payment is due whatever this process has seen and however old it is
                 val isHeld = tx.transactionId.lowercase() in heldTxIds
                 if (!history && !isHeld && seenKey in seenPaymentTxIds) continue
+                if (isHeld && tx.isAccepted != false) releaseWaitingPayment(myAddress, tx.transactionId)
                 if (!isHeld && retentionCutoff != null && (tx.blockTime ?: 0L) in 1 until retentionCutoff) {
                     seenPaymentTxIds.add(seenKey)
                     continue
@@ -5453,8 +5494,8 @@ class ChatRepository @Inject constructor(
                 // which only that notice's own chain check may confirm or move (IOS-083 run 11).
                 if (database.messageDao().exists(tx.transactionId, myAddress)) {
                     if (isHeld) releaseHeldPayment(myAddress, tx.transactionId)
-                    // Only a payment of ours stored as Not confirmed changes: it went out.
-                    settleUnconfirmedSend(tx.transactionId, myAddress)
+                    // Only a payment of ours stored as Not confirmed changes: it went out, once the network accepted it.
+                    if (!waitsForNetwork(myAddress, tx)) settleUnconfirmedSend(tx.transactionId, myAddress)
                     seenPaymentTxIds.add(seenKey)
                     continue
                 }
@@ -5523,6 +5564,9 @@ class ChatRepository @Inject constructor(
         val direction = classifyPaymentTx(myAddress, tx)
         var sender: String
         val receivedSompi: Long
+        // Not accepted by the network, or not yet: never filed as a payment (iOS 5.7, audit 2026-12-31-2 M1). Done with for
+        // this read: the held list brings it back.
+        if (direction !is PaymentTxDirection.None && waitsForNetwork(myAddress, tx)) return true
         when (direction) {
             PaymentTxDirection.Unresolved -> {
                 Log.w("ChatRepository", "Dropping payment ${tx.transactionId.take(12)}…: no input address resolved")
@@ -5853,6 +5897,103 @@ class ChatRepository @Inject constructor(
         return indexedPaymentSender(rows, txId)
     }
 
+    /** Where this account's own sends wait for the network, apart from what it received (iOS `heldSentKey`). */
+    private fun heldSentKey(wallet: String) = "$wallet|sent"
+
+    /** Received payments the network hasn't accepted yet (iOS `heldWaitingKey`). */
+    private fun heldWaitingKey(wallet: String) = "$wallet|waiting"
+
+    /** When each waiting payment may be looked at again, and how often it was: 20 seconds, then less and less often, 5
+     *  minutes at most (iOS `lookAgainForHeldPayments`). */
+    private val waitingLooks = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
+
+    private fun lookAtWaitingPayment(txId: String): Boolean {
+        val now = System.currentTimeMillis()
+        val (dueAt, looks) = waitingLooks[txId] ?: (0L to 0)
+        if (now < dueAt) return false
+        if (waitingLooks.size > 500) waitingLooks.clear()
+        waitingLooks[txId] = (now + waitingLookDelayMs(looks)) to looks + 1
+        return true
+    }
+
+    private suspend fun releaseWaitingPayment(wallet: String, txId: String) {
+        waitingLooks.remove(txId.lowercase())
+        releaseHeldPayment(heldWaitingKey(wallet), txId)
+        releaseHeldPayment(heldSentKey(wallet), txId)
+    }
+
+    /**
+     * Whether [tx] hasn't been accepted by the network, and no coin of it is seen landed: then it isn't a payment yet. The
+     * server can be a few seconds behind, so a coin our node already lists settles it for one to us; else a fresh one is held
+     * and read again, and one still not accepted after a day never will be (iOS 5.7 `fetchPayments`, audit 2026-12-31-2 M1).
+     */
+    private suspend fun waitsForNetwork(myAddress: String, tx: TransactionResponse): Boolean {
+        if (tx.isAccepted != false) return false
+        val direction = classifyPaymentTx(myAddress, tx)
+        val sent = tx.inputs.any { it.previousOutpointAddress?.equals(myAddress, ignoreCase = true) == true }
+        if (direction is PaymentTxDirection.Incoming &&
+            nodeConfirmsIncomingPayment(tx.transactionId, myAddress, direction.amountSompi)
+        ) return false
+        val key = if (sent) heldSentKey(myAddress) else heldWaitingKey(myAddress)
+        if (mayStillLand(tx.blockTime, System.currentTimeMillis())) {
+            holdPayment(key, tx.transactionId)
+        } else {
+            releaseWaitingPayment(myAddress, tx.transactionId)
+        }
+        // one already in a chat is watched, and goes if it never lands
+        if (!sent) followUnacceptedPayment(tx.transactionId, myAddress)
+        return true
+    }
+
+    private val followedPayments = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * A received payment in a chat that the network may never accept (a double spend, or dropped): looked at again over about a
+     * day. Kept as soon as it's accepted, or while the server can't say or a node still holds it; removed only once neither
+     * knows it on two looks in a row, 20 minutes on (iOS `followMempoolFiledPayment`). Not added to the deleted ones, so if it
+     * was real after all, the next read files it again.
+     */
+    private suspend fun followUnacceptedPayment(txId: String, myAddress: String) {
+        val row = database.messageDao().getById(txId, myAddress) ?: return
+        if (row.type != "pay" || row.direction != "received" || !followedPayments.add(txId)) return
+        scope.launch {
+            try {
+                var absentBefore = false
+                for ((index, seconds) in FOLLOW_PAYMENT_WAITS_S.withIndex()) {
+                    kotlinx.coroutines.delay(seconds * 1_000L)
+                    if (!isActiveWalletAddress(myAddress)) return@launch
+                    val known = networkKnowsTransaction(txId)
+                    if (known == null) { absentBefore = false; continue }
+                    if (known) return@launch
+                    if (index < 3) continue
+                    if (runCatching { nodePoolManagerLazy.get().isInMempool(txId) }.getOrDefault(true)) { absentBefore = false; continue }
+                    // one failed read says nothing
+                    if (!absentBefore) { absentBefore = true; continue }
+                    if (!isActiveWalletAddress(myAddress) || noticeBubbleStore.isNoticeBubble(myAddress, txId)) return@launch
+                    Log.i("ChatRepository", "Payment ${txId.take(12)} was never accepted, removed")
+                    deleteMessage(txId, myAddress)
+                    return@launch
+                }
+            } finally {
+                followedPayments.remove(txId)
+            }
+        }
+    }
+
+    /** Whether the network has accepted [txId]: false for a definite no (or never heard of it), null when the server can't say. */
+    private suspend fun networkKnowsTransaction(txId: String): Boolean? {
+        val api = networkService.kaspaRestApi.value ?: return null
+        return try {
+            api.getTransactionWithInputAddresses(txId).isAccepted != false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 404) false else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Serializes the read-modify-write of the held list (two syncs can run at once). */
     private val heldPaymentsMutex = kotlinx.coroutines.sync.Mutex()
 
@@ -5861,10 +6002,12 @@ class ChatRepository @Inject constructor(
     private suspend fun heldPaymentTxIds(wallet: String): List<String> = heldPaymentsMutex.withLock {
         val held = settingsRepository.heldPayments(wallet)
         if (held.isEmpty()) return@withLock emptyList()
-        val (due, expired) = heldPaymentsDue(held, System.currentTimeMillis())
+        // one the network hasn't accepted in a day never will be
+        val (due, expired) = heldPaymentsDue(
+            held, System.currentTimeMillis(), maxAgeMs = if ('|' in wallet) WAITING_PAYMENT_MAX_AGE_MS else HELD_PAYMENT_MAX_AGE_MS)
         if (expired.isNotEmpty()) {
             expired.forEach {
-                Log.i("ChatRepository", "Gave up on held payment ${it.take(16)} - signatures still uncheckable after 7 days")
+                Log.i("ChatRepository", "Gave up on held payment ${it.take(16)} - still unsettled")
             }
             settingsRepository.setHeldPayments(wallet, held - expired.toSet())
         }
@@ -6020,7 +6163,7 @@ class ChatRepository @Inject constructor(
      */
     private suspend fun ingestInboxBlockHit(tx: protowire.Rpc.RpcTransaction, blockTime: Long, wallet: String) {
         val txId = tx.verboseData.transactionId
-        if (walletManager.isLoggedOut || onboardingGate.isHeld) return
+        if (walletManager.isLoggedOut) return
         if (txId.isBlank() || !isActiveWalletAddress(wallet) || !inboxScanInFlight.add(txId)) return
         try {
             if (database.messageDao().exists(txId, wallet)) return
@@ -6287,11 +6430,24 @@ class ChatRepository @Inject constructor(
         /** How many held payments one sync re-reads at most, and how long one is kept (iOS 5806362). */
         internal const val HELD_PAYMENTS_PER_SYNC = 25
         internal const val HELD_PAYMENT_MAX_AGE_MS = 7L * 86_400_000
+        internal const val WAITING_PAYMENT_MAX_AGE_MS = 86_400_000L
+
+        /** Seconds before each look at a received payment that isn't accepted (iOS `followMempoolFiledPayment`). */
+        internal val FOLLOW_PAYMENT_WAITS_S = listOf(60L, 240, 300, 600, 1_800, 3_600, 3_600, 7_200, 14_400, 28_800, 28_800)
+
+        /** Whether a payment made at [blockTime] that isn't accepted at [now] may still be: for a day. */
+        internal fun mayStillLand(blockTime: Long?, now: Long): Boolean =
+            (blockTime ?: 0L) <= 0L || now - (blockTime ?: 0L) < WAITING_PAYMENT_MAX_AGE_MS
+
+        /** 20 seconds before the next look at a waiting payment, doubling up to 5 minutes. */
+        internal fun waitingLookDelayMs(looks: Int): Long = minOf(300_000L, 20_000L shl looks.coerceIn(0, 4))
 
         /** iOS `heldPaymentTxIds`: (due, expired) of [held] (txid -> first held ms) at [now] - an
          *  entry is given up once more than 7 days old; the rest are due, sorted, at most 25. */
-        internal fun heldPaymentsDue(held: Map<String, Long>, now: Long): Pair<List<String>, List<String>> {
-            val expired = held.filter { (_, at) -> now > at + HELD_PAYMENT_MAX_AGE_MS }.keys.toList()
+        internal fun heldPaymentsDue(
+            held: Map<String, Long>, now: Long, maxAgeMs: Long = HELD_PAYMENT_MAX_AGE_MS,
+        ): Pair<List<String>, List<String>> {
+            val expired = held.filter { (_, at) -> now > at + maxAgeMs }.keys.toList()
             val due = (held.keys - expired.toSet()).sorted().take(HELD_PAYMENTS_PER_SYNC)
             return due to expired
         }

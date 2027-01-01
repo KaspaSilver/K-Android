@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Kalahkan lima bot, level 1 sampai 5.</string>
+    <string name="s57_snake_blurb">Makan, tumbuh, jangan tabrak dinding.</string>
+    <string name="s57_g2048_blurb">Gabungkan ubin hingga 2048.</string>
+    <string name="s57_blocks_blurb">Isi baris untuk menghapusnya.</string>
+</resources>

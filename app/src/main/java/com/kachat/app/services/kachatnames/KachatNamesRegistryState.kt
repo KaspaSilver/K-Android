@@ -1732,6 +1732,7 @@ object IndexerApi {
             val buyerKey = keyOf(buyer) ?: return null
             val sellerKey = seller?.let(keyOf) ?: return null
             val amt = amount.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+            if (refundAfter < 0) return null
             val n = (this.name ?: name)?.let { Codec.normalize(it) }?.takeIf { Codec.isValid(it) } ?: return null
             return OfferInfo(op, Codec.key(n), n, buyerKey, sellerKey, amt, refundAfter, createdAt)
         }

@@ -97,7 +97,8 @@ object KaPostDraftStore {
             )
         }
 
-    /** Saves a new draft, or updates [id] when re-saving one that was opened for editing. */
+    /** Saves a new draft, or updates [id] when re-saving one that was opened for editing. Its id; null when there was nothing
+     *  to save. */
     fun save(
         context: Context,
         walletAddress: String,
@@ -107,9 +108,9 @@ object KaPostDraftStore {
         replyRemoteId: String? = null,
         quotedRemoteId: String? = null,
         poll: KaPostDraftPoll? = null,
-    ) {
-        if (walletAddress.isEmpty()) return
-        if ((listOf(text) + threadSegments).all { it.isBlank() }) return
+    ): String? {
+        if (walletAddress.isEmpty()) return null
+        if ((listOf(text) + threadSegments).all { it.isBlank() }) return null
         val draft = KaPostSavedDraft(
             id = id ?: UUID.randomUUID().toString(),
             text = text,
@@ -123,6 +124,7 @@ object KaPostDraftStore {
         val saved = readSaved(context, walletAddress)
         val updated = listOf(draft) + saved.items.filter { it.id != draft.id }
         persist(context, walletAddress, updated, saved.unreadable)
+        return draft.id
     }
 
     fun delete(context: Context, walletAddress: String, id: String) {

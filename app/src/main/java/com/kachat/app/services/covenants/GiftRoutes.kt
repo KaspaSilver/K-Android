@@ -99,10 +99,3 @@ object GiftsRoute {
 object InvitesRoute {
     val pending = MutableStateFlow(false)
 }
-
-/** An invite opened in the Welcome Guide whose Say Hi was tapped: the inviter's chat opens once the guide is done (iOS
- *  b4ca4a7b `InviteSayHi`, audit 2026-12-05-2 M14). Memory only. */
-object InviteSayHi {
-    @Volatile
-    var pending: String? = null
-}

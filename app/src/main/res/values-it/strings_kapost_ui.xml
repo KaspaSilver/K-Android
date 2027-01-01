@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d letti</string>
     <string name="kpui_new_thread">Nuovo thread</string>
     <string name="kpui_no_followers_yet">Ancora nessun follower</string>
-    <string name="kpui_no_hidden_users_in">Nessun utente nascosto in #%1$s. Tieni premuto un messaggio per nasconderne il mittente.</string>
     <string name="kpui_nothing_from_following">Niente dalle persone che segui</string>
     <string name="kpui_nothing_trending">Ancora niente di tendenza</string>
     <string name="kpui_notif_disliked">ha messo Non mi piace al tuo post</string>

@@ -182,7 +182,6 @@
     <string name="kpui_n_read">Прочитано: %1$d</string>
     <string name="kpui_new_thread">Новая ветка</string>
     <string name="kpui_no_followers_yet">Пока нет подписчиков</string>
-    <string name="kpui_no_hidden_users_in">В #%1$s нет скрытых пользователей. Нажмите и удерживайте сообщение, чтобы скрыть отправителя.</string>
     <string name="kpui_nothing_from_following">Ничего от тех, на кого вы подписаны</string>
     <string name="kpui_nothing_trending">Пока ничего популярного</string>
     <string name="kpui_notif_disliked">поставил(а) дизлайк вашему посту</string>

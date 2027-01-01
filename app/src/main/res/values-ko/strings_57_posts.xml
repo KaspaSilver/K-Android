@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">스레드 만들기</string>
+    <string name="s57_edit_time_over">게시물은 두 시간 동안 수정할 수 있으며, 이 게시물은 시간이 지났습니다. 작성한 내용은 임시 저장에 있습니다.</string>
+    <string name="s57_text_in_drafts">텍스트는 임시 저장함에 있습니다.</string>
+</resources>

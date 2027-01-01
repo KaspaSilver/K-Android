@@ -186,7 +186,8 @@ fun WalletSquare(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun Modifier.walletSquareSurface(
-    icon: ImageVector,
+    /** Big and faint in the corner; null: what's inside draws its own (Arcade's games, iOS 5.7 `HubCard`). */
+    icon: ImageVector?,
     tint: Color,
     minHeight: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
@@ -201,7 +202,7 @@ internal fun Modifier.walletSquareSurface(
     val pressSpring = spring<Float>(dampingRatio = WalletSquarePress.DAMPING, stiffness = WalletSquarePress.STIFFNESS)
     val scale by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_SCALE else 1f, pressSpring, label = "walletSquareScale")
     val veil by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_VEIL else 0f, pressSpring, label = "walletSquareVeil")
-    val faintIcon = rememberVectorPainter(icon)
+    val faintIcon = icon?.let { rememberVectorPainter(it) }
     val shape = RoundedCornerShape(22.dp)
     return this
         .graphicsLayer {
@@ -215,6 +216,7 @@ internal fun Modifier.walletSquareSurface(
         .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.04f))))
         // the icon again, big and faint in the corner (iOS 84 points, tipped 12 degrees back, 18 past the edges)
         .drawBehind {
+            if (faintIcon == null) return@drawBehind
             val side = (if (compact) 64.dp else 96.dp).toPx()
             val past = 18.dp.toPx()
             val left = if (layoutDirection == LayoutDirection.Rtl) -past else size.width - side + past
@@ -328,6 +330,11 @@ private fun WalletSquareCompact(
 /** A square's icon in its glowing circle, 36 across (iOS `WalletSquare`, `HubSquare`). */
 @Composable
 internal fun WalletSquareIcon(icon: ImageVector, tint: Color) {
+    WalletSquareIcon(tint) { Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp)) }
+}
+
+@Composable
+internal fun WalletSquareIcon(tint: Color, icon: @Composable () -> Unit) {
     Box(
         Modifier
             .size(36.dp)
@@ -335,9 +342,7 @@ internal fun WalletSquareIcon(icon: ImageVector, tint: Color) {
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.72f)))),
         contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
-    }
+    ) { icon() }
 }
 
 /**
@@ -425,7 +430,7 @@ fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) 
                 title = com.kachat.app.models.addressDisplayName(address),
                 address = address,
                 addressLabel = com.kachat.app.services.accountString(R.string.chatting_address),
-                notes = listOf(ReceiveNotes.kaspaAndKusdt()),
+                notes = listOf(ReceiveNotes.ownAddress()),
                 modifier = Modifier.weight(1f),
                 icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
             )

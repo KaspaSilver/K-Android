@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Des Kaspa bougent dans votre coffre temporisé</string>
+    <string name="s57_moving_body">Cela n’a pas été fait sur ce téléphone. Ce n’est pas vous ? Utilisez « Mettre à l’abri sur l’adresse sûre » avec votre phrase de récupération, dans Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Certains Coffres temporisés n\'ont pas pu être lus</string>
+    <string name="s57_unread_body">K a trouvé la sauvegarde de plus de Coffres temporisés qu\'il n\'a pu en rétablir : une partie manque sur le réseau. Si un autre téléphone les a encore, utilisez-les depuis celui-ci.</string>
+    <string name="s57_limit_at_most">Un délai dure au plus 2 ans.</string>
+    <string name="s57_point_limit">Choisissez un délai, de 1 mois à 2 ans. Jusqu\'à sa fin, les Kaspa ne peuvent pas être dépensés.</string>
+</resources>

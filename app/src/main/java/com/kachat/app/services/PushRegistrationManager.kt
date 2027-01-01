@@ -196,7 +196,7 @@ class PushRegistrationManager @Inject constructor(
         val giftAddresses: List<String> = emptyList(),
         /** The account is wallet only (iOS 5.6): no chats, groups, rooms, pots or primary address; its Main Address
          *  among the Received KAS ones. Made one or back, it re-registers. */
-        val walletOnly: Boolean = false,
+        val kind: AccountKind = AccountKind.SOCIAL,
     )
 
     /** The switches the push service filters on, in the request's order: KaPost's likes,
@@ -245,8 +245,8 @@ class PushRegistrationManager @Inject constructor(
         .combine(com.kachat.app.ui.KaPostsFeature.enabled) { inputs, on -> inputs.copy(kaPostsOn = on) }
         // A gift or invite given, opened or back updates `gift_addresses` (iOS d866f750).
         .combine(com.kachat.app.services.covenants.GiftLinkWatch.pushed) { inputs, gifts -> inputs.copy(giftAddresses = gifts) }
-        // A wallet-only account made one or back re-registers at once (iOS 5.6 `WalletOnly.set`).
-        .combine(WalletOnly.on) { inputs, walletOnly -> inputs.copy(walletOnly = walletOnly) }
+        // An account made another kind re-registers at once (iOS 5.7 `AccountKind.set`).
+        .combine(AccountKind.flow) { inputs, kind -> inputs.copy(kind = kind) }
 
     init {
         // The background gate's "could anything be shown?" half (audit 2026-11-25 N7): signed in

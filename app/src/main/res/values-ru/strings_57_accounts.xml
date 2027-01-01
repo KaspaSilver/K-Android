@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Все функции</string>
+    <string name="s57_chat_only">Только чаты</string>
+    <string name="s57_cant_open_chat">Этот аккаунт — только для чатов, он не может это открыть.</string>
+    <string name="s57_chat_only_summary">Личные, групповые и публичные чаты. Отправляйте Kaspa и подарки всем, с кем общаетесь.</string>
+    <string name="s57_change_later">Это можно изменить позже в разделе Настройки &gt; Оформление.</string>
+    <string name="s57_passphrase_note">Каждый из них создаётся с парольной фразой, которую вы выбираете: ещё один секрет поверх ваших слов. Без неё ваши слова открывают другой аккаунт.</string>
+    <string name="s57_import_chat_only_note">«Только чаты» показывает лишь ваш адрес для чатов. Всё, что у этих слов есть на других адресах, включая kUSDT, остаётся в безопасности: импортируйте их снова с вариантом «Все функции», чтобы это увидеть.</string>
+    <string name="s57_find_gift_profile">Он останется в разделе Профиль &gt; Подарки Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">Отправьте Kaspa или подарок Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">Это адрес, с которого вы общаетесь. Ваши сообщения отправляются с него, поэтому люди знают, что это вы.</string>
+    <string name="s57_chatting_address_4_chat">Держите здесь только то, что нужно для общения и подарков.</string>
+    <string name="s57_names_in_usernames">Ваши имена находятся в разделе «Имена пользователей», под «Ваши имена».</string>
+    <string name="s57_account_type">Тип аккаунта</string>
+    <string name="s57_account_type_footer">Оставьте в этом аккаунте только часть K. Ничего не удаляется: выключите, и все функции вернутся.</string>
+    <string name="s57_switch_to">Переключить на «%1$s»?</string>
+    <string name="s57_switch">Переключить</string>
+    <string name="s57_kind_note_chat">Посты, Arcade, сайты, ваш кошелёк и другие адреса будут скрыты. Kaspa на них останется на месте.</string>
+    <string name="s57_kind_note_wallet">Чаты, посты и публичные чаты будут скрыты и перестанут присылать уведомления. Ваши Kaspa останутся на месте.</string>
+    <string name="s57_unable_to_sign_in">Не удаётся войти в этот аккаунт.</string>
+</resources>

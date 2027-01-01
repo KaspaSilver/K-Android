@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s 的期限已结束，现在可以领取。其余部分在期限结束后即可领取，除非所有者再次签到。</string>
     <string name="inh56_left_to_you">留给你的</string>
     <string name="inh56_limit_at_least">期限至少为 1 个月。</string>
-    <string name="inh56_limit_at_most">期限最多为 10 年。</string>
     <string name="inh56_look_up">查找</string>
     <string name="inh56_look_up_explain">K 已经在检查此账户的地址、冷存储和多签钱包。这里用于其他钱包中的地址。已到期的保险库可以从任何 K 发送：只能发往它的可信地址。</string>
     <string name="inh56_look_up_trusted">查找可信地址</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">每个保险库约有 8 KAS 作为备份留在链上，第一个另加约 3 KAS。删除保险库或重置时会退还。</string>
     <string name="inh56_point_check_in">随时签到即可重新开始计时。</string>
     <string name="inh56_point_end_early">改变主意了？提前结束会把它发送到你的重置地址。</string>
-    <string name="inh56_point_limit">选择 1 个月到 10 年的期限。期限结束前，这些 Kaspa 无法花费。</string>
     <string name="inh56_point_nothing_to_hand">无需交接任何东西。K 仅凭可信地址就能在 Kaspa 网络上找到保险库，并可在那里领取。</string>
     <string name="inh56_point_trusted">如果你不再签到，它可以转到你为该保险库选择的可信地址，且只能转到那里。</string>
     <string name="inh56_ready_to_reset">可以重置</string>

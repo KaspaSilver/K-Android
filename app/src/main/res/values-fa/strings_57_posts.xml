@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">ایجاد رشته</string>
+    <string name="s57_edit_time_over">هر پست تا دو ساعت قابل ویرایش است و مهلت این پست تمام شده است. متن شما در پیش‌نویس‌هاست.</string>
+    <string name="s57_text_in_drafts">متن شما در پیش‌نویس‌ها است.</string>
+</resources>

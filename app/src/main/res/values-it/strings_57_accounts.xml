@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Tutte le funzioni</string>
+    <string name="s57_chat_only">Solo chat</string>
+    <string name="s57_cant_open_chat">Questo account è solo per le chat, quindi non può aprirlo.</string>
+    <string name="s57_chat_only_summary">Chat private, di gruppo e pubbliche. Invia Kaspa e regali a chiunque chatti con te.</string>
+    <string name="s57_change_later">Puoi cambiarlo più avanti in Impostazioni &gt; Aspetto.</string>
+    <string name="s57_passphrase_note">Ognuno di questi si crea con una passphrase scelta da te: un segreto in più oltre alle tue parole. Senza, le tue parole aprono un account diverso.</string>
+    <string name="s57_import_chat_only_note">Solo chat mostra soltanto il tuo indirizzo di chat. Quello che queste parole hanno su altri indirizzi, anche kUSDT, resta al sicuro: importale di nuovo con Tutte le funzioni per vederlo.</string>
+    <string name="s57_find_gift_profile">Lo ritrovi in Profilo &gt; Regali Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">Invia Kaspa o un regalo Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">È l\'indirizzo da cui chatti. I tuoi messaggi partono da qui, quindi gli altri sanno che sei tu.</string>
+    <string name="s57_chatting_address_4_chat">Tieni qui solo quello che ti serve per chattare e fare regali.</string>
+    <string name="s57_names_in_usernames">I tuoi nomi sono in Nomi utente, sotto I tuoi nomi.</string>
+    <string name="s57_account_type">Tipo di account</string>
+    <string name="s57_account_type_footer">Tieni solo una parte di K su questo account. Non viene eliminato nulla: disattivalo e tornano tutte le funzioni.</string>
+    <string name="s57_switch_to">Passare a %1$s?</string>
+    <string name="s57_switch">Cambia</string>
+    <string name="s57_kind_note_chat">Post, Arcade, siti web, il tuo wallet e i tuoi altri indirizzi vengono nascosti. Il Kaspa che contengono resta dov\'è.</string>
+    <string name="s57_kind_note_wallet">Chat, post e chat pubbliche vengono nascosti e smettono di inviarti notifiche. Il tuo Kaspa resta dov\'è.</string>
+    <string name="s57_unable_to_sign_in">Impossibile accedere a questo account.</string>
+</resources>

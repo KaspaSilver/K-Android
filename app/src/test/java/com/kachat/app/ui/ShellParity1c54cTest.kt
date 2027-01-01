@@ -126,10 +126,9 @@ class ShellParity1c54cTest {
     }
 
     @Test
-    fun `the Welcome Guide's symbols are drawn on the 24 grid`() {
+    fun `symbols are drawn on the 24 grid`() {
         val symbols = listOf(
-            IosSymbols.Globe, IosSymbols.Network, IosSymbols.DollarsignCircle, IosSymbols.PaperplaneFill,
-            IosSymbols.ShieldLefthalfFilled, IosSymbols.PersonTextRectangleFill, IosSymbols.PersonTextRectangle,
+            IosSymbols.Globe, IosSymbols.DollarsignCircle, IosSymbols.SquareGrid2x2, IosSymbols.PersonTextRectangle,
             IosSymbols.BubbleLeftAndBubbleRightFill, IosSymbols.SquareAndArrowUp, IosSymbols.Link,
         )
         for (symbol in symbols) {

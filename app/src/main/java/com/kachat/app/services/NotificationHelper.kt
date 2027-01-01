@@ -404,6 +404,19 @@ class NotificationHelper @Inject constructor(
         )
     }
 
+    /** The same from K itself, as it reads the pot: a gift request came with K open and nothing rang, as only the push service
+     *  said so (iOS 5.7 `postRequestBanner`, owner 2026-12-30). One its push brought already isn't said twice. */
+    suspend fun showGiftRequestFromApp(
+        asker: String, text: String, notificationOverride: ContactNotificationMode?, txId: String, pushActive: Boolean,
+    ) {
+        if (pushActive && !isAppInForeground) return
+        if (pushArrived(txId) || isShowing(txId)) return
+        showGiftRequest(
+            title = appText().getString(com.kachat.app.R.string.ntfb4_gift_request), text = text, key = txId, asker = asker, txId = txId,
+            notificationOverride = notificationOverride,
+        )
+    }
+
     suspend fun show(
         contactId: String,
         title: String,
@@ -688,9 +701,13 @@ class NotificationHelper @Inject constructor(
      * new asked you for a gift." One per request ([key], its transaction). The tap opens [asker]'s chat once the pot is
      * read, else Chats (iOS bf7867f7, audit 2026-12-07 L11).
      */
-    suspend fun showGiftRequest(title: String, text: String, key: String, asker: String? = null, txId: String? = null) {
+    suspend fun showGiftRequest(
+        title: String, text: String, key: String, asker: String? = null, txId: String? = null,
+        notificationOverride: ContactNotificationMode? = null,
+    ) {
         if (walletManager.isLoggedOut) return
         if (!settings.notificationsEnabled.first()) return
+        if (notificationOverride == ContactNotificationMode.OFF) return
         val id = key.trim().lowercase()
         if (!claimTxId(id)) return
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -706,7 +723,11 @@ class NotificationHelper @Inject constructor(
             context, notificationId, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val soundEnabled = settings.notificationSoundEnabled.first()
+        val soundEnabled = when (notificationOverride) {
+            ContactNotificationMode.SOUND -> true
+            ContactNotificationMode.NO_SOUND -> false
+            else -> settings.notificationSoundEnabled.first()
+        }
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)

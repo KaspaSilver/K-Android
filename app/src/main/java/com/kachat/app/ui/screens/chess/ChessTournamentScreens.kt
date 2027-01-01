@@ -1308,40 +1308,6 @@ private fun ChessFixedTitle(title: String) {
     HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
 }
 
-/** The same card with anything in the tile: Play's Chess card has the rook and knight. */
-@Composable
-internal fun ChessGameCard(
-    title: String,
-    detail: String,
-    onClick: () -> Unit,
-    tile: @Composable () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val haptic = com.kachat.app.util.rememberHaptics()
-    Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(colors.surface)
-            .clickable {
-                haptic(com.kachat.app.util.IosHaptic.SELECTION)
-                onClick()
-            }
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(KaspaTeal),
-            contentAlignment = Alignment.Center,
-        ) { tile() }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp)
-            Text(detail, color = colors.textSecondary, fontSize = 15.sp, lineHeight = 20.sp)
-        }
-        Spacer(Modifier.width(16.dp))
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(24.dp).mirrorInRtl())
-    }
-}
-
 /** Why the waiting room closed without a game, for the note the lobby shows (iOS 077d777
  *  `ChessWaitingRoomView.Exit`). */
 private enum class ChessWaitingRoomExit {

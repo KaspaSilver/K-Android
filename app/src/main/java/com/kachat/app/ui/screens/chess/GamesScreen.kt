@@ -2,8 +2,14 @@ package com.kachat.app.ui.screens.chess
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,7 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -22,6 +28,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.kachat.app.services.arcade.ArcadeLinkRouter
 import com.kachat.app.services.chess.ChessBotLinkRouter
+import com.kachat.app.ui.screens.HubCard
 import com.kachat.app.ui.screens.LocalDockInset
 import com.kachat.app.ui.screens.arcade.ArcadeGameIcon
 import com.kachat.app.ui.screens.arcade.ArcadeRoutes
@@ -89,39 +96,51 @@ fun GamesScreen(
         // its bar keeps the glass row's 44 height with nothing in it, so the balance and the title
         // sit where theirs do. ChessHomeBar's bar shrank to the balance alone and lifted both
         // (release audit 2026-11-27 E4).
-        topBar = { com.kachat.app.ui.screens.MainPageHeader(title = androidx.compose.ui.res.stringResource(com.kachat.app.R.string.tab_arcade)) },
+        topBar = { com.kachat.app.ui.screens.MainPageHeader(title = stringResource(com.kachat.app.R.string.tab_arcade)) },
     ) { padding ->
+        // Kaspa Hub's page: its title, its cards, two across (iOS 5.7, owner 2026-12-30)
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(top = 16.dp, bottom = LocalDockInset.current + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 24.dp + LocalDockInset.current),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ChessGameCard(
-                title = KaPlayText.string("Chess"),
-                detail = KaPlayText.string(
-                    // the bots alone with online chess off (iOS 47463893 `ChessOnline`)
-                    if (com.kachat.app.util.ChessOnline.isOn) "1v1, tournaments and five bots. Online moves and bot results go on Kaspa."
-                    else "Five bots, level 1 to 5. Beat one to unlock the next."
-                ),
-                onClick = { navController.navigate(KaPlayRoutes.HOME) },
-            ) {
-                Icon(
-                    chessTabIconPainter(),
-                    // black on the accent, in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
-                    contentDescription = null, tint = Color.Black,
-                    modifier = chessTabIconModifier(30.dp),
-                )
-            }
-            for (game in ArcadeGame.entries) {
-                ChessGameCard(
-                    title = ArcadeText.title(game),
-                    detail = ArcadeText.detail(game),
-                    onClick = { navController.navigate(ArcadeRoutes.home(game)) },
+            // null: chess, then the arcade's own
+            for (row in (listOf<ArcadeGame?>(null) + ArcadeGame.entries).chunked(2)) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ArcadeGameIcon(game, 26.dp, Color.Black)
+                    for (game in row) {
+                        val card = Modifier.weight(1f).fillMaxHeight()
+                        if (game == null) {
+                            HubCard(
+                                title = KaPlayText.string("Chess"),
+                                // the bots alone with online chess off (iOS 47463893 `ChessOnline`)
+                                blurb = if (com.kachat.app.util.ChessOnline.isOn) {
+                                    KaPlayText.string("1v1, tournaments and five bots. Online moves and bot results go on Kaspa.")
+                                } else stringResource(com.kachat.app.R.string.s57_chess_blurb),
+                                onClick = { navController.navigate(KaPlayRoutes.HOME) },
+                                modifier = card,
+                            ) { isCorner, color ->
+                                Icon(
+                                    chessTabIconPainter(), contentDescription = null, tint = color,
+                                    modifier = chessTabIconModifier(if (isCorner) 66.dp else 19.dp),
+                                )
+                            }
+                        } else {
+                            HubCard(
+                                title = ArcadeText.title(game),
+                                blurb = ArcadeText.blurb(game),
+                                onClick = { navController.navigate(ArcadeRoutes.home(game)) },
+                                modifier = card,
+                            ) { isCorner, color -> ArcadeGameIcon(game, if (isCorner) 76.dp else 17.dp, color) }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }

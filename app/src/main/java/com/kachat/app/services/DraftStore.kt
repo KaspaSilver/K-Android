@@ -106,6 +106,20 @@ class DraftStore @Inject constructor(
         load(active)
     }
 
+    /** An edit under way ends here: what was typed before it is the draft again, never the edit's text (iOS 5.7
+     *  `TextBeforeEdit.letGo`, as an account becomes another kind). */
+    @Synchronized
+    fun endEdits() {
+        ensureDraftsBelongToActiveAccount()
+        if (putBackTextBeforeEdits(owner ?: return)) scheduleSave()
+    }
+
+    private fun putBackTextBeforeEdits(account: String): Boolean {
+        val leftOver = TextBeforeEdit.takeLeftOver(account)
+        leftOver.forEach { (key, text) -> if (text.isBlank()) drafts.remove(key) else drafts[key] = text }
+        return leftOver.isNotEmpty()
+    }
+
     private fun load(account: String?) {
         drafts.clear()
         owner = account
@@ -125,11 +139,7 @@ class DraftStore @Inject constructor(
             obj.keys().forEach { key -> drafts[key] = obj.getString(key) }
         }
         // K was closed on an edit: what was typed before it is the draft again (iOS 3404f8b7)
-        val leftOver = TextBeforeEdit.takeLeftOver(account)
-        if (leftOver.isNotEmpty()) {
-            leftOver.forEach { (key, text) -> if (text.isBlank()) drafts.remove(key) else drafts[key] = text }
-            write(account, snapshot())
-        }
+        if (putBackTextBeforeEdits(account)) write(account, snapshot())
         // With more than one account the old store's owner is unknown: dropped, never shown.
         if (legacy != null) prefs.edit().remove(LEGACY_KEY).apply()
     }

@@ -36,12 +36,11 @@ class StarterTipsRulesTest {
     }
 
     @Test
-    fun neverInTheGuidesLaunchOrWhileHeld() {
-        assertTrue(StarterTipsRules.mayStart(isHeld = false, heldThisLaunch = false, running = false))
-        assertFalse(StarterTipsRules.mayStart(isHeld = true, heldThisLaunch = false, running = false))
-        assertFalse(StarterTipsRules.mayStart(isHeld = false, heldThisLaunch = true, running = false))
+    fun neverInANewAccountsLaunch() {
+        assertTrue(StarterTipsRules.mayStart(heldThisLaunch = false, running = false))
+        assertFalse(StarterTipsRules.mayStart(heldThisLaunch = true, running = false))
         // one look at a time
-        assertFalse(StarterTipsRules.mayStart(isHeld = false, heldThisLaunch = false, running = true))
+        assertFalse(StarterTipsRules.mayStart(heldThisLaunch = false, running = true))
     }
 
     @Test

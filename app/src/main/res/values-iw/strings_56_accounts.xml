@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">מתקדם</string>
     <string name="wo56_create_with_passphrase">יצירה עם משפט סיסמה</string>
-    <string name="wo56_create_with_passphrase_hint">סוד נוסף מעבר למילים שלך. בלעדיו הן פותחות חשבון אחר.</string>
-    <string name="wo56_create_wallet_only">יצירת חשבון ארנק בלבד</string>
     <string name="wo56_wallet_only_hint">רק ה-Kaspa ושמות המשתמש שלך. בלי צ\'אטים, פוסטים או שום דבר חברתי.</string>
     <string name="wo56_what_kind">איזה סוג חשבון?</string>
-    <string name="wo56_what_kind_detail">בכל מקרה המילים שלך פותחות את אותו Kaspa. כדי לשנות אחר כך, ייבאו אותן שוב.</string>
-    <string name="wo56_social_account">חשבון חברתי</string>
     <string name="wo56_social_account_detail">כל מה שיש ב-K: צ\'אטים, פוסטים, צ\'אטים ציבוריים, משחקים והארנק שלך.</string>
-    <string name="wo56_wallet_only_account">חשבון ארנק בלבד</string>
     <string name="wo56_wallet_only_tag">ארנק בלבד</string>
     <string name="wo56_cant_open">החשבון הזה הוא ארנק בלבד, ולכן אינו יכול לפתוח את זה.</string>
     <string name="wo56_dock_usernames">שמות</string>

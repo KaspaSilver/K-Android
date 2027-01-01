@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">Хорошее</string>
+    <string name="s57_critical">Критическое</string>
+    <string name="s57_active">Активные</string>
+    <string name="s57_candidate">Кандидат</string>
+    <string name="s57_suspect">Под подозрением</string>
+    <string name="s57_quarantined">В карантине</string>
+    <string name="s57_seed">Начальный</string>
+    <string name="s57_discovered">Обнаружен</string>
+    <string name="s57_manual">Вручную</string>
+    <string name="s57_utxo_selected_one">Выбран 1 UTXO</string>
+    <string name="s57_utxos_selected">Выбрано UTXO: %1$d</string>
+    <string name="s57_no_hidden_users">В #%1$s нет скрытых пользователей. Нажмите на фото человека, чтобы скрыть его.</string>
+    <string name="s57_photo_unreadable">Не удалось загрузить это фото. Попробуйте другое.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">থ্রেড তৈরি করুন</string>
+    <string name="s57_edit_time_over">একটি পোস্ট দুই ঘণ্টা পর্যন্ত সম্পাদনা করা যায়, আর এটির সময় শেষ। আপনার লেখা ড্রাফটে আছে।</string>
+    <string name="s57_text_in_drafts">আপনার লেখা খসড়ায় আছে।</string>
+</resources>

@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s için süre bitti ve şimdi alınabilir. Kalanı süresi bitince alınabilir; sahibi yeniden yoklarsa uzar.</string>
     <string name="inh56_left_to_you">Sana Bırakılanlar</string>
     <string name="inh56_limit_at_least">Süre en az 1 aydır.</string>
-    <string name="inh56_limit_at_most">Süre en fazla 10 yıldır.</string>
     <string name="inh56_look_up">Ara</string>
     <string name="inh56_look_up_explain">K bu hesabın adreslerini, Soğuk Depolamasını ve multisig cüzdanlarını zaten kontrol eder. Bu, başka bir cüzdandaki adres içindir. Süresi dolan bir kasa herhangi bir K\'den gönderilebilir: yalnızca kendi Güvenilir Adresine gidebilir.</string>
     <string name="inh56_look_up_trusted">Güvenilir Adres Ara</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Her kasanın yedeği olarak yaklaşık 8 KAS, ilki için yaklaşık 3 KAS daha zincirde tutulur. Kasayı silince veya sıfırlayınca geri döner.</string>
     <string name="inh56_point_check_in">Süreyi yeniden başlatmak için istediğin zaman yokla.</string>
     <string name="inh56_point_end_early">Fikrini mi değiştirdin? Erken bitirmek onu Sıfırlama Adresine gönderir.</string>
-    <string name="inh56_point_limit">1 aydan 10 yıla kadar bir süre seç. Bitene kadar Kaspa harcanamaz.</string>
     <string name="inh56_point_nothing_to_hand">Teslim edilecek bir şey yok. K kasayı yalnızca Güvenilir Adresten, Kaspa ağında bulur ve orada talep edilebilir.</string>
     <string name="inh56_point_trusted">Yoklamayı bırakırsan o kasa için seçtiğin Güvenilir Adrese gidebilir, başka hiçbir yere gidemez.</string>
     <string name="inh56_ready_to_reset">Sıfırlamaya Hazır</string>

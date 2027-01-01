@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">সুস্থ</string>
+    <string name="s57_critical">সংকটপূর্ণ</string>
+    <string name="s57_active">সক্রিয়</string>
+    <string name="s57_candidate">প্রার্থী</string>
+    <string name="s57_suspect">সন্দেহজনক</string>
+    <string name="s57_quarantined">বিচ্ছিন্ন রাখা</string>
+    <string name="s57_seed">প্রাথমিক</string>
+    <string name="s57_discovered">খুঁজে পাওয়া</string>
+    <string name="s57_manual">ম্যানুয়াল</string>
+    <string name="s57_utxo_selected_one">1টি UTXO বাছাই করা হয়েছে</string>
+    <string name="s57_utxos_selected">%1$dটি UTXO বাছাই করা হয়েছে</string>
+    <string name="s57_no_hidden_users">#%1$s-এ কোনো লুকানো ব্যবহারকারী নেই। কাউকে লুকাতে তার ছবিতে ট্যাপ করুন।</string>
+    <string name="s57_photo_unreadable">ছবিটি লোড করা যায়নি। অন্য একটি চেষ্টা করুন।</string>
+</resources>

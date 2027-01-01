@@ -133,7 +133,6 @@
     <string name="sending">Gonderiliyor</string>
     <string name="sent">Gönderilmiş</string>
     <string name="show_more">Daha Fazla Goster</string>
-    <string name="skip">Atla</string>
     <string name="start_a_new_chat_by_adding">Bir kişi ekleyerek yeni bir sohbet başlat</string>
     <string name="status">Durum</string>
     <string name="tap_to_reveal_seed_phrase">12 veya 24 kelimeni göstermek için dokun</string>
@@ -218,13 +217,8 @@
     <string name="language">Dil</string>
     <string name="system_default">Sistem</string>
     <string name="how_kachat_uses_kaspa">K, Kaspa\'yi Nasil Kullanir</string>
-    <string name="finish">Bitir</string>
-    <string name="choose_your_language">Dilinizi Secin</string>
-    <string name="select_the_language_youd_like_to">K\'te kullanmak istediginiz dili secin.</string>
     <string name="receive_kaspa">Kaspa Al</string>
     <string name="currency">Para Birimi</string>
-    <string name="choose_your_currency">Para Biriminizi Secin</string>
-    <string name="select_the_currency_youd_like_prices">Fiyatlarin hangi para biriminde gosterilmesini istediginizi secin.</string>
     <string name="default_label">Varsayilan</string>
     <string name="continue_label">Devam</string>
     <string name="change_chatting_address">Sohbet Adresini Değiştir</string>
@@ -1042,7 +1036,6 @@
     <string name="sends_this_message_again">Bu mesajı yeniden gönderir.</string>
     <string name="from_an_epoch_this_device_holds_no">Bu cihazın anahtarına sahip olmadığı bir dönemden %1$d</string>
     <string name="recovered_older_epoch_key_s">%1$d eski dönem anahtarı kurtarıldı</string>
-    <string name="could_not_set_group_photo">Grup fotoğrafı ayarlanamadı</string>
     <string name="change_group_photo">Grup fotoğrafını değiştir</string>
     <string name="could_not_remove_member_please_try_again">Üye çıkarılamadı. Lütfen tekrar dene.</string>
     <string name="adding_of">%2$d üyeden %1$d. ekleniyor</string>
@@ -1105,8 +1098,6 @@
     <string name="connected">Bağlı</string>
     <string name="degraded">Kısıtlı</string>
     <string name="disconnected">Bağlı değil</string>
-    <string name="healthy">Sağlıklı</string>
-    <string name="unhealthy">Sağlıksız</string>
     <string name="grpc_secure">gRPC (güvenli)</string>
     <string name="grpc_plaintext">gRPC (şifresiz)</string>
     <string name="node_address_copied">Düğüm adresi kopyalandı.</string>
@@ -1279,7 +1270,6 @@
     <string name="clear_all_cache">Tüm Önbelleği Temizle</string>
     <string name="fund_your_chatting_address_to_start">Sohbete başlamak için sohbet adresine bakiye yükle</string>
     <string name="copied_to_clipboard">Panoya kopyalandı</string>
-    <string name="welcome_guide">Hos Geldiniz Rehberi</string>
     <string name="chess_notif_invite">♟️ Seni bir satranç oyununa davet etti</string>
     <string name="chess_notif_accepted">♟️ Satranç oyununu kabul etti</string>
     <string name="chess_notif_declined">♟️ Satranç oyununu reddetti</string>

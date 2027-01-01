@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Tạo chuỗi bài</string>
+    <string name="s57_edit_time_over">Bài đăng có thể sửa trong hai giờ, và bài này đã hết giờ. Nội dung của bạn nằm trong Bản nháp.</string>
+    <string name="s57_text_in_drafts">Văn bản của bạn nằm trong Bản nháp.</string>
+</resources>

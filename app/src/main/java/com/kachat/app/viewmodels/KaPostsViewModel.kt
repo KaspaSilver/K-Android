@@ -214,6 +214,12 @@ class KaPostsViewModel @Inject constructor(
         // The account it's scheduled as: the mention lookup waits on the network, and an account
         // switched meanwhile must not sign it (iOS audit 2026-11-29).
         val owner = myAddress()
+        // In Drafts until it's scheduled: a failure, or K closing meanwhile, loses nothing (iOS 5.7, audit 2026-12-31-2 M3).
+        val kept = draftId ?: owner?.let { com.kachat.app.ui.screens.KaPostDraftStore.save(appContext, it, null, text, emptyList()) }
+        // an opened draft still has its words from before they were changed in the composer
+        val isChanged = draftId != null && owner != null &&
+            com.kachat.app.ui.screens.KaPostDraftStore.load(appContext, owner).firstOrNull { it.id == draftId }?.text?.trim() != clean
+        if (kept != null && draftId == null) _draftsRevision.value = _draftsRevision.value + 1
         viewModelScope.launch {
             try {
                 if (owner == null) throw IllegalStateException("No wallet")
@@ -225,14 +231,17 @@ class KaPostsViewModel @Inject constructor(
                 // Null while Posts is off: nothing is scheduled (iOS 5d9bb760, audit 2026-12-01 L13).
                 val entry = scheduledStore.add(built, clean, notBeforeMs)
                     ?: throw com.kachat.app.services.KaPostsOffException(appContext.getString(R.string.posts_turned_off))
-                if (draftId != null) {
-                    com.kachat.app.ui.screens.KaPostDraftStore.delete(appContext, owner, draftId)
+                if (kept != null) {
+                    com.kachat.app.ui.screens.KaPostDraftStore.delete(appContext, owner, kept)
                     _draftsRevision.value = _draftsRevision.value + 1
                 }
                 showActionToast(if (entry.onServer) scheduled else scheduledOnPhone, txId = "")
             } catch (e: Exception) {
                 Log.w(TAG, "Could not schedule a post", e)
-                showActionToast(couldNotSchedule.format(UserFacingError.message(e, "Could not schedule this post")), txId = "", isFailure = true)
+                var message = couldNotSchedule.format(UserFacingError.message(e, "Could not schedule this post"))
+                if (isChanged && owner != null) rescueScheduledEdit(owner, text)
+                if (kept != null) message += "\n" + appContext.getString(R.string.s57_text_in_drafts)
+                showActionToast(message, txId = "", isFailure = true)
             }
         }
     }
@@ -1382,7 +1391,7 @@ class KaPostsViewModel @Inject constructor(
                     // decides whether to offer the link at all. No source from the server reads
                     // as "another language" rather than a guess stated as fact (iOS).
                     sourceName = result.sourceLanguage?.let { translationService.displayName(it) }
-                        ?: "another language",
+                        ?: com.kachat.app.util.tr(com.kachat.app.R.string.s57_another_language),
                 )
             } catch (e: PostTranslationService.TranslationException) {
                 Log.w(TAG, "Translation failed", e)
@@ -2234,6 +2243,7 @@ class KaPostsViewModel @Inject constructor(
                 _myProfileReplies.value = emptyList()
                 _posterProfilePosts.value = emptyList()
                 _posterProfileReplies.value = emptyList()
+                posterProfilesBelow = emptyList()
                 _repostOriginals.value = emptyMap()
                 repostOriginalsFetching.clear()
                 _notifications.value = emptyList()
@@ -2608,7 +2618,7 @@ class KaPostsViewModel @Inject constructor(
     private fun allPostLists(): List<MutableStateFlow<List<KaPostDraft>>> = listOf(
         _localPosts, _globalPosts, _followingPosts, _posterProfilePosts, _posterProfileReplies,
         _myProfilePosts, _myProfileReplies, _chainPosts,
-    )
+    ) + posterProfilesBelow.flatMap { listOf(it.posts, it.replies) }
 
     /** A tip just sent counts on its post at once; the indexer's own count takes over on the
      *  next refresh (iOS 0f241ce `countTip`). */
@@ -2872,6 +2882,12 @@ class KaPostsViewModel @Inject constructor(
      */
     fun editPost(post: KaPostDraft, newText: String) {
         val trimmed = newText.trim()
+        // the two hours ended while it was being written: said, and its words kept (iOS 5.7, audit 2026-12-31)
+        if (trimmed.isNotEmpty() && trimmed != post.text && post.editTimeRemainingMs == null) {
+            rescueScheduledEdit(post.posterAddress, trimmed)
+            _actionError.value = appContext.getString(R.string.s57_edit_time_over)
+            return
+        }
         val remoteId = post.remoteId ?: return
         if (trimmed.isEmpty() || trimmed == post.text) return
         if (post.editTimeRemainingMs == null) return
@@ -2909,7 +2925,10 @@ class KaPostsViewModel @Inject constructor(
                         deliveryStatus = KaPostDraft.Delivery.SENT,
                     )
                 }
-                _actionError.value = appContext.getString(R.string.kaposts_couldnt_save_edit, UserFacingError.message(e, "Something went wrong"))
+                // the words typed aren't lost with it (iOS 5.7, audit 2026-12-31-2 L)
+                val isKept = rescueScheduledEdit(post.posterAddress, trimmed)
+                _actionError.value = appContext.getString(R.string.kaposts_couldnt_save_edit, UserFacingError.message(e, "Something went wrong")) +
+                    if (isKept) "\n" + appContext.getString(R.string.s57_text_in_drafts) else ""
                 Log.w(TAG, "Edit submit failed", e)
             }
         }
@@ -3218,6 +3237,8 @@ class KaPostsViewModel @Inject constructor(
                 return@launch
             }
             _mentionProfileOpened.tryEmit(Unit)
+            // already whose profile is on screen (iOS 5.7)
+            if (!_posterProfileHidden.value && _posterProfile.value?.address.equals(owner, ignoreCase = true)) return@launch
             openPosterProfile(owner, null)
         }
     }
@@ -4425,14 +4446,60 @@ class KaPostsViewModel @Inject constructor(
         if (_posterProfile.value != null) _posterProfileHidden.value = true
     }
 
-    /** Back from the post: the same profile, as it was left; loaded again only when another took its place or its load
-     *  failed. */
-    fun returnToPosterProfile(address: String, pubkey: String?) {
+    /**
+     * A profile with a post of it open, and another profile opened from that post over it: kept as it was, so Back goes to
+     * the post, then to the profile (iOS 5.7 `ProfileLevel`, audit 2026-12-31 M2). Its lists stay among [allPostLists], so
+     * a like or an edit meanwhile lands in them too.
+     */
+    private class PosterProfileLevel(
+        val profile: PosterProfile,
+        val posts: MutableStateFlow<List<KaPostDraft>>,
+        val replies: MutableStateFlow<List<KaPostDraft>>,
+        val postsPage: PagingState,
+        val repliesPage: PagingState,
+        val loaded: Pair<String, Long>?,
+    )
+
+    /** The profiles under the one on screen, lowest first. */
+    @Volatile
+    private var posterProfilesBelow: List<PosterProfileLevel> = emptyList()
+
+    /** The openings kept: their pages' tab and place are kept with them. */
+    fun posterProfilesKept(): Set<Long> =
+        (posterProfilesBelow.map { it.profile.openedId } + listOfNotNull(_posterProfile.value?.openedId)).toSet()
+
+    /** Back from the post: the same profile, as it was left ([openedId]); loaded again only when its load failed or was cut
+     *  short. */
+    fun returnToPosterProfile(address: String, pubkey: String?, openedId: Long) {
+        fun isWhole(profile: PosterProfile) = profile.followersCount != null
         val waiting = _posterProfile.value
-        if (_posterProfileHidden.value && waiting != null && waiting.address == address && (waiting.isLoading || waiting.followersCount != null)) {
+        if (_posterProfileHidden.value && waiting?.openedId == openedId && (waiting.isLoading || isWhole(waiting))) {
             _posterProfileHidden.value = false
-        } else {
+            return
+        }
+        val at = posterProfilesBelow.indexOfLast { it.profile.openedId == openedId }
+        val level = posterProfilesBelow.getOrNull(at)
+        if (at >= 0) posterProfilesBelow = posterProfilesBelow.take(at)
+        // what's still on screen is another's: never kept under the one coming back
+        _posterProfileHidden.value = false
+        if (level == null || level.profile.isLoading || !isWhole(level.profile)) {
             openPosterProfile(address, pubkey)
+            return
+        }
+        posterProfileJob?.cancel()
+        posterProfileJob = null
+        retirePosterProfileSurfaces()
+        _posterProfile.value = level.profile
+        _posterProfilePosts.value = level.posts.value
+        _posterProfileReplies.value = level.replies.value
+        posterProfileLoaded = level.loaded
+        level.profile.pubkey?.let { key ->
+            // past the generations of the one that closed, so nothing of its late answers lands here
+            for ((replies, page) in listOf(false to level.postsPage, true to level.repliesPage)) {
+                val surface = pageProfile(key, isMine = false, replies = replies)
+                resetSurface(surface)
+                updatePaging(surface) { page.copy(isLoadingMore = false) }
+            }
         }
     }
 
@@ -4493,6 +4560,14 @@ class KaPostsViewModel @Inject constructor(
         // The previous profile's load stops here: its follower counts and loading state belong
         // to that profile, not the one opening now.
         posterProfileJob?.cancel()
+        // opened from a post of the one that waits under it: that one stays as it was (iOS 5.7)
+        _posterProfile.value?.takeIf { _posterProfileHidden.value }?.let { waiting ->
+            fun page(replies: Boolean) = waiting.pubkey?.let { pagingState(pageProfile(it, isMine = false, replies = replies)) } ?: PagingState()
+            posterProfilesBelow = posterProfilesBelow + PosterProfileLevel(
+                waiting, MutableStateFlow(_posterProfilePosts.value), MutableStateFlow(_posterProfileReplies.value),
+                page(false), page(true), posterProfileLoaded,
+            )
+        }
         // The two poster lists are shared by every profile that opens in them, so retire the
         // outgoing profile's paging surfaces: an in-flight load-more for the previous account
         // must not append its rows into the account now on screen.
@@ -4583,6 +4658,13 @@ class KaPostsViewModel @Inject constructor(
         return null
     }
 
+    /** Every one of them, with what's under a post too. */
+    fun closeAllPosterProfiles() {
+        posterProfilesBelow = emptyList()
+        closePosterProfile()
+    }
+
+    /** The one on screen: what it was opened over comes back. */
     fun closePosterProfile() {
         posterProfileJob?.cancel()
         posterProfileJob = null
@@ -4839,6 +4921,8 @@ class KaPostsViewModel @Inject constructor(
         clearAllCutOff(_notifications.value.map { it.timestampMs }, postsOn)?.let { unseenStore.clearAll(it) }
         resetSurface(PAGE_NOTIFICATIONS)
         _notifications.value = emptyList()
+        // the page dropped with it doesn't end the spinner (iOS 5.7, audit 2026-12-31)
+        _isLoadingNotifications.value = false
         updatePaging(PAGE_NOTIFICATIONS) { it.copy(hasMore = false, isLoadingMore = false, error = null, stalled = false) }
     }
 
@@ -4861,6 +4945,10 @@ class KaPostsViewModel @Inject constructor(
     val engagementLists: StateFlow<EngagementLists?> = _engagementLists.asStateFlow()
     private val _engagementLoaded = MutableStateFlow(false)
     val engagementLoaded: StateFlow<Boolean> = _engagementLoaded.asStateFlow()
+
+    /** The read failed with nothing to show: it says nothing about how many (iOS 5.7, audit 2026-12-31-2 L). */
+    private val _engagementFailed = MutableStateFlow(false)
+    val engagementFailed: StateFlow<Boolean> = _engagementFailed.asStateFlow()
 
     /** The wire `kind` behind each Post Activity tab, in tab order. */
     fun engagementKindFor(tab: Int): String = when (tab) {
@@ -4904,12 +4992,14 @@ class KaPostsViewModel @Inject constructor(
         val postId = post.remoteId ?: run {
             _engagementLists.value = null
             _engagementLoaded.value = true
+            _engagementFailed.value = false
             return
         }
         val key = pageEngagement(postId)
         val generation = resetSurface(key)
         _engagementLists.value = null
         _engagementLoaded.value = false
+        _engagementFailed.value = false
         loadMoreJobs[key] = viewModelScope.launch {
             val result = accumulate(
                 startCursor = null,
@@ -4922,7 +5012,9 @@ class KaPostsViewModel @Inject constructor(
             )
             if (generations[key] != generation) return@launch
             if (result.error != null && result.items.isEmpty()) {
-                _engagementLists.value = engagementFromNotifications(post, postId)
+                val fallback = engagementFromNotifications(post, postId)
+                _engagementLists.value = fallback
+                _engagementFailed.value = fallback == null
                 updatePaging(key) { it.copy(hasMore = false, isLoadingMore = false) }
             } else {
                 _engagementLists.value = appendEngagement(EngagementLists(), result.items)

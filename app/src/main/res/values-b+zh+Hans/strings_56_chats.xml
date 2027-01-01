@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a56chats_group_member_cap">群组成员不能超过 50 人。</string>
-    <string name="a56chats_vault_withdrawal_started">保险库提取已开始</string>
-    <string name="a56chats_vault_withdrawal_body">Kaspa 正在离开你的保险库。不是你？在 Wallet &gt; Covenants 用恢复短语取消。</string>
     <string name="a56chats_payment_from">来自 %1$s</string>
     <string name="a56chats_payment_to">至 %1$s</string>
     <string name="a56chats_chat_actions">聊天操作</string>

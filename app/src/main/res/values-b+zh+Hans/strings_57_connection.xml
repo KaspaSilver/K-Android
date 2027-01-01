@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">良好</string>
+    <string name="s57_critical">严重</string>
+    <string name="s57_active">活跃</string>
+    <string name="s57_candidate">候选</string>
+    <string name="s57_suspect">可疑</string>
+    <string name="s57_quarantined">已隔离</string>
+    <string name="s57_seed">种子</string>
+    <string name="s57_discovered">已发现</string>
+    <string name="s57_manual">手动</string>
+    <string name="s57_utxo_selected_one">已选择 1 个 UTXO</string>
+    <string name="s57_utxos_selected">已选择 %1$d 个 UTXO</string>
+    <string name="s57_no_hidden_users">#%1$s 中没有隐藏的用户。点按某人的头像即可隐藏此人。</string>
+    <string name="s57_photo_unreadable">无法加载该照片。请换一张试试。</string>
+</resources>

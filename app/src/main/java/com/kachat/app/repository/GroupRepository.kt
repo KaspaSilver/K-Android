@@ -544,7 +544,7 @@ class GroupRepository @Inject constructor(
         val owner = runCatching { walletManager.getAddress() }.getOrNull()
         if (owner.isNullOrEmpty()) return@withContext emptyList()
         val aliases = database.contactDao().getContacts(owner).first().associate { it.id to it.alias.orEmpty() }
-        val edits = database.messageEditDao().getAllEditsOnce(owner).filter { it.groupId != null }.associate { it.targetTxId to it.text }
+        val edits = database.messageEditDao().getAllEditsOnce(owner).filter { it.groupId != null && it.deliveryStatus != "failed" }.associate { it.targetTxId to it.text }
         val result = ArrayList<com.kachat.app.services.SearchableMessage>()
         for (group in database.groupDao().getGroupsOnce(owner)) {
             val groupId = group.groupId
@@ -700,6 +700,9 @@ class GroupRepository @Inject constructor(
         return walletManager.activeAddressFlow.flatMapLatest { address ->
             if (address == null) flowOf(emptyList())
             else database.messageEditDao().getEditsForGroup(groupId, address)
+                .combine(com.kachat.app.services.OutgoingEdits.shared.state) { rows, going ->
+                    rows.mapNotNull { com.kachat.app.services.OutgoingEdits.asRead(it, going) }
+                }
         }
     }
 
@@ -713,7 +716,9 @@ class GroupRepository @Inject constructor(
         return walletManager.activeAddressFlow.flatMapLatest { address ->
             if (address == null) flowOf(emptyMap())
             else database.messageEditDao().getGroupEditsForTargets(targetTxIds.take(900), address)
-                .map { rows -> rows.associate { it.targetTxId to it.text } }
+                .combine(com.kachat.app.services.OutgoingEdits.shared.state) { rows, going ->
+                    rows.mapNotNull { com.kachat.app.services.OutgoingEdits.asRead(it, going) }.associate { it.targetTxId to it.text }
+                }
         }
     }
 
@@ -1166,6 +1171,12 @@ class GroupRepository @Inject constructor(
         }
     }
 
+    /** What a group is called on this phone now, and whether [address] is still in it: some of a change may have worked. */
+    suspend fun nameOf(groupId: String): String? = database.groupDao().getGroup(groupId, walletManager.getAddress())?.name
+
+    suspend fun isMember(groupId: String, address: String): Boolean? =
+        database.groupDao().getGroup(groupId, walletManager.getAddress())?.let { group -> membersOf(group).any { it.address.equals(address, ignoreCase = true) } }
+
     /**
      * Renames a group and redistributes the updated gctl_root to every member so they all see
      * the new name - unlike add/removeMember, this does NOT rotate the epoch (a name change isn't
@@ -1543,7 +1554,12 @@ class GroupRepository @Inject constructor(
         // So a catch-up or a walk of the stream doesn't put them back (iOS d7c56280
         // DeletedMessageLog). Expired membership lines are pruned elsewhere, unremembered.
         com.kachat.app.services.DeletedMessageLog.add(context, messageIds, com.kachat.app.services.DeletedMessageLog.Kind.GROUP, walletAddress)
-        messageIds.forEach { database.groupDao().deleteMessage(it, walletAddress) }
+        messageIds.forEach {
+            database.groupDao().deleteMessage(it, walletAddress)
+            // its edited text and reactions too: they stayed in the file (iOS 5.7, audit 2026-12-31)
+            database.messageEditDao().deleteEdit(it, walletAddress)
+            database.reactionDao().deleteAllForMessage(it, walletAddress)
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -2071,15 +2087,27 @@ class GroupRepository @Inject constructor(
         if (database.groupDao().getMessage(targetTxId, walletAddress).let { it != null && it.groupId != groupId }) return
         val now = System.currentTimeMillis()
 
+        val outgoing = com.kachat.app.services.OutgoingEdits.shared
         suspend fun storeEdit(editTxId: String?, deliveryStatus: String) {
-            database.messageEditDao().upsertEdit(
-                com.kachat.app.models.MessageEditEntity(
-                    targetTxId = targetTxId, walletAddress = walletAddress, editorAddress = walletAddress,
-                    text = clean.take(com.kachat.app.util.MessageEdit.MAX_LENGTH), editTxId = editTxId,
-                    blockTimestamp = now, groupId = groupId, deliveryStatus = deliveryStatus
-                )
+            val edit = com.kachat.app.models.MessageEditEntity(
+                targetTxId = targetTxId, walletAddress = walletAddress, editorAddress = walletAddress,
+                text = clean.take(com.kachat.app.util.MessageEdit.MAX_LENGTH), editTxId = editTxId,
+                blockTimestamp = now, groupId = groupId, deliveryStatus = deliveryStatus
             )
+            database.messageEditDao().upsertEdit(edit)
+            if (deliveryStatus != "pending") outgoing.went(edit, now)
         }
+        // Never sent: the message goes back to what it read, and the text waits for Retry (iOS 5.7, audit 2026-12-31 M1).
+        suspend fun neverLeft() {
+            if (!signedInAs(walletAddress)) return
+            val before = outgoing.neverLeft(targetTxId, clean, now) ?: return
+            database.messageEditDao().restoreEdit(targetTxId, walletAddress, now, before.edit)
+        }
+        outgoing.begin(
+            targetTxId, now,
+            database.messageEditDao().getEdit(targetTxId, walletAddress)
+                ?.let { com.kachat.app.services.OutgoingEdits.asRead(it, outgoing.state.value) },
+        )
         // Shown at once, before waiting for the group messages sent before it: the edit no longer
         // waits on their network submit (audit 2026-12-07 M1).
         storeEdit(null, "pending")
@@ -2112,7 +2140,7 @@ class GroupRepository @Inject constructor(
             GroupCipher.buildGroupMessagePayload(blindedGroupId, bag.currentEpoch, senderId, senderXOnlyPub, msgId, ciphertext, signature)
         } catch (e: Exception) {
             // Nothing went out: failed rather than left pending (audit 2026-12-07 M1).
-            withContext(kotlinx.coroutines.NonCancellable) { storeEdit(null, "failed") }
+            withContext(kotlinx.coroutines.NonCancellable) { neverLeft() }
             throw e
         }
 
@@ -2121,8 +2149,12 @@ class GroupRepository @Inject constructor(
             storeEdit(txId, "sent")
         } catch (e: GroupSendAccountChangedException) {
             throw e
+        } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
+            // It may have landed: "Not confirmed" with no Retry, which could pay twice. Its copy from the chain settles it.
+            if (signedInAs(walletAddress)) storeEdit(e.txId.ifEmpty { null }, "warning")
+            throw e
         } catch (e: Exception) {
-            storeEdit(null, "failed")
+            withContext(kotlinx.coroutines.NonCancellable) { neverLeft() }
             throw e
         }
     }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Tüm Özellikler</string>
+    <string name="s57_chat_only">Yalnızca Sohbet</string>
+    <string name="s57_cant_open_chat">Bu hesap yalnızca sohbet için olduğundan bunu açamaz.</string>
+    <string name="s57_chat_only_summary">Özel, grup ve herkese açık sohbetler. Sohbet ettiğin herkese Kaspa ve hediye gönder.</string>
+    <string name="s57_change_later">Bunu sonra Ayarlar &gt; Görünüm bölümünden değiştirebilirsin.</string>
+    <string name="s57_passphrase_note">Bunların her biri senin seçtiğin bir parola cümlesiyle oluşturulur: kelimelerinin üstüne ek bir sır. O olmadan kelimelerin başka bir hesap açar.</string>
+    <string name="s57_import_chat_only_note">Yalnızca Sohbet, sadece Sohbet Adresini gösterir. Bu kelimelerin başka adreslerde tuttuğu her şey, kUSDT dahil, güvende kalır: görmek için Tüm Özellikler ile yeniden içe aktar.</string>
+    <string name="s57_find_gift_profile">Profil &gt; Kaspa Hediyeleri içinde yeniden bulabilirsin.</string>
+    <string name="s57_send_kaspa_or_gift">Kaspa veya bir Kaspa Hediyesi gönderin.</string>
+    <string name="s57_chatting_address_1_chat">Sohbet ettiğin adres. Mesajların buradan çıkar, bu yüzden insanlar senin olduğunu bilir.</string>
+    <string name="s57_chatting_address_4_chat">Burada yalnızca sohbet ve hediyeler için gerekeni tut.</string>
+    <string name="s57_names_in_usernames">Adların, Kullanıcı Adları\'nda Adların başlığının altında.</string>
+    <string name="s57_account_type">Hesap Türü</string>
+    <string name="s57_account_type_footer">Bu hesapta K\'nin yalnızca bir kısmını tut. Hiçbir şey silinmez: kapat, tüm özellikler geri gelsin.</string>
+    <string name="s57_switch_to">%1$s türüne geçilsin mi?</string>
+    <string name="s57_switch">Geç</string>
+    <string name="s57_kind_note_chat">Gönderiler, Arcade, web siteleri, cüzdanın ve diğer adreslerin gizlenir. Üzerlerindeki Kaspa olduğu yerde kalır.</string>
+    <string name="s57_kind_note_wallet">Sohbetler, gönderiler ve herkese açık sohbetler gizlenir ve bildirim göndermeyi bırakır. Kaspa\'n olduğu yerde kalır.</string>
+    <string name="s57_unable_to_sign_in">Bu hesapta oturum açılamıyor.</string>
+</resources>

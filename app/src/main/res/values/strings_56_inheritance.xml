@@ -73,7 +73,6 @@
     <string name="inh56_left_claim_part">%1$s has ended and can be claimed now. The rest can be claimed once it ends, unless its owner checks in again.</string>
     <string name="inh56_left_to_you">Left to You</string>
     <string name="inh56_limit_at_least">A limit is at least 1 month.</string>
-    <string name="inh56_limit_at_most">A limit is at most 10 years.</string>
     <string name="inh56_look_up">Look Up</string>
     <string name="inh56_look_up_explain">K already checks this account\'s addresses, its Cold Storage and its multisig wallets. This is for an address in another wallet. An ended vault can be sent on from any K: it can only go to its Trusted Address.</string>
     <string name="inh56_look_up_trusted">Look Up a Trusted Address</string>
@@ -101,7 +100,6 @@
     <string name="inh56_point_backup">About 8 KAS is kept on chain for each vault as its backup, and about 3 KAS more for the first one. It comes back when you delete the vault or reset.</string>
     <string name="inh56_point_check_in">Check in any time to start the limit again.</string>
     <string name="inh56_point_end_early">Changed your mind? End early sends it to your Reset Address.</string>
-    <string name="inh56_point_limit">Pick a limit, from 1 month to 10 years. Until it ends, the Kaspa can\'t be spent.</string>
     <string name="inh56_point_nothing_to_hand">There\'s nothing to hand over. K finds the vault from the Trusted Address alone, on the Kaspa network, and it can be claimed there.</string>
     <string name="inh56_point_trusted">If you stop checking in, it can go to the Trusted Address you chose for that vault, and nowhere else.</string>
     <string name="inh56_ready_to_reset">Ready to Reset</string>

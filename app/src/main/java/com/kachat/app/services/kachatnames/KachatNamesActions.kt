@@ -1975,7 +1975,16 @@ class KachatNamesActions @Inject constructor(
             PendingRegistration.Stage.CANCELLING -> {
                 val tx = p.cancelTxId
                 if (tx != null && registry.isAccepted(tx)) {
-                    finishCancelled(p)
+                    // another send of the commit that landed too is cancelled in its turn: finishing drops the salt that can
+                    // (iOS 5.7, audit 2026-12-31)
+                    when (val left = readCommit(p)) {
+                        is CommitRead.Live ->
+                            if (hex(left.utxo.outpoint.txid) != p.commitTxId.lowercase() || sinceUpdate > 120_000) {
+                                set(p) { it.copy(stage = PendingRegistration.Stage.FAILED, cancelTxId = null) }
+                            } // else a node behind: the next tick
+                        CommitRead.Unknown -> Unit
+                        CommitRead.Gone -> if (commitSends(p).none { service.isInMempool(it) }) finishCancelled(p)
+                    }
                 } else if (sinceUpdate > 120_000 && commitSpent(p) == true) {
                     // a node that couldn't be asked says nothing: only a commit seen gone is cancelled (iOS)
                     finishCancelled(p)
@@ -2020,10 +2029,17 @@ class KachatNamesActions @Inject constructor(
             val plan = c.builder.commit(c.env, c.wallet, p.name, salt)
             val script = plan.newCommit?.utxo?.entry?.script
             if (script == null || hex(script) != p.commitScript) throw KachatNames.Failure("commit: a different script")
+            // Noted before it goes: with its answer lost, or K closed right then, one that landed was nobody's, and its 0.2 KAS
+            // stayed there (iOS 5.7, audit 2026-12-31). Unknown stays unknown: the first send's coins weren't kept.
+            set(p) {
+                it.copy(
+                    commitTxIds = (commitSends(it) + plan.unsignedTx.idHex).distinct(),
+                    commitInputs = it.commitInputs?.plus(inputKeys(plan)),
+                )
+            }
             val txId = service.signAndSubmit(plan, s.privateKey, c.env)
             Log.i(TAG, "commit for name ${logTag(p.name)} sent again: ${txId.take(12)}")
-            // unknown stays unknown: the first send's coins weren't kept (iOS f5def5c8)
-            set(p) { commitResent(it, txId, System.currentTimeMillis()).let { r -> r.copy(commitInputs = r.commitInputs?.plus(inputKeys(plan))) } }
+            set(p) { commitResent(it, txId, System.currentTimeMillis()) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2556,7 +2572,7 @@ class KachatNamesActions @Inject constructor(
 
         /** [p] once its commit went out again as [txId]: tracked by the new txid, timed from now. */
         fun commitResent(p: PendingRegistration, txId: String, nowMs: Long): PendingRegistration =
-            p.copy(commitTxId = txId, commitTxIds = commitSends(p) + txId, commitSentAt = nowMs, commitResends = (p.commitResends ?: 0) + 1, lastError = COMMIT_SENT_AGAIN)
+            p.copy(commitTxId = txId, commitTxIds = (commitSends(p) + txId).distinct(), commitSentAt = nowMs, commitResends = (p.commitResends ?: 0) + 1, lastError = COMMIT_SENT_AGAIN)
 
         /** [p] once sending its commit again failed: it counts as a try, and the next one waits. */
         fun commitResendFailed(p: PendingRegistration, message: String, nowMs: Long): PendingRegistration =

@@ -37,7 +37,6 @@
     <string name="s561_move_where">このKaspaをどこへ送りますか？</string>
     <string name="s561_move_note">ほかの人がここに送ったものです。あなたの出金ではなく、自由に移動できます。</string>
     <string name="s561_tap_to_view_profile">タップしてプロフィールを表示</string>
-    <string name="s561_guide_help_note">言語と通貨を選びます。</string>
     <string name="s561_usernames_guide">ユーザー名ガイド</string>
     <string name="s561_usernames_guide_note">ユーザー名を取得して自分のものにし、維持しましょう。</string>
     <string name="s561_back_up_first">先にバックアップするには、そのアカウントにサインインして「今すぐバックアップ」をタップしてください。</string>

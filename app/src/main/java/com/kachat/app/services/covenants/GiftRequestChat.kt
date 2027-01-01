@@ -250,10 +250,12 @@ class GiftRequestChat @Inject constructor(
             }
             trimIfLarge(account)
             val trimmed = message.trim()
+            // a gift or invite note is announced by whoever filed it
+            val isAsk = !isOutgoing && synchronized(lock) { id !in _notes.value }
             val filed = try {
                 chats.fileGiftRequestRow(
                     txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = at, isOutgoing = isOutgoing,
-                    account = account, accepted = accepted ?: isOutgoing, quiet = quiet,
+                    account = account, accepted = accepted ?: isOutgoing, quiet = quiet, isAsk = isAsk,
                 )
             } catch (e: Exception) {
                 // a cancellation too: the id goes back either way
@@ -342,6 +344,9 @@ class GiftRequestChat @Inject constructor(
     }
 
     companion object {
+        /** How long a gift request is news. */
+        const val NEWS_FOR_MS = 10 * 60_000L
+
         private const val TAG = "GiftRequestChat"
         private const val KEPT = 2_000
 

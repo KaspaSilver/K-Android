@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s는 기한이 끝나 지금 받을 수 있습니다. 나머지는 기한이 끝나면 받을 수 있습니다. 주인이 다시 체크인하면 미뤄집니다.</string>
     <string name="inh56_left_to_you">나에게 남겨진 것</string>
     <string name="inh56_limit_at_least">기한은 최소 1개월입니다.</string>
-    <string name="inh56_limit_at_most">기한은 최대 10년입니다.</string>
     <string name="inh56_look_up">조회</string>
     <string name="inh56_look_up_explain">K는 이 계정의 주소, 콜드 스토리지, 멀티시그 지갑을 이미 확인합니다. 이것은 다른 지갑의 주소를 위한 것입니다. 종료된 금고는 어느 K에서나 보낼 수 있으며 신뢰 주소로만 갈 수 있습니다.</string>
     <string name="inh56_look_up_trusted">신뢰 주소 조회</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">금고마다 약 8 KAS가 백업으로 체인에 보관되고, 첫 금고는 약 3 KAS가 더 듭니다. 금고를 삭제하거나 초기화하면 돌아옵니다.</string>
     <string name="inh56_point_check_in">언제든 체크인하면 기한이 다시 시작됩니다.</string>
     <string name="inh56_point_end_early">마음이 바뀌었나요? 일찍 끝내면 초기화 주소로 보냅니다.</string>
-    <string name="inh56_point_limit">1개월에서 10년 사이의 기한을 고르세요. 끝날 때까지 Kaspa를 쓸 수 없습니다.</string>
     <string name="inh56_point_nothing_to_hand">건넬 것이 없습니다. K는 신뢰 주소만으로 Kaspa 네트워크에서 금고를 찾고, 거기서 받을 수 있습니다.</string>
     <string name="inh56_point_trusted">체크인을 멈추면 그 금고에 정한 신뢰 주소로 갈 수 있으며, 다른 곳으로는 가지 않습니다.</string>
     <string name="inh56_ready_to_reset">초기화 준비 완료</string>

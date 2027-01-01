@@ -155,7 +155,7 @@ import java.util.Locale
 
 // Gift Requests (iOS b4ca4a7b GiftRequestViews.swift): a permanent link to ask for a gift, on a request pot covenant
 // (GiftRequestPot.kt is the contract and its transactions). The owner's side is Kaspa Gifts > Gift Requests; the newcomer's
-// is the link tapped ([GiftAskContent]), a Welcome Guide step for a new account.
+// is the link tapped ([GiftAskContent]).
 
 // (Gift Requests' Waiting / Gifted / Ignored pages are gone: requests are chats, iOS 1c54aa68, audit 2026-12-10 dead code.)
 
@@ -575,9 +575,8 @@ private fun GiftRequestsHelp(onDone: () -> Unit) {
 private enum class AskPhase { READY, SENDING, SENT }
 
 /**
- * A gift request link tapped or scanned (iOS b4ca4a7b `GiftAskView`): whose it is, a message, and Ask for a Gift. In the
- * Welcome Guide of a new account it's one of the guide's steps ([onDone]), as a gift's is. The pot takes one request every ten
- * minutes: one that comes during a wait counts down to its turn, and goes out the next time K opens if K is closed before
+ * A gift request link tapped or scanned (iOS b4ca4a7b `GiftAskView`): whose it is, a message, and Ask for a Gift. The pot
+ * takes one request every ten minutes: one that comes during a wait counts down to its turn, and goes out the next time K opens if K is closed before
  * then. Drawn in the sheet it's in; [onBusyChange] true: that sheet stays.
  */
 @Composable
@@ -586,8 +585,6 @@ internal fun GiftAskContent(
     walletViewModel: WalletViewModel,
     onClose: () -> Unit,
     onBusyChange: (Boolean) -> Unit,
-    /** Inside the Welcome Guide: its buttons go on with the guide instead of closing it. True when it was left without asking. */
-    onDone: ((leftUnopened: Boolean) -> Unit)? = null,
     viewModel: GiftRequestViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
@@ -622,16 +619,10 @@ internal fun GiftAskContent(
     val canAsk = !isOwn && !askedBefore && isNew == true && status != GiftRequestAsker.Status.CLOSED && status != GiftRequestAsker.Status.CHECKING
     val latestBusyChange by rememberUpdatedState(onBusyChange)
     LaunchedEffect(phase) { latestBusyChange(phase == AskPhase.SENDING) }
-    // in the guide, back stays the guide's
-    BackHandler(enabled = onDone == null) { if (phase != AskPhase.SENDING) onClose() }
-    fun close(leftUnopened: Boolean) {
-        if (onDone != null) onDone(leftUnopened) else onClose()
-    }
+    BackHandler { if (phase != AskPhase.SENDING) onClose() }
 
     // Whose link it is, whether its pot is open (and when its next turn is), and whether this account is brand new: asked of
-    // the network, except for an account made a moment ago in this Welcome Guide (an import runs the guide too, and is
-    // asked: audit 2026-12-05-2 L1, iOS b5b43d9f).
-    val justImportedWallet by walletViewModel.justImportedWallet.collectAsState()
+    // the network every time.
     LaunchedEffect(link, checks, ownAddress) {
         couldntCheck = false
         coroutineScope {
@@ -646,11 +637,9 @@ internal fun GiftAskContent(
                 }
             }
             val state = async { asker.status(link) }
-            if (onDone != null && !justImportedWallet) {
-                // made a moment ago in this Welcome Guide: nothing to ask the network
-                isNew = true
-            } else ownAddress?.let { me ->
-                val unused = asker.isUnused(me)
+            ownAddress?.let { me ->
+                // with no answer, one made on this phone a moment ago is new all the same (iOS 5.7)
+                val unused = asker.isUnused(me) ?: if (walletViewModel.wasCreatedThisLaunch(me)) true else null
                 isNew = unused
                 couldntCheck = unused == null
             }
@@ -714,14 +703,14 @@ internal fun GiftAskContent(
             haptic(IosHaptic.IMPACT_MEDIUM)
             val another = GiftRequestException(GiftRequestAsker.Failure.ANOTHER_WAITING).message
             // The pot's turn is a while off: nobody sits on this screen for it (owner, 2026-12-06). It waits by itself, counted
-            // down in the link owner's chat ([GiftRequestCountdown], iOS cbf88b2d), and the Welcome Guide goes on.
+            // down in the link owner's chat ([GiftRequestCountdown], iOS cbf88b2d).
             val at = turnAt
             if (at != null && at - System.currentTimeMillis() > 5_000L) {
                 if (!viewModel.countdown.start(request, turnAt = at)) {
                     problem = another
                     return@launch
                 }
-                close(leftUnopened = false)
+                onClose()
                 return@launch
             }
             // A wait found only after the tap goes to the countdown in the chat too, and the screen closes: nobody sits
@@ -738,7 +727,7 @@ internal fun GiftAskContent(
                 if (!GiftRequestHandOver.handsOver(next, System.currentTimeMillis())) return@start
                 if (!handOver.done.compareAndSet(false, true)) return@start
                 countdown.adopt(request, task, next)
-                scope.launch { close(leftUnopened = false) }
+                scope.launch { onClose() }
             }
             if (sending == null) {
                 problem = another
@@ -894,7 +883,7 @@ internal fun GiftAskContent(
             couldntCheck && phase != AskPhase.SENT && !isOwn -> SendContinueButton(
                 title = stringResource(R.string.try_again),
                 isEnabled = true,
-                onCancel = { close(leftUnopened = true) },
+                onCancel = onClose,
                 action = { checks++ },
             )
             canAsk && phase != AskPhase.SENT -> SendContinueButton(
@@ -907,15 +896,10 @@ internal fun GiftAskContent(
                     }
                 ),
                 isEnabled = phase == AskPhase.READY && !preparing,
-                onCancel = { close(leftUnopened = true) },
+                onCancel = onClose,
                 action = { ask() },
             )
-            // In the Welcome Guide a link that could still be used comes up again after it (iOS 1c54aa68, audit 2026-12-10-4 L5):
-            // nothing more it can do only when asked, its own, closed, asked before, or the account is used
-            else -> SendContinueButton(title = stringResource(R.string.done), isEnabled = true, action = {
-                val linkIsSpent = phase == AskPhase.SENT || isOwn || status == GiftRequestAsker.Status.CLOSED || askedBefore || isNew == false
-                close(leftUnopened = !linkIsSpent)
-            })
+            else -> SendContinueButton(title = stringResource(R.string.done), isEnabled = true, action = onClose)
         }
     }
 }

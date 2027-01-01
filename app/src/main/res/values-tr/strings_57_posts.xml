@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Zincir oluştur</string>
+    <string name="s57_edit_time_over">Bir gönderi iki saat boyunca düzenlenebilir ve bunun süresi doldu. Metniniz Taslaklar\'da.</string>
+    <string name="s57_text_in_drafts">Metnin Taslaklar\'da.</string>
+</resources>

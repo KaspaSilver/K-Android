@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">全部功能</string>
+    <string name="s57_chat_only">仅聊天</string>
+    <string name="s57_cant_open_chat">此账户仅用于聊天，无法打开该内容。</string>
+    <string name="s57_chat_only_summary">私聊、群聊和公共聊天。可向任何聊天对象发送 Kaspa 和礼物。</string>
+    <string name="s57_change_later">以后可以在“设置”&gt;“外观”中更改。</string>
+    <string name="s57_passphrase_note">以下每一种都会使用你自己设定的密码短语创建：在助记词之外再加一个秘密。没有它，你的助记词会打开另一个账户。</string>
+    <string name="s57_import_chat_only_note">“仅聊天”只显示你的聊天地址。这些助记词在其他地址上的资产（包括 kUSDT）仍然安全：用“全部功能”重新导入即可看到。</string>
+    <string name="s57_find_gift_profile">你可以在 个人资料 &gt; Kaspa 礼物 中再次找到它。</string>
+    <string name="s57_send_kaspa_or_gift">发送 Kaspa 或 Kaspa 礼物。</string>
+    <string name="s57_chatting_address_1_chat">这是你用来聊天的地址。你的消息从这里发出，所以别人知道是你。</string>
+    <string name="s57_chatting_address_4_chat">这里只放聊天和送礼物需要的部分。</string>
+    <string name="s57_names_in_usernames">你的名字在“用户名”里的“你的名字”下。</string>
+    <string name="s57_account_type">账户类型</string>
+    <string name="s57_account_type_footer">在此账户上只保留 K 的一部分。不会删除任何内容：关闭后即可恢复全部功能。</string>
+    <string name="s57_switch_to">切换到“%1$s”？</string>
+    <string name="s57_switch">切换</string>
+    <string name="s57_kind_note_chat">帖子、Arcade、网站、钱包和你的其他地址会被隐藏。其中的 Kaspa 仍留在原处。</string>
+    <string name="s57_kind_note_wallet">聊天、帖子和公共聊天会被隐藏，也不再发送通知。你的 Kaspa 仍留在原处。</string>
+    <string name="s57_unable_to_sign_in">无法登录此账户。</string>
+</resources>

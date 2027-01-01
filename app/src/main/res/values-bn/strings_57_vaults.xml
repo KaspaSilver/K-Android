@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">আপনার সময়বদ্ধ ভল্টে Kaspa সরছে</string>
+    <string name="s57_moving_body">এটি এই ফোন থেকে করা হয়নি। আপনি নন? Wallet &gt; Covenants-এ রিকভারি ফ্রেজ দিয়ে “নিরাপদ ঠিকানায় সরান” ব্যবহার করুন।</string>
+    <string name="s57_unread_title">কিছু সময়বদ্ধ ভল্টসমূহ পড়া যায়নি</string>
+    <string name="s57_unread_body">K যতগুলো সময়বদ্ধ ভল্টসমূহ ফিরিয়ে আনতে পেরেছে তার চেয়ে বেশির ব্যাকআপ পেয়েছে: একটির অংশ নেটওয়ার্কে নেই। অন্য কোনো ফোনে সেগুলো থাকলে সেখান থেকেই ব্যবহার করুন।</string>
+    <string name="s57_limit_at_most">মেয়াদ সর্বোচ্চ 2 বছর।</string>
+    <string name="s57_point_limit">1 মাস থেকে 2 বছরের একটি মেয়াদ বেছে নিন। শেষ না হওয়া পর্যন্ত Kaspa খরচ করা যায় না।</string>
+</resources>

@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">उन्नत</string>
     <string name="wo56_create_with_passphrase">पासफ़्रेज़ के साथ बनाएँ</string>
-    <string name="wo56_create_with_passphrase_hint">आपके शब्दों के ऊपर एक और रहस्य। इसके बिना वे कोई दूसरा खाता खोलते हैं।</string>
-    <string name="wo56_create_wallet_only">केवल-वॉलेट खाता बनाएँ</string>
     <string name="wo56_wallet_only_hint">सिर्फ़ आपका Kaspa और यूज़रनेम। कोई चैट, पोस्ट या कुछ और सोशल नहीं।</string>
     <string name="wo56_what_kind">किस तरह का खाता?</string>
-    <string name="wo56_what_kind_detail">दोनों में आपके शब्द वही Kaspa खोलते हैं। बाद में बदलने के लिए उन्हें फिर से आयात करें।</string>
-    <string name="wo56_social_account">सोशल खाता</string>
     <string name="wo56_social_account_detail">K की हर चीज़: चैट, पोस्ट, सार्वजनिक चैट, गेम और आपका वॉलेट।</string>
-    <string name="wo56_wallet_only_account">केवल-वॉलेट खाता</string>
     <string name="wo56_wallet_only_tag">केवल वॉलेट</string>
     <string name="wo56_cant_open">यह खाता केवल वॉलेट है, इसलिए इसे नहीं खोल सकता।</string>
     <string name="wo56_dock_usernames">नाम</string>

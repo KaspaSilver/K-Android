@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
@@ -85,6 +87,8 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -142,11 +146,26 @@ fun AddressBookScreen(
         )
         return
     }
+    // Select, to delete several at once (iOS 5.7, owner 2026-12-31), by entry id. What's picked stays picked while the
+    // search changes.
+    var isSelecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var asksDelete by remember { mutableStateOf(false) }
+    fun endSelecting() {
+        isSelecting = false
+        selected = emptySet()
+    }
+    // the picked ones still saved
+    val picked = entries.filter { it.id in selected }
     if (onBack != null) BackHandler(onBack = onBack)
+    // after it, so Back leaves Select first
+    if (isSelecting) BackHandler { endSelecting() }
+    OnHubSectionLeft { asksDelete = false; endSelecting() }
 
     val colors = LocalAppColors.current
     var search by rememberSaveable { mutableStateOf("") }
     val shown = remember(entries, search) { AddressBookManager.shared?.search(search) ?: emptyList() }
+    val allShownPicked = shown.isNotEmpty() && shown.all { it.id in selected }
 
     Scaffold(
         containerColor = if (entries.isEmpty() && !colors.isDark) Color.White else colors.background /* iOS: white while empty */,
@@ -155,7 +174,46 @@ fun AddressBookScreen(
         topBar = {
             // iOS's bar, with or without entries: the connection dot and the balance centred, and
             // "Contacts" large under it, as the other tabs show their titles (iOS wallet 1314382).
-            MainPageHeader(title = stringResource(R.string.contacts), onBack = onBack)
+            // While selecting, no balance or Back: room for Select All, as Chats drops its Contacts button.
+            MainPageHeader(
+                title = stringResource(R.string.contacts),
+                onBack = onBack?.takeIf { !isSelecting },
+                showStatus = !isSelecting,
+                actions = {
+                    if (isSelecting) {
+                        ToolbarTextButton(stringResource(if (allShownPicked) R.string.deselect_all else R.string.select_all), onClick = {
+                            val ids = shown.map { it.id }.toSet()
+                            selected = if (allShownPicked) selected - ids else selected + ids
+                        })
+                    }
+                    if (isSelecting || entries.isNotEmpty()) {
+                        ToolbarTextButton(stringResource(if (isSelecting) R.string.cancel else R.string.message_action_select), onClick = {
+                            if (isSelecting) endSelecting() else isSelecting = true
+                        })
+                    }
+                },
+            )
+        },
+        // Chats' Select bar, with Delete alone
+        bottomBar = {
+            if (isSelecting) {
+                val dockInset = LocalDockInset.current
+                Column(
+                    Modifier
+                        .background(colors.background)
+                        .then(if (dockInset > 0.dp) Modifier.padding(bottom = dockInset) else Modifier.navigationBarsPadding()),
+                ) {
+                    androidx.compose.material3.HorizontalDivider(color = colors.textPrimary.copy(alpha = 0.1f))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        SelectionButton(
+                            com.kachat.app.ui.theme.IosSymbols.Trash,
+                            stringResource(R.string.delete),
+                            enabled = picked.isNotEmpty(),
+                            tint = colors.danger,
+                        ) { asksDelete = true }
+                    }
+                }
+            }
         },
     ) { padding ->
         if (entries.isEmpty()) {
@@ -181,7 +239,7 @@ fun AddressBookScreen(
                     state = entriesListState,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).dismissKeyboardOnScroll(),
                     // room to scroll the last row out from under Contact Actions (iOS 47463893: 80 pt)
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalDockInset.current + 80.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (isSelecting) 16.dp else LocalDockInset.current + 80.dp),
                 ) {
                     item {
                         Column(
@@ -194,7 +252,7 @@ fun AddressBookScreen(
                                         key = entry.address,
                                         openKey = openSwipeRow,
                                         onOpenKeyChange = { openSwipeRow = it },
-                                        enabled = true,
+                                        enabled = !isSelecting,
                                         leadingActions = emptyList(),
                                         trailingActions = listOf(
                                             SwipeAction(Icons.Outlined.Delete, stringResource(R.string.delete), colors.danger) {
@@ -209,12 +267,25 @@ fun AddressBookScreen(
                                                 .fillMaxWidth()
                                                 // In the card, over what the swipe reveals.
                                                 .background(colors.surface)
-                                                .clickable { openAddress = entry.address }
+                                                .clickable {
+                                                    if (isSelecting) selected = if (entry.id in selected) selected - entry.id else selected + entry.id
+                                                    else openAddress = entry.address
+                                                }
+                                                .semantics { if (isSelecting) this.selected = entry.id in selected }
                                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
+                                            if (isSelecting) {
+                                                val isPicked = entry.id in selected
+                                                Icon(
+                                                    if (isPicked) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                                    contentDescription = null,
+                                                    tint = if (isPicked) KaspaTeal else colors.textSecondary,
+                                                    modifier = Modifier.padding(end = 12.dp).size(24.dp),
+                                                )
+                                            }
                                             AddressBookRow(entry, Modifier.weight(1f))
-                                            IosDisclosureChevron()
+                                            if (!isSelecting) IosDisclosureChevron()
                                         }
                                     }
                                 }
@@ -229,8 +300,27 @@ fun AddressBookScreen(
     if (showAdd) {
         AddressBookEntryEditor(address = null, onDone = {}, onDismiss = { showAdd = false })
     }
+    if (asksDelete) {
+        com.kachat.app.ui.components.PanelQuestion(
+            question = com.kachat.app.ui.components.PanelMenu.Question(
+                // names the one picked, or counts them
+                picked.singleOrNull()?.let {
+                    stringResource(R.string.ab_delete_confirm, it.customName ?: com.kachat.app.models.addressDisplayName(it.address))
+                } ?: stringResource(R.string.s57_delete_contacts_q, picked.size),
+                "",
+            ),
+            choices = listOf(
+                FloatingActionItem(stringResource(R.string.delete), Icons.Outlined.Delete, isDestructive = true) {
+                    AddressBookManager.shared?.remove(picked.map { it.address })
+                    endSelecting()
+                },
+                FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true) {},
+            ),
+            onDone = { asksDelete = false },
+        )
+    }
     // Add and Import / Export live behind one floating + (like Chats'), not in the bar.
-    AddressBookActions(onAdd = { showAdd = true })
+    if (!isSelecting) AddressBookActions(onAdd = { showAdd = true })
 }
 
 /**

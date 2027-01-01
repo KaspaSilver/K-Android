@@ -52,7 +52,6 @@ class WalletViewModel @Inject constructor(
      *  source here as it is for Cold Storage's own tx-history screen. */
     private val addressHistoryService: AddressHistoryService,
     private val pushRegistrationManager: com.kachat.app.services.PushRegistrationManager,
-    private val onboardingGate: com.kachat.app.services.OnboardingGate,
     private val chatRepository: com.kachat.app.repository.ChatRepository,
     /** Typed-name resolution (.kachat only) - iOS NameServicesClient. */
     private val nameServices: com.kachat.app.services.NameServicesClient,
@@ -109,29 +108,6 @@ class WalletViewModel @Inject constructor(
 
     private val _hasWallet = MutableStateFlow(walletManager.hasWallet())
     val hasWallet: StateFlow<Boolean> = _hasWallet
-
-    // Armed whenever an account is added — both the create-a-new-wallet flow
-    // ([finishCreatingAccount]) and the import flow (`ImportWalletScreen`'s `onImported`)
-    // — so the main app shows the Welcome Guide automatically. The guide always appears on
-    // create/import regardless of the "show setup guides" setting (that toggle only gates the
-    // replayable guide entries in Settings). Also re-armed by the guide's own language step to
-    // restart it in the newly-picked language. Transient/in-memory only — the first composable to
-    // notice it is expected to call `consumePendingWelcomeGuide()` right after presenting the
-    // guide, so this is a one-shot signal, not a persisted flag.
-    private val _pendingWelcomeGuide = MutableStateFlow(false)
-    val pendingWelcomeGuide: StateFlow<Boolean> = _pendingWelcomeGuide
-
-    fun markPendingWelcomeGuide() {
-        _pendingWelcomeGuide.value = true
-        // The sync isn't held for the guide (iOS 824a30bb, owner 2026-11-26): the guide has no
-        // text field to slow down any more, so the first sync runs during it and sets up live
-        // updates and push from the start. Only what mustn't cover the guide waits for it.
-        onboardingGate.wizardShown()
-    }
-
-    fun consumePendingWelcomeGuide() {
-        _pendingWelcomeGuide.value = false
-    }
 
     private val _address = MutableStateFlow<String?>(null)
     val address: StateFlow<String?> = _address
@@ -2164,6 +2140,8 @@ class WalletViewModel @Inject constructor(
     private suspend fun firstAddressAndOwedDiscover(owner: String) {
         if (walletManager.isLoggedOut) return
         if (walletManager.hasNoSpendingState(owner)) walletManager.setOwesDiscover(owner, true)
+        // a chat-only account has none: owed until it's another kind (iOS 5.7)
+        if (com.kachat.app.services.ChatOnly.isOn) return
         val tipSource = runCatching { settings.kaPostsTipSourceIndex(owner).first() }.getOrNull()
         val firstUsed = withContext(Dispatchers.Default) {
             val cached = walletService.cachedSpendingAddressList().firstOrNull { it.index == 0 }
@@ -2218,7 +2196,8 @@ class WalletViewModel @Inject constructor(
         }
     }
 
-    fun logout() {
+    /** [keepingDrafts]: the same account signs straight back in ([changeKind]). */
+    fun logout(keepingDrafts: Boolean = false) {
         // Mirrors iOS's WalletManager.logout(): a logged-out device must stop receiving pushes
         // for the account, even though the wallet data stays on the device. Signing material is
         // captured synchronously, before the sign-out below: a signed-out account has no key
@@ -2237,7 +2216,7 @@ class WalletViewModel @Inject constructor(
             runCatching { com.kachat.app.services.KaPostsScheduledStore.cancelReminders(appContext, active) }
         }
         // Drafts are per account and go with a Log Out too (iOS 83806b3d `clearMessageDrafts`).
-        walletManager.getActiveAccount()?.address?.let { active ->
+        if (!keepingDrafts) walletManager.getActiveAccount()?.address?.let { active ->
             com.kachat.app.util.KaspaNetwork.accountAddressVariants(active).forEach { chatRepository.discardDrafts(it) }
         }
         // The in-app browser's cookies and site storage (Kasshi's session among them): none
@@ -2253,6 +2232,30 @@ class WalletViewModel @Inject constructor(
      *  account's tabs ([finishPendingAccountSwitch]). */
     private val _pendingAccountSwitch = MutableStateFlow<String?>(null)
     val pendingAccountSwitch: StateFlow<String?> = _pendingAccountSwitch.asStateFlow()
+
+    /** [address] was made on this phone since K opened ([WalletManager.createdThisLaunch]). */
+    fun wasCreatedThisLaunch(address: String): Boolean =
+        walletManager.createdThisLaunch?.let { com.kachat.app.util.KaspaNetwork.isSameAccount(it, address) } == true
+
+    /**
+     * Settings > Appearance's Account Type (iOS 5.7 `changeKind`, owner 2026-12-31): this account becomes another kind, by
+     * signing out and straight back in, so its tabs, chats, pushes and wallet all start as the new one. Nothing of it is
+     * deleted. Call on the activity's view model.
+     */
+    fun changeKind(kind: com.kachat.app.services.AccountKind) {
+        if (accountActionRunning() || _pendingAccountSwitch.value != null || walletManager.isLoggedOut) return
+        val address = walletManager.getActiveAccount()?.address ?: return
+        if (com.kachat.app.services.AccountKind.of(address) == kind) return
+        // never signed out of an account this phone couldn't sign back in to
+        if (!walletManager.hasKeysOnThisPhone(address)) {
+            com.kachat.app.ui.screens.IosToasts.show(appContext.getString(R.string.s57_unable_to_sign_in))
+            return
+        }
+        _pendingAccountSwitch.value = address
+        chatRepository.endEdits()
+        logout(keepingDrafts = true)
+        com.kachat.app.services.AccountKind.set(kind, address)
+    }
 
     /** Whether this phone holds [address]'s keys (iOS 8cb4c88e `hasKeysOnThisPhone`). */
     fun hasKeysOnThisPhone(address: String): Boolean = walletManager.hasKeysOnThisPhone(address)
@@ -2325,7 +2328,7 @@ class WalletViewModel @Inject constructor(
     /** A new account in one tap: 24 words, no passphrase, the next free default name. The seed
      *  phrase comes later, through Profile's backup card (iOS d063b897). */
     fun createAccountInOneTap(
-        /** Advanced > Create a Wallet-Only Account (iOS 5.6 `createAccount(kind:)`). */
+        /** The kind picked in the sign-in screen's pop-up (iOS 5.7 `createAccount(kind:)`). */
         kind: com.kachat.app.services.AccountKind = com.kachat.app.services.AccountKind.SOCIAL,
     ) {
         if (accountActionRunning()) return
@@ -2378,7 +2381,10 @@ class WalletViewModel @Inject constructor(
 
     /** Commits the pending new wallet with the chosen passphrase ("" = none), then logs in. The
      *  save happens before login() so the main shell sees a fully-persisted active account. */
-    fun commitCreatedWallet(passphrase: String) {
+    fun commitCreatedWallet(
+        passphrase: String,
+        kind: com.kachat.app.services.AccountKind = com.kachat.app.services.AccountKind.SOCIAL,
+    ) {
         // The words are dropped once committed or abandoned (AND-031): a second tap has nothing
         // to commit.
         val words = pendingMnemonicWords
@@ -2397,6 +2403,7 @@ class WalletViewModel @Inject constructor(
                             // nobody has seen these words yet: the backup is owed before the keys are saved
                             onBeforeSave = accountBackupStatus::markPending,
                             onSaveFailed = accountBackupStatus::markDone,
+                            kind = kind,
                         )
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2427,7 +2434,8 @@ class WalletViewModel @Inject constructor(
         _address.value = walletManager.getAddress()
         _accountName.value = walletManager.getAccountName()
         _accounts.value = walletManager.getAllAccounts()
-        markPendingWelcomeGuide()
+        // straight into K, with no guide (iOS 5.7, owner 2026-12-30); the starter tips wait for the next launch
+        com.kachat.app.ui.screens.StarterTips.heldThisLaunch = true
         login()
         refreshBalance()
     }
@@ -2616,22 +2624,13 @@ class WalletViewModel @Inject constructor(
         if (pendingMnemonicWords.isEmpty()) emptyList()
         else walletManager.importAddressesAtZero(pendingMnemonicWords, passphrase)
 
-    /** True while the CURRENT onboarding run is an import (not a create): an imported account isn't
-     *  new (its gift request step in the Welcome Guide). Mirrors iOS's `WalletManager.justImportedWallet`. */
-    private val _justImportedWallet = MutableStateFlow(false)
-    val justImportedWallet: StateFlow<Boolean> = _justImportedWallet.asStateFlow()
-
-    fun clearJustImportedWallet() {
-        _justImportedWallet.value = false
-    }
-
     /**
      * Validates the seed phrase up front (so a typo surfaces on the import screen, not after the
      * passphrase step) and stashes it for [commitImport]. Returns false and surfaces the error if
      * the mnemonic is invalid. The passphrase itself can't be validated — a wrong one just derives
      * a different, empty account — so it's only collected on the next screen.
      */
-    /** What the words being imported become on this phone (iOS 5.6 `ImportKindStep`); null: as it was. */
+    /** What the words being imported become on this phone, picked in the sign-in screen's pop-up; null: as it was. */
     private var pendingAccountKind: com.kachat.app.services.AccountKind? = null
 
     fun prepareImport(
@@ -2685,7 +2684,6 @@ class WalletViewModel @Inject constructor(
                     chattingAddressIndex = pendingImportChoice.index,
                     kind = pendingAccountKind,
                 )
-                _justImportedWallet.value = true
                 pendingMnemonicWords = emptyList()
                 // whoever imported it has the seed, and the six months start now
                 accountBackupStatus.markConfirmed(walletManager.getAddress())
@@ -2695,7 +2693,8 @@ class WalletViewModel @Inject constructor(
                 _accounts.value = walletManager.getAllAccounts()
                 refreshBalance()
                 _importWalletState.value = ImportWalletUiState(status = ImportWalletStatus.SUCCESS)
-                markPendingWelcomeGuide()
+                // the starter tips wait for the next launch (iOS 5.7): straight into K, with no guide
+                com.kachat.app.ui.screens.StarterTips.heldThisLaunch = true
                 login()
 
                 // The account's profile (avatar, banner, bio, Linktree), saved from any device,
@@ -2712,6 +2711,13 @@ class WalletViewModel @Inject constructor(
                             }
                         }
                     }
+                }
+
+                // A chat-only account has only its Chatting Address: on another kind, its other addresses and what another
+                // wallet left on these words are looked for then (iOS 5.7, audit 2026-12-31-2 L)
+                if (com.kachat.app.services.ChatOnly.isOn) {
+                    walletManager.getActiveAccount()?.address?.let { otherWallet.owe(it) }
+                    return@launch
                 }
 
                 // what the wallet the words came from left on addresses K never uses, to offer it (iOS 79dc29e8)
@@ -3120,39 +3126,6 @@ class WalletViewModel @Inject constructor(
 
     fun setBiometricSpendingKeyEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setBiometricSpendingKeyEnabled(enabled) }
-    }
-
-    /** True while an auto-presented onboarding run (create or import) hasn't reached the wizard's
-     *  Finish — MainShell re-presents the FULL guide at next launch until it does. null while
-     *  DataStore loads (don't re-present on an unknown value). */
-    val onboardingWizardPending: StateFlow<Boolean?> = settings.onboardingWizardPending
-        .map { it as Boolean? }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
-
-    /** Stamped when the guide auto-presents for an onboarding run. */
-    fun markOnboardingWizardPending() {
-        viewModelScope.launch { settings.markOnboardingWizardPending() }
-    }
-
-    /** Only the wizard's Finish button clears the marker. */
-    fun clearOnboardingWizardPending() {
-        viewModelScope.launch { settings.clearOnboardingWizardPending() }
-    }
-
-    /**
-     * Settings > Customization — whether the "Setup Guide" re-entry points (the Profile screen's
-     * "Welcome Guide" row, the "Edit KNS Profile" screen's "Setup Guide" section) are shown.
-     * Scoped to the currently active account's address (see [AppSettingsRepository.showSetupGuides]),
-     * so it re-derives whenever [address] changes rather than sticking to whichever account was
-     * active when this StateFlow was first collected.
-     */
-    val showSetupGuides: StateFlow<Boolean> = address
-        .flatMapLatest { addr -> if (addr != null) settings.showSetupGuides(addr) else flowOf(true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), true)
-
-    fun setShowSetupGuides(enabled: Boolean) {
-        val addr = _address.value ?: return
-        viewModelScope.launch { settings.setShowSetupGuides(addr, enabled) }
     }
 }
 

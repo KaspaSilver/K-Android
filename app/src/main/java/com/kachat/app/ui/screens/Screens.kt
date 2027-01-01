@@ -317,6 +317,7 @@ fun ChatThreadScreen(
     val editsFlow = remember(contactId) { chatViewModel.getEdits(contactId) }
     val edits by editsFlow.collectAsStateWhileStarted(initial = emptyList())
     val editsByTxId = remember(edits) { edits.associateBy { it.targetTxId } }
+    val outgoingEdits by com.kachat.app.services.OutgoingEdits.shared.state.collectAsState()
     // The one ChatViewModel serves every chat: an edit, reply or staged photo started in another
     // chat is never shown or sent here.
     val anyEditingMessage by chatViewModel.editingMessage.collectAsState()
@@ -1612,12 +1613,12 @@ fun ChatThreadScreen(
                                     onOpen = {
                                         chatFocusManager.clearFocus()
                                         if (!isBotChat) {
-                                            lookUpDollarBalances()
+                                            if (!com.kachat.app.services.ChatOnly.isOn) lookUpDollarBalances()
                                             // the Kaspa row's figure, read at most every 30 s (iOS 7d3fc478 `lookUpKaspaTotal`,
                                             // audit 2026-12-08 L17)
                                             if (walletViewModel.claimPlusPanelKaspaRead()) {
                                                 walletViewModel.refreshBalance()
-                                                walletViewModel.refreshSpendingAddress()
+                                                if (!com.kachat.app.services.ChatOnly.isOn) walletViewModel.refreshSpendingAddress()
                                             }
                                         }
                                     },
@@ -1648,7 +1649,8 @@ fun ChatThreadScreen(
                                                     stringResource(R.string.a7dchat_send_kaspa_kusdt_or_gift),
                                                     image = R.drawable.ic_kaspa_logo,
                                                     // the Kaspa and kUSDT logos together (iOS 7d3fc478 `showsAssetLogos`)
-                                                    leading = { com.kachat.app.ui.screens.tokens.KaspaAndKusdtLogos() },
+                                                    // a chat-only account sends Kaspa alone (iOS 5.7)
+                                                    leading = if (com.kachat.app.services.ChatOnly.isOn) null else ({ com.kachat.app.ui.screens.tokens.KaspaAndKusdtLogos() }),
                                                     next = listOf(
                                                         com.kachat.app.ui.components.FloatingActionItem(
                                                             stringResource(R.string.kaspa),
@@ -1666,12 +1668,12 @@ fun ChatThreadScreen(
                                                             feeSpeeds.close()
                                                             openPaymentSheet()
                                                         },
-                                                    ) + com.kachat.app.ui.screens.tokens.dollarTokenItems(onPick = { token ->
+                                                    ) + (if (com.kachat.app.services.ChatOnly.isOn) emptyList() else com.kachat.app.ui.screens.tokens.dollarTokenItems(onPick = { token ->
                                                         // its steps in the panel, then a card in the composer (iOS 7d3fc478
                                                         // `openTokenPanel`): never while kUSDT is going out here
                                                         feeSpeeds.close()
                                                         openTokenPanel(token)
-                                                    }) + listOf(
+                                                    })) + listOf(
                                                         com.kachat.app.ui.components.FloatingActionItem(
                                                             stringResource(R.string.linksbb_kaspa_gift),
                                                             com.kachat.app.ui.theme.IosSymbols.GiftFill,
@@ -2147,9 +2149,17 @@ fun ChatThreadScreen(
                         // An edited message reads with its newest text; the row itself is untouched.
                         val editForRow = editsByTxId[msg.id]
                         @Suppress("NAME_SHADOWING")
-                        val msg = remember(msg, editForRow) {
-                            if (editForRow == null) msg
-                            else msg.copy(plaintextBody = com.kachat.app.util.MessageEdit.apply(editForRow.text, msg.plaintextBody))
+                        // a failed edit says Failed on the message as it still reads, and Retry sends the edit again (iOS
+                        // 5.7, audit 2026-12-31 M1)
+                        val failedEdit = outgoingEdits.failed[msg.id]
+                        val editStatus = com.kachat.app.services.OutgoingEdits.rowStatus(editForRow, failedEdit)
+                        val msg = remember(msg, editForRow, editStatus) {
+                            if (editForRow == null && editStatus == null) msg
+                            else msg.copy(
+                                plaintextBody = editForRow?.let { com.kachat.app.util.MessageEdit.apply(it.text, msg.plaintextBody) }
+                                    ?: msg.plaintextBody,
+                                deliveryStatus = editStatus ?: msg.deliveryStatus,
+                            )
                         }
                         val chessEnvelopeForRow = remember(msg.plaintextBody) {
                             com.kachat.app.util.ChessMessage.parseOrNull(
@@ -2236,6 +2246,9 @@ fun ChatThreadScreen(
                                     // never while a payment or kUSDT is going out (iOS 7d3fc478, audit 2026-12-08-2 H1)
                                     if (paymentSending || isSendingToken) {
                                         // nothing: Retry again once it's out
+                                    } else if (failedEdit != null) {
+                                        // the edit again, never the message itself, which went out long ago
+                                        chatViewModel.sendEdit(contactId, msg, failedEdit) { reason -> IosToasts.error(reason) }
                                     } else if (partGroupForRow != null) {
                                         // A long voice note's Retry resends only its failed parts, in order.
                                         chatViewModel.retryFailedParts(partGroupForRow.failedOutgoingParts) { chatViewModel.reportSendFailure(contactId, it) }
@@ -2259,7 +2272,8 @@ fun ChatThreadScreen(
                                 // photo, voice note, chess move or payment (iOS's
                                 // MessageEditCodec.isEditable gate, same conditions).
                                 onEdit = if (msg.direction == "sent" && msg.type == MessageProtocol.TYPE_COMM &&
-                                    msg.deliveryStatus == "sent" && com.kachat.app.util.MessageEdit.isEditable(msg.plaintextBody)) {
+                                    (msg.deliveryStatus == "sent" || editStatus != null) &&
+                                    com.kachat.app.util.MessageEdit.isEditable(msg.plaintextBody)) {
                                     {
                                         // Send would pay what's staged, the edit as its memo: its card goes first (iOS
                                         // 38e3570e, audit 2026-12-28)
@@ -4302,11 +4316,13 @@ fun AudioBubble(voiceContent: VoiceMessageContent, isSent: Boolean, onLongPress:
     LaunchedEffect(playbackKey) {
         if (mediaPlayer != null) return@LaunchedEffect
         val length = withContext(Dispatchers.Default) {
-            com.kachat.app.util.VoiceNoteDurationCache.durationMs("one:$playbackKey") {
-                runCatching {
-                    val bytes = android.util.Base64.decode(VoiceMessage.base64Payload(voiceContent), android.util.Base64.DEFAULT)
-                    com.kachat.app.util.WebMOpusPartsDecoder.durationMs(listOf(bytes))
-                }.getOrDefault(0L)
+            com.kachat.app.util.VoiceNoteReading.run {
+                com.kachat.app.util.VoiceNoteDurationCache.durationMs("one:$playbackKey") {
+                    runCatching {
+                        val bytes = android.util.Base64.decode(VoiceMessage.base64Payload(voiceContent), android.util.Base64.DEFAULT)
+                        com.kachat.app.util.WebMOpusPartsDecoder.durationMs(listOf(bytes))
+                    }.getOrDefault(0L)
+                }
             }
         }
         if (mediaPlayer == null && length > 0) durationMs = length.toInt()
@@ -6328,6 +6344,9 @@ fun SpendingAddressSendFlow(
     // Where the Kaspa leaves from (the From step, iOS 6333dd3): the chatting address by default.
     // Compound UTXOs has no From - it merges [fromAddress] ([spendingIndex]) itself.
     var source by remember { mutableStateOf<SendSource>(lockedSource ?: SendSource.Chatting) }
+    /** The one address it can leave from: the one it was opened for, or a chat-only account's Chatting Address, its only one
+     *  (iOS 5.7 `onlySource`, owner 2026-12-31). No From step then. */
+    val onlySource: SendSource? = lockedSource ?: SendSource.Chatting.takeIf { com.kachat.app.services.ChatOnly.isOn && rule == null }
     /** The From step's Choose an Address is on (its list shows), before or after a pick. */
     var choosingFrom by remember { mutableStateOf(false) }
     /** The From addresses ticked ([allowsSeveral]): one is [source], two or more a Multi Send (iOS 01fb2214, owner
@@ -6339,7 +6358,7 @@ fun SpendingAddressSendFlow(
     var multiPlan by remember { mutableStateOf<com.kachat.app.util.MultiSendPlan?>(null) }
     /** From can be several addresses: a plain send, wherever it goes (iOS `allowsSeveral`). */
     val allowsSeveral = rule == null && !isGift && !isCompoundMode && !isSwapDeposit && !isForInvites && !recipientIsFixed &&
-        !inlineChat && siteHost == null && lockedSource == null && activeRequest == null && paymentRequest == null
+        !inlineChat && siteHost == null && onlySource == null && activeRequest == null && paymentRequest == null
     /** Two addresses or more: one transaction spends from them all (Multi Send). One is an ordinary send from it. */
     val isMulti = allowsSeveral && picks.size > 1
     /** One address ticked is the send's [source]; with several, [source] is out of it. */
@@ -7094,11 +7113,11 @@ fun SpendingAddressSendFlow(
     /** The step a send opens on: Compound UTXOs and a website's send straight to the Review (its
      *  recipient and amount are set), a payment request or a pre-filled recipient to From (or
      *  Amount, when From is fixed). */
-    val afterRecipient = if (lockedSource == null && rule == null) SendKaspaStep.FROM else SendKaspaStep.AMOUNT
+    val afterRecipient = if (onlySource == null && rule == null) SendKaspaStep.FROM else SendKaspaStep.AMOUNT
     val initialStep = when {
         isCompoundMode || siteHost != null || isSwapDeposit -> SendKaspaStep.REVIEW
         // a gift starts on where it comes from, then the amount (iOS 5cea3c5d, owner 2026-12-06)
-        isGift -> SendKaspaStep.FROM
+        isGift -> if (onlySource == null) SendKaspaStep.FROM else SendKaspaStep.AMOUNT
         paymentRequest != null || prefillAddress != null -> afterRecipient
         else -> SendKaspaStep.RECIPIENT
     }
@@ -7116,8 +7135,8 @@ fun SpendingAddressSendFlow(
         SendKaspaStep.FROM -> if (isGift) (if (giftAmountSeen) SendKaspaStep.AMOUNT else null)
             else if (paymentRequest != null || recipientIsFixed) null else SendKaspaStep.RECIPIENT
         SendKaspaStep.AMOUNT -> when {
-            isGift -> SendKaspaStep.FROM
-            lockedSource == null && rule == null -> SendKaspaStep.FROM
+            isGift -> if (onlySource == null) SendKaspaStep.FROM else null
+            onlySource == null && rule == null -> SendKaspaStep.FROM
             isCompoundMode || paymentRequest != null -> null
             else -> SendKaspaStep.RECIPIENT
         }
@@ -7256,7 +7275,7 @@ fun SpendingAddressSendFlow(
     val stepToLabel = stringResource(R.string.to)
     // To's Your Other Addresses (iOS 47463893, owner 2026-12-17): its dropdown, the addresses in it, and a fresh one
     // a vault's send lists them too (iOS loads them whatever the rule)
-    val ownEntries = if (currentStep == SendKaspaStep.RECIPIENT && !isCompoundMode && !isGift) rememberOwnAddressEntries(viewModel) else emptyList()
+    val ownEntries = if (currentStep == SendKaspaStep.RECIPIENT && !isCompoundMode && !isGift && !com.kachat.app.services.ChatOnly.isOn) rememberOwnAddressEntries(viewModel) else emptyList()
     val knownChattingForOwn by viewModel.knownChattingSompi.collectAsState()
     val pickFresh: () -> Unit = fresh@{
         if (isFindingOwn) return@fresh
@@ -7341,7 +7360,7 @@ fun SpendingAddressSendFlow(
                         focusOnAppear = true,
                         // Send Kaspa's own addresses (iOS 47463893): not where the recipient is fixed, a gift or Compound
                         // a vault's send has it too (iOS ContactsView `recipientStep` passes it whatever the rule)
-                        ownMenu = if (isCompoundMode || isGift || recipientIsFixed || siteHost != null || isSwapDeposit) null else ownMenu,
+                        ownMenu = if (com.kachat.app.services.ChatOnly.isOn || isCompoundMode || isGift || recipientIsFixed || siteHost != null || isSwapDeposit) null else ownMenu,
                         ownChoices = { ownChoices },
                         isFindingOwn = isFindingOwn,
                     )
@@ -9178,8 +9197,9 @@ private fun AddressReceiveSendBar(
             .padding(bottom = LocalDockInset.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        AddressBarCapsule(Icons.Default.QrCode, stringResource(R.string.receive), FontWeight.SemiBold, receiveEnabled, onReceive, Modifier.weight(1f))
+        // Send on the left, Receive on the right, as everywhere (iOS 5.7)
         AddressBarCapsule(null, stringResource(R.string.send), FontWeight.Bold, sendEnabled, onSend, Modifier.weight(1f))
+        AddressBarCapsule(Icons.Default.QrCode, stringResource(R.string.receive), FontWeight.SemiBold, receiveEnabled, onReceive, Modifier.weight(1f))
     }
 }
 
@@ -9593,10 +9613,12 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
             )
         }
     ) { padding ->
+        // it scrolls: 24 words on a small phone, with a passphrase or large text, ran off the bottom (iOS 5.7, audit 2026-12-31)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -9657,13 +9679,18 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(24.dp))
 
             if (!revealed) {
                 Column(
                     modifier = Modifier
+                        .fillMaxWidth()
+                        // a fill and an edge of its own, as the words have
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(IosTertiaryFill())
+                        .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(12.dp))
                         .clickable { revealed = true }
-                        .padding(32.dp),
+                        .padding(60.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
@@ -9742,7 +9769,7 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(24.dp))
 
             if (revealed) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -9888,6 +9915,8 @@ fun SettingsScreen(
     var showResyncScopeDialog by remember { mutableStateOf(false) }
     /** A wallet-only account (iOS 5.6): no chats, posts or anything social here, and what Profile had. */
     val walletOnly by com.kachat.app.services.WalletOnly.on.collectAsState()
+    /** Everything in K (iOS 5.7 `isWhole`): a chat-only account has no Posts, Kaspa Hub or bell. */
+    val isWhole = com.kachat.app.services.AccountKind.flow.collectAsState().value == com.kachat.app.services.AccountKind.SOCIAL
 
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
@@ -10098,7 +10127,6 @@ fun SettingsScreen(
             if (sectionKey == "help") {
                 // Help & About (iOS a512e744 `HelpAndAboutPage`): the guides, then About.
                 HelpGuidesSection(
-                    onWelcomeGuide = { navController.navigate("welcome_guide") },
                     onKachatNamesGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KACHAT_NAMES_GUIDE) },
                     onKusdtGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.TOKEN_GUIDE) },
                     onQuantumSafeChats = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.QUANTUM_SAFE_CHATS) },
@@ -10128,20 +10156,24 @@ fun SettingsScreen(
                     }
                     // The number on Profile's dock icon (iOS 09c9e601, owner 2026-11-28): off for
                     // those who'd rather not see it. The bell on Profile still counts.
-                    SettingsDivider()
-                    val showProfileBadge by com.kachat.app.ui.DockLayout.profileBadgeShown.collectAsState()
-                    SettingsSwitchItem(stringResource(R.string.hub09c_show_profile_badge), showProfileBadge) { shown ->
-                        com.kachat.app.ui.DockLayout.setProfileBadgeShown(shown)
+                    if (isWhole) {
+                        SettingsDivider()
+                        val showProfileBadge by com.kachat.app.ui.DockLayout.profileBadgeShown.collectAsState()
+                        SettingsSwitchItem(stringResource(R.string.hub09c_show_profile_badge), showProfileBadge) { shown ->
+                            com.kachat.app.ui.DockLayout.setProfileBadgeShown(shown)
+                        }
                     }
                     }
                 }
                 // Which sections Kaspa Hub's menu lists, and their order (iOS 09c9e601, owner
                 // 2026-11-28).
-                if (!walletOnly) {
+                if (isWhole) {
                 SettingsFormSection(title = null, footer = stringResource(R.string.hub09c_choose_footer)) {
                     KaspaHubSettingsRow(onClick = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KASPA_HUB) })
                 }
                 }
+                // All Features with both off (iOS 5.7, owner 2026-12-31)
+                AccountTypeSection(onSwitch = { walletViewModel.changeKind(it) })
             }
 
             if (sectionKey == "advanced") {
@@ -10230,7 +10262,8 @@ fun SettingsScreen(
                 SoundNotificationSection(settingsViewModel)
                 WalletNotificationSection(settingsViewModel)
                 // Posts' kinds (iOS 148a5331); public chats keep their own bells, in each room.
-                PostsNotificationSection()
+                // not on an account with no Posts (iOS 5.7 `KaPostsFeature.isEnabled`)
+                if (isWhole) PostsNotificationSection()
             }
 
             if (sectionKey == "chats") {
@@ -10252,7 +10285,7 @@ fun SettingsScreen(
                 // What Tip sends, the same in Posts and in a 1:1 chat's + (owner's call, iOS 518fdc8c;
                 // here from Customization, iOS a512e744).
                 var showTippingSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                SettingsFormSection(title = null, footer = stringResource(R.string.shell54_tipping_footer)) {
+                if (isWhole) SettingsFormSection(title = null, footer = stringResource(R.string.shell54_tipping_footer)) {
                     SettingsNavigationItem(stringResource(R.string.kpui_tipping), com.kachat.app.ui.theme.IosSymbols.Gift, onClick = { showTippingSettings = true })
                 }
                 if (showTippingSettings) {
@@ -10439,7 +10472,7 @@ fun SettingsScreen(
 private fun settingsSectionTitle(sectionKey: String): String = when (sectionKey) {
     "account" -> stringResource(R.string.a51settings_account)
     "notifications" -> stringResource(R.string.notifications)
-    "chats" -> stringResource(R.string.a51settings_chats_and_posts)
+    "chats" -> stringResource(if (com.kachat.app.services.AccountKind.isWhole) R.string.a51settings_chats_and_posts else R.string.chats)
     "appearance" -> stringResource(R.string.appearance)
     "storage" -> stringResource(R.string.storage)
     "advanced" -> stringResource(R.string.a51settings_advanced)
@@ -11523,9 +11556,9 @@ fun ConnectionStatusScreen(
         ConnStatus.DISCONNECTED -> stringResource(R.string.disconnected)
     }
     val poolHealthText = when (status) {
-        ConnStatus.CONNECTED -> stringResource(R.string.healthy)
+        ConnStatus.CONNECTED -> stringResource(R.string.s57_healthy)
         ConnStatus.DEGRADED -> stringResource(R.string.degraded)
-        ConnStatus.DISCONNECTED -> stringResource(R.string.unhealthy)
+        ConnStatus.DISCONNECTED -> stringResource(R.string.s57_critical)
     }
     // "Verified" = currently reachable at all (Active or Suspect), a broader real count
     // than "Active" (Active additionally requires being in-sync and not recently failing).
@@ -11946,6 +11979,8 @@ private fun WalletNotificationSection(viewModel: SettingsViewModel) {
         SettingsSwitchItem(stringResource(R.string.address_activity), addressActivityEnabled) {
             viewModel.setAddressActivityNotificationsEnabled(it)
         }
+        // a chat-only account has no other addresses (iOS 5.7)
+        if (com.kachat.app.services.ChatOnly.isOn) return@SettingsFormSection
         SettingsDivider()
         // This account's own switch: the spending addresses' receives, not every address the
         // wallet watches. Off while Address Activity is off.
@@ -12493,8 +12528,8 @@ fun ConnectionSettingsScreen(
             // room, and every room and KaPost follow this indexer (iOS 148a5331).
             SettingsFormSection(
                 title = stringResource(R.string.message_indexer),
-                // a wallet-only account reads none of them (iOS 5.6)
-                footer = if (com.kachat.app.services.WalletOnly.on.collectAsState().value) null else stringResource(R.string.shell_message_indexer_footer),
+                // only an account with all of them reads them (iOS 5.7)
+                footer = if (com.kachat.app.services.AccountKind.flow.collectAsState().value != com.kachat.app.services.AccountKind.SOCIAL) null else stringResource(R.string.shell_message_indexer_footer),
             ) {
                 ConnectionUrlField(
                     stringResource(R.string.indexer_url), indexerField, { indexerField = it },
@@ -12626,19 +12661,32 @@ fun ActiveNodeRow(node: NodeInfo) {
             }
             Spacer(Modifier.width(8.dp))
             Box(modifier = Modifier.background(Color(0xFF1E3A1E), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text(node.status, color = Color(node.color), fontSize = 10.sp, maxLines = 1)
+                Text(nodeWord(node.status), color = Color(node.color), fontSize = 10.sp, maxLines = 1)
             }
         }
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Row {
-                Text(node.type, color = Color(0xFF2196F3), fontSize = 10.sp)
+                Text(nodeWord(node.type), color = Color(0xFF2196F3), fontSize = 10.sp)
                 Spacer(Modifier.width(8.dp))
                 Text(node.latency, color = LocalAppColors.current.warning, fontSize = 10.sp)
             }
             Text(stringResource(R.string.daa, node.daaScore), color = LocalAppColors.current.textSecondary, fontSize = 10.sp)
         }
     }
+}
+
+/** A node's state or where it came from, in the app's language (iOS 5.7); one with no words of its own as it is. */
+@Composable
+private fun nodeWord(word: String): String = when (word) {
+    "Active" -> stringResource(R.string.s57_active)
+    "Candidate" -> stringResource(R.string.s57_candidate)
+    "Suspect" -> stringResource(R.string.s57_suspect)
+    "Quarantined" -> stringResource(R.string.s57_quarantined)
+    "Seed" -> stringResource(R.string.s57_seed)
+    "Discovered" -> stringResource(R.string.s57_discovered)
+    "Manual" -> stringResource(R.string.s57_manual)
+    else -> word
 }
 
 @Composable
@@ -12668,7 +12716,7 @@ fun AllNodeRow(node: NodeInfo) {
             Text(node.latency, color = LocalAppColors.current.warning, fontSize = 10.sp)
             Spacer(Modifier.width(8.dp))
             Box(modifier = Modifier.background(Color(0x33FF3B30), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text(node.status, color = Color(node.color), fontSize = 10.sp, maxLines = 1)
+                Text(nodeWord(node.status), color = Color(node.color), fontSize = 10.sp, maxLines = 1)
             }
         }
     }
@@ -12710,7 +12758,7 @@ fun ChattingAddressQrPage(
             balanceLine = if (showsBalance) balanceSompi?.let { KaspaUnit.groupedAmount(it) } else null,
             privacyNote = ReceiveNotes.chattingAddress(),
             notes = listOf(
-                ReceiveNotes.kaspaAndKusdt(),
+                ReceiveNotes.ownAddress(),
                 ReceiveNote(ReceiveNote.Kind.INFO, com.kachat.app.services.accountString(R.string.names54_qr_chatting_address_subtitle)),
             ),
             icon = { KaspaLogoIcon() },

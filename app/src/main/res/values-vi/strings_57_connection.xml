@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">Tốt</string>
+    <string name="s57_critical">Nghiêm trọng</string>
+    <string name="s57_active">Đang hoạt động</string>
+    <string name="s57_candidate">Ứng viên</string>
+    <string name="s57_suspect">Đáng ngờ</string>
+    <string name="s57_quarantined">Bị cách ly</string>
+    <string name="s57_seed">Khởi đầu</string>
+    <string name="s57_discovered">Đã tìm thấy</string>
+    <string name="s57_manual">Thủ công</string>
+    <string name="s57_utxo_selected_one">Đã chọn 1 UTXO</string>
+    <string name="s57_utxos_selected">Đã chọn %1$d UTXO</string>
+    <string name="s57_no_hidden_users">Không có người dùng bị ẩn trong #%1$s. Nhấn vào ảnh của ai đó để ẩn họ.</string>
+    <string name="s57_photo_unreadable">Không thể tải ảnh đó. Vui lòng thử ảnh khác.</string>
+</resources>

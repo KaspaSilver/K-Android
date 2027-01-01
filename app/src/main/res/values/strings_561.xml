@@ -37,7 +37,6 @@
     <string name="s561_move_where">Where should this Kaspa go?</string>
     <string name="s561_move_note">Someone else sent this here. It isn\'t a withdrawal of yours, and it\'s yours to move.</string>
     <string name="s561_tap_to_view_profile">Tap to view profile</string>
-    <string name="s561_guide_help_note">Choose your language and currency.</string>
     <string name="s561_usernames_guide">Usernames Guide</string>
     <string name="s561_usernames_guide_note">Claim a username, make it yours, and keep it.</string>
     <string name="s561_back_up_first">To back it up first, sign in to it and tap Back Up Now.</string>

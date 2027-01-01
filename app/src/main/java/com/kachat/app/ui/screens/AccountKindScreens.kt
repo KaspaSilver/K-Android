@@ -1,5 +1,7 @@
 package com.kachat.app.ui.screens
 
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,11 +83,44 @@ internal fun SignInPageButton(
     }
 }
 
-/** On a saved account that's the wallet alone (iOS 5.6 `WalletOnlyTag`). */
+/** A kind's icon, as its rows and switches show it (iOS 5.7 `AccountKind.icon`). */
+internal val com.kachat.app.services.AccountKind.icon: ImageVector
+    get() = when (this) {
+        com.kachat.app.services.AccountKind.SOCIAL -> com.kachat.app.ui.theme.IosSymbols.SquareGrid2x2
+        com.kachat.app.services.AccountKind.CHAT_ONLY -> com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight
+        com.kachat.app.services.AccountKind.WALLET_ONLY -> com.kachat.app.ui.theme.IosSymbols.WalletPass
+    }
+
+/**
+ * "What kind of account?" (iOS 5.7 `kindChoices`, owner 2026-12-31): the three kinds, All Features first, then Cancel. Asked
+ * by Create New Account, Import Existing Account and Create with a Passphrase. Drawn while [isUp].
+ */
 @Composable
-fun WalletOnlyTag(modifier: Modifier = Modifier) {
+internal fun AccountKindQuestion(
+    isUp: Boolean,
+    title: String,
+    note: String,
+    onDone: () -> Unit,
+    onPick: (com.kachat.app.services.AccountKind) -> Unit,
+) {
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (isUp) com.kachat.app.ui.components.PanelMenu.Question(title, note) else null,
+        choices = com.kachat.app.services.AccountKind.entries.map { kind ->
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(kind.titleRes), kind.icon, hint = stringResource(kind.summaryRes), showsHint = true,
+            ) { onPick(kind) }
+        } + com.kachat.app.ui.components.FloatingActionItem(
+            stringResource(R.string.cancel), androidx.compose.material.icons.Icons.Default.Close, startsGroup = true,
+        ) {},
+        onDone = onDone,
+    )
+}
+
+/** On a saved account that isn't All Features: which kind it is (iOS 5.7 `AccountKindTag`). */
+@Composable
+fun AccountKindTag(kind: com.kachat.app.services.AccountKind, modifier: Modifier = Modifier) {
     Text(
-        text = stringResource(R.string.wo56_wallet_only_tag),
+        text = stringResource(kind.titleRes),
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         color = KaspaTeal,
@@ -200,3 +235,93 @@ private fun Modifier.androidx_semantics(label: String, value: String): Modifier 
         contentDescription = label
         stateDescription = value
     })
+
+/**
+ * Settings > Appearance > Account Type (iOS 5.7, owner 2026-12-31): All Features with both off. Each switch asks first
+ * ("Switch to Chat Only?"), showing the answer being asked about, and goes back on Cancel. [onSwitch]: sign out and straight
+ * back in as that kind ([WalletViewModel.changeKind]).
+ */
+@Composable
+internal fun AccountTypeSection(onSwitch: (com.kachat.app.services.AccountKind) -> Unit) {
+    val current by com.kachat.app.services.AccountKind.flow.collectAsState()
+    var asked by remember { mutableStateOf<com.kachat.app.services.AccountKind?>(null) }
+    val shown = asked ?: current
+    SettingsFormSection(title = stringResource(R.string.s57_account_type), footer = stringResource(R.string.s57_account_type_footer)) {
+        listOf(com.kachat.app.services.AccountKind.CHAT_ONLY, com.kachat.app.services.AccountKind.WALLET_ONLY).forEachIndexed { index, kind ->
+            if (index > 0) SettingsDivider(inset = IosRowTextInset)
+            SettingsSwitchItem(stringResource(kind.titleRes), checked = shown == kind, icon = kind.icon) { on ->
+                asked = if (on) kind else com.kachat.app.services.AccountKind.SOCIAL
+            }
+        }
+    }
+    val question = asked
+    com.kachat.app.ui.components.PanelQuestion(
+        question = question?.let {
+            com.kachat.app.ui.components.PanelMenu.Question(
+                stringResource(R.string.s57_switch_to, stringResource(it.titleRes)), stringResource(it.switchNoteRes),
+            )
+        },
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.s57_switch), (question ?: com.kachat.app.services.AccountKind.SOCIAL).icon,
+            ) { question?.let(onSwitch) },
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.cancel), androidx.compose.material.icons.Icons.Default.Close, startsGroup = true,
+            ) {},
+        ),
+        onDone = { asked = null },
+    )
+}
+
+/**
+ * A chat-only account's Profile, where the posts would be (iOS 5.7 `ChatOnlyProfileCards`, owner 2026-12-31): its Chatting
+ * Address with what it holds, its Kaspa Gifts and its usernames, on Wallet's squares. It has no Wallet tab.
+ */
+@Composable
+internal fun ChatOnlyProfileCards(
+    viewModel: WalletViewModel,
+    navController: androidx.navigation.NavController,
+    gifts: com.kachat.app.viewmodels.KaspaGiftViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+    expiredNamesVm: KachatExpiredNamesViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+) {
+    val address by viewModel.address.collectAsState()
+    val balance by viewModel.knownChattingSompi.collectAsState()
+    val given by gifts.manager.given.collectAsState()
+    val states by gifts.manager.states.collectAsState()
+    val expired by expiredNamesVm.model.expired.collectAsState()
+    val revision by viewModel.kachatRegistryRevision.collectAsState()
+    var ownedCount by remember(address) { mutableIntStateOf(0) }
+    // reloads whenever the registry moves (a name bought, renewed or transferred lands)
+    LaunchedEffect(address, revision) { address?.let { owner -> viewModel.watchKachatOwnedCount(owner) { ownedCount = it } } }
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (address != null) WalletSquare(
+            title = com.kachat.app.services.accountString(R.string.chatting_address),
+            icon = com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill,
+            detail = balance?.let { "${com.kachat.app.util.KaspaUnit.plain(it)} ${com.kachat.app.util.KaspaUnit.symbol}" } ?: "--",
+            onClick = { navController.navigate("identity_address_detail?sends=true") { launchSingleTop = true } },
+            modifier = Modifier.fillMaxWidth().height(116.dp),
+        )
+        Row(Modifier.fillMaxWidth().height(116.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // what the gifts nobody has opened yet hold
+            val locked = com.kachat.app.services.covenants.KaspaGiftManager.lockedSompi(given, states)
+            WalletSquare(
+                title = stringResource(R.string.covuibb_kaspa_gifts),
+                icon = com.kachat.app.ui.theme.IosSymbols.GiftFill,
+                detail = "${com.kachat.app.util.KaspaUnit.plain(locked)} ${com.kachat.app.util.KaspaUnit.symbol}",
+                onClick = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) { launchSingleTop = true } },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            WalletSquare(
+                title = stringResource(R.string.names54_your_usernames),
+                icon = androidx.compose.material.icons.Icons.Filled.AlternateEmail,
+                detail = "${com.kachat.app.services.kachatnames.KachatExpiredNamesModel.usernamesCount(ownedCount, expired.size)}",
+                onClick = { navController.navigate("kns_domains") { launchSingleTop = true } },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                badge = if (expired.isNotEmpty()) ({ KachatExpiredCountPill(expired.size) }) else null,
+            )
+        }
+    }
+}

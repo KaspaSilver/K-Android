@@ -316,7 +316,13 @@ class OtherWalletFinder @Inject constructor(
         scope.launch { look(asks = true) }
     }
 
+    /** Owed until the account is another kind: nowhere to move it on a chat-only account (iOS 5.7 `owe`). */
+    fun owe(owner: String) {
+        prefs.edit().putBoolean(owedKey(owner), true).apply()
+    }
+
     fun resumeOwedLook() {
+        if (com.kachat.app.services.ChatOnly.isOn) return
         scope.launch {
             changedTo(signedIn())
             val owner = account ?: return@launch

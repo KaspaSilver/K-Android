@@ -37,7 +37,6 @@
     <string name="s561_move_where">这笔 Kaspa 要去哪里？</string>
     <string name="s561_move_note">这是别人发到这里的。它不是你的提取，你可以把它转走。</string>
     <string name="s561_tap_to_view_profile">点按查看个人资料</string>
-    <string name="s561_guide_help_note">选择你的语言和货币。</string>
     <string name="s561_usernames_guide">用户名指南</string>
     <string name="s561_usernames_guide_note">认领一个用户名，让它属于你并保留它。</string>
     <string name="s561_back_up_first">要先备份，请登录该账户并点按“立即备份”。</string>

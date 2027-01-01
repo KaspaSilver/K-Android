@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Créer un fil</string>
+    <string name="s57_edit_time_over">Une publication peut être modifiée pendant deux heures, et elles sont passées pour celle-ci. Votre texte est dans les brouillons.</string>
+    <string name="s57_text_in_drafts">Votre texte est dans les brouillons.</string>
+</resources>

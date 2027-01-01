@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa движется в вашем хранилище с задержкой</string>
+    <string name="s57_moving_body">Это сделано не на этом телефоне. Это не вы? Используйте «Спасти на безопасный адрес» с фразой восстановления в Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Некоторые Хранилища с задержкой не удалось прочитать</string>
+    <string name="s57_unread_body">K нашёл резервную копию большего числа хранилищ с задержкой, чем смог восстановить: части нет в сети. Если они ещё есть на другом телефоне, пользуйтесь ими там.</string>
+    <string name="s57_limit_at_most">Срок не больше 2 лет.</string>
+    <string name="s57_point_limit">Выберите срок от 1 месяца до 2 лет. Пока он не закончится, Kaspa нельзя потратить.</string>
+</resources>

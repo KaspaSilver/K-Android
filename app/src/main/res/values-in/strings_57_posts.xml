@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Buat utas</string>
+    <string name="s57_edit_time_over">Postingan bisa diedit selama dua jam, dan waktu untuk postingan ini sudah habis. Teks Anda ada di Draf.</string>
+    <string name="s57_text_in_drafts">Teksmu ada di Draf.</string>
+</resources>

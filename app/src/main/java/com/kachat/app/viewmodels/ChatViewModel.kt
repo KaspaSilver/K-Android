@@ -64,34 +64,12 @@ class ChatViewModel @Inject constructor(
     private val groupRepository: com.kachat.app.repository.GroupRepository,
     private val shareShortcutsManager: com.kachat.app.services.ShareShortcutsManager,
     private val addressActivityNotifier: com.kachat.app.services.AddressActivityNotifier,
-    private val onboardingGate: com.kachat.app.services.OnboardingGate,
     private val nameServices: com.kachat.app.services.NameServicesClient,
     /** Sends a chat payment and owns its retry timer (iOS `ChatService.sendPayment`). */
     private val chatPaymentSender: com.kachat.app.services.ChatPaymentSender,
     /** Reads the payment source's coins fresh and reconciled ([refreshSpendingUtxos]). */
     private val walletEngine: com.kachat.app.services.KaspaWalletEngine,
 ) : ViewModel() {
-
-    // ---------------------------------------------------------------------
-    // Onboarding sync hold
-    // ---------------------------------------------------------------------
-
-    /**
-     * The Welcome Guide finished. The first sync already ran during it (iOS 824a30bb, owner
-     * 2026-11-26: no sync hold, and no progress screen or "You're all set" after it): the app is
-     * usable at once and chats and history fill in as they sync. A hold an older path left is
-     * lifted.
-     */
-    fun finishOnboardingGuide() {
-        onboardingGate.wizardDone()
-        if (onboardingGate.isHeld) onboardingGate.release()
-    }
-
-    /** Lifts a hold with no wizard behind it, so the account can never be stranded unsynced. */
-    fun releaseOnboardingHoldIfIdle() {
-        onboardingGate.wizardDone()
-        if (onboardingGate.isHeld) onboardingGate.release()
-    }
 
     /** Own-address balance-change events (see AddressActivityNotifier.utxoActivityEvents) — the
      *  payment composer's Available pill refreshes off these when the current spending address
@@ -1753,11 +1731,15 @@ class ChatViewModel @Inject constructor(
         if (activeDraftKey == contactId) activeDraftKey = null
     }
 
-    /** Puts [text] in [contactId]'s composer for when the chat opens - the share sheet's fallback. */
+    /** Shared text goes after what's typed in the chat already, never in its place; an edit under way ends, or the shared text
+     *  would go out as part of it (iOS 5.7 `addToDraft`, audit 2026-12-31-2 L). */
     fun stageDraft(contactId: String, text: String) {
-        draftStore.setDraft(contactId, text)
+        leaveEdit(contactId)
+        val typed = draftStore.draft(contactId).trim()
+        val staged = if (typed.isEmpty() || typed == text) text else typed + "\n" + text
+        draftStore.setDraft(contactId, staged)
         if (activeDraftKey == contactId) {
-            _messageText.value = text
+            _messageText.value = staged
             _feePreviewForce.value++
         }
     }
@@ -2568,13 +2550,16 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** True with a message: removed all the same, with some members yet to hear of it (iOS 5.7, audit 2026-12-31-2 L). */
     fun removeGroupMember(member: com.kachat.app.models.GroupMember, groupId: String, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             try {
                 groupRepository.removeMember(member, groupId)
                 onResult(true, null)
             } catch (e: Exception) {
-                onResult(false, e.message)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val isDone = runCatching { groupRepository.isMember(groupId, member.address) }.getOrNull() == false
+                onResult(isDone, e.message)
             }
         }
     }
@@ -2651,12 +2636,15 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch { groupRepository.deleteMessages(messageIds) }
     }
 
-    fun renameGroup(groupId: String, newName: String, onError: (String) -> Unit = {}) {
+    /** [onError]'s flag: it was renamed all the same, with some members yet to hear of it (iOS 5.7, audit 2026-12-31-2 L). */
+    fun renameGroup(groupId: String, newName: String, onError: (String, Boolean) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
             try {
                 groupRepository.renameGroup(groupId, newName)
             } catch (e: Exception) {
-                onError(UserFacingError.message(e, "Failed to rename group"))
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val isDone = runCatching { groupRepository.nameOf(groupId) }.getOrNull() == newName
+                onError(UserFacingError.message(e, "Failed to rename group"), isDone)
             }
         }
     }
@@ -2885,7 +2873,7 @@ class ChatViewModel @Inject constructor(
     /**
      * Edits one of this wallet's own text messages: applied locally at once (pending), then sent
      * as an edit envelope through the same [WalletService.sendKasiaMessage] pipeline a reaction
-     * uses - never a visible bubble of its own. Sent (green check) or failed (red) follow, and
+     * uses - never a visible bubble of its own. Sent (green check) or failed (red, with Retry) follow, and
      * [onError] gets the failure's reason for the same toast a failed send shows.
      */
     fun sendEdit(contactId: String, target: MessageEntity, text: String, onError: (String) -> Unit = {}) {
@@ -2897,6 +2885,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             val owner = walletManager.getAddress()
             val now = System.currentTimeMillis()
+            chatRepository.beginOwnEdit(target.id, now)
             chatRepository.upsertOwnEdit(target.id, contactId, clean, null, now, deliveryStatus = "pending")
             try {
                 val payload = com.kachat.app.util.MessageEdit.encode(target.id, clean)
@@ -2907,7 +2896,13 @@ class ChatViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Edit of ${target.id.take(12)} failed: ${e.message}", e)
                 if (walletManager.getAddress() != owner) return@launch
-                chatRepository.upsertOwnEdit(target.id, contactId, clean, null, now, deliveryStatus = "failed")
+                if (e is com.kachat.app.services.SendOutcomeUnknownException) {
+                    // It may have landed: "Not confirmed" with no Retry, which could pay twice. Its copy from the chain
+                    // settles it (iOS 5.7, audit 2026-12-31 M1).
+                    chatRepository.upsertOwnEdit(target.id, contactId, clean, e.txId.ifEmpty { null }, now, deliveryStatus = "warning")
+                } else {
+                    chatRepository.ownEditNeverLeft(target.id, clean, now, owner)
+                }
                 onError(UserFacingError.message(e, "Edit failed"))
             }
         }.invokeOnCompletion {
@@ -2970,6 +2965,8 @@ class ChatViewModel @Inject constructor(
         /** The send before it in this chat: this one's submit waits for it, so texts land in the order sent (iOS
          *  7d3fc478, audit 2026-12-08-3 M4). */
         after: Job? = null,
+        /** Its row is in the chat: from here on it's there to retry, or may have gone. */
+        onShown: () -> Unit = {},
     ): Boolean {
         if (text.isEmpty()) return false
         if (wasSentFromOtherAccount(owner, onError)) return false
@@ -3006,6 +3003,7 @@ class ChatViewModel @Inject constructor(
                         deliveryStatus = "pending"
                     )
                 )
+                onShown()
                 // its fee or speed kept by its row before it queues, for Retry (iOS 7d3fc478 `OutgoingMessageFees`, audit
                 // 2026-12-08-2 M2, -4 L14)
                 retryFeeRates.remember(feeRate, pendingId)
@@ -3054,21 +3052,36 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** What a share left behind: [text] and [images] that never got into the chat. */
+    data class SharedLeftover(val text: String = "", val images: List<Uri> = emptyList(), val allSent: Boolean = false, val sameAccount: Boolean = true)
+
     /**
-     * The share-sheet compose sheet's direct send: the (possibly edited) text first, then every
-     * shared image, each as its own message through the exact same 1:1 pipeline the composer uses
-     * (so photo quality presets, pending bubbles and delivery status all behave identically). Returns true only when every part went out — the sheet stages the text
-     * as a draft in that chat otherwise.
+     * The share-sheet compose sheet's direct send: the (possibly edited) text first, then every shared image, each as its own
+     * message through the exact same 1:1 pipeline the composer uses (so photo quality presets, pending bubbles and delivery
+     * status all behave identically). A failed text sends nothing after it. One in its chat is there to retry, or may have gone:
+     * never staged as well, or it could go twice; and whoever is signed in now sends them, a switch mid-way leaves the rest
+     * (iOS 5.7, audit 2026-12-31-2 L).
      */
-    suspend fun sendSharedContent(contactId: String, text: String, imageUris: List<Uri>): Boolean {
-        var allOk = true
-        val owner = sendingAccount()
-        if (text.isNotBlank() && !sendMessageAwait(contactId, text, owner = owner)) allOk = false
-        for (uri in imageUris) {
-            val bytes = prepareSharedImage(uri)
-            if (bytes == null || !sendImageAwait(contactId, bytes, onError = null, owner = owner)) allOk = false
+    suspend fun sendSharedContent(contactId: String, text: String, imageUris: List<Uri>): SharedLeftover {
+        val owner = sendingAccount() ?: return SharedLeftover(text, imageUris)
+        if (text.isNotBlank()) {
+            var shown = false
+            if (!sendMessageAwait(contactId, text, owner = owner, onShown = { shown = true })) {
+                return SharedLeftover(if (shown) "" else text, imageUris, sameAccount = sendingAccount() == owner)
+            }
         }
-        return allOk
+        var allSent = true
+        val left = ArrayList<Uri>()
+        for (uri in imageUris) {
+            if (sendingAccount() != owner) return SharedLeftover(images = imageUris, sameAccount = false)
+            val bytes = prepareSharedImage(uri)
+            var shown = false
+            if (bytes == null || !sendImageAwait(contactId, bytes, onError = null, owner = owner, onShown = { shown = true })) {
+                allSent = false
+                if (!shown) left += uri
+            }
+        }
+        return SharedLeftover(images = left, allSent = allSent, sameAccount = sendingAccount() == owner)
     }
 
     /** One shared image as it goes when sent straight away: on chain at Low (iOS 7c5c22e3 - a
@@ -3610,17 +3623,18 @@ class ChatViewModel @Inject constructor(
         owner: String? = null,
         /** The photo's speed as a fee rate ([com.kachat.app.util.FeeSpeed.rate]); null at Normal. */
         feeRate: Long? = null,
+        onShown: () -> Unit = {},
     ): Boolean {
         val mimeType = if (gif) com.kachat.app.util.GifPrep.MIME_TYPE else "image/jpeg"
         val chunks = com.kachat.app.util.PhotoPolicy.chunks(bytes, forGroup = false)
-        if (chunks.size > 1) return sendMediaPartsAwait(contactId, chunks, mimeType, onError, owner, feeRate)
+        if (chunks.size > 1) return sendMediaPartsAwait(contactId, chunks, mimeType, onError, owner, feeRate, onShown)
         val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val fileName = if (gif) com.kachat.app.util.GifPrep.FILE_NAME else "photo.jpg"
         val json = ImageMessage.encode(fileName = fileName, sizeBytes = bytes.size.toLong(), base64Image = base64, mimeType = mimeType)
         val quoted = replyTo?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
         // decoded first, so the photo flies in and not its placeholder (iOS fb6829bf `MediaFile.prime`)
         com.kachat.app.ui.screens.primeSentPhoto(json, bytes)
-        return sendMessageAwait(contactId, json, onError, replyTo = quoted, feeRate = feeRate, owner = owner)
+        return sendMessageAwait(contactId, json, onError, replyTo = quoted, feeRate = feeRate, owner = owner, onShown = onShown)
     }
 
     /**
@@ -3647,6 +3661,7 @@ class ChatViewModel @Inject constructor(
          *  own fee times it, and the whole-note balance check counts it (audit 2026-12-08 M5). The
          *  fee pill's typed text fee is never this; it stays set for the next text. */
         feeRate: Long? = null,
+        onShown: () -> Unit = {},
     ): Boolean {
         if (parts.size !in 2..com.kachat.app.util.VoicePartTag.MAX_PARTS || parts.any { it.isEmpty() }) {
             onError?.invoke(com.kachat.app.util.tr(R.string.rel5_audio_file_empty))
@@ -3701,6 +3716,7 @@ class ChatViewModel @Inject constructor(
             )
             pendingId
         }
+        onShown()
         // every part's speed kept by its row before the first goes: a Retry after part 3 failed sends the rest at it too
         // (iOS 7d3fc478, audit 2026-12-08-3 L3)
         for (pendingId in pendingIds) retryFeeRates.remember(feeRate, pendingId)

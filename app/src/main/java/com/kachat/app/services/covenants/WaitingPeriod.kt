@@ -259,7 +259,7 @@ class WaitingPeriod(
             coins = used, redeem = redeem, lockingScript = lockingScript, arguments = pushed(trustedSecret), tag = ESCAPE_TAG, sigOps = 1,
             lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = spendKey(root, vault, index),
         ) { least ->
-            val fee = priced(least, feeRate, 0L, total)
+            val fee = priced(least, feeRate, 0L, total, maxEscapeFeeSompi(total))
             if (fee < total) listOf(ContractOutput(total - fee, trusted)) else null
         }
     }
@@ -267,7 +267,7 @@ class WaitingPeriod(
     /** A withdrawal on hold to the Trusted Address instead, before it leaves: the key of the rule that started it. */
     fun escapeHold(coin: UtxoEntry, root: ByteArray, feeRate: Double = 0.0): RawTransaction =
         spendHold(coin, ESCAPE_TAG, pushed(trustedSecret), privateKey = spendKey(root, vault, index), destination = trusted, feeRate = feeRate,
-            cap = MAX_EXIT_FEE_SOMPI)
+            cap = maxEscapeFeeSompi(coin.utxoEntry.amount))
 
     override fun equals(other: Any?): Boolean = this === other ||
         (other is WaitingPeriod && vault == other.vault && index == other.index && owner.contentEquals(other.owner) &&
@@ -359,6 +359,12 @@ class WaitingPeriod(
         val free = hex("d520" + "00".repeat(32) + "87")
         val loop = hex("7652799f6376547978be93557a75785193537a757b75727b68".repeat(MAX_COINS))
 
+        /** The most an escape may pay the network ([maxEscapeFeeSompi]), worked out from the total on top of the stack. */
+        val escapeMost = hex("016496007804809698009f63048096980077670052790400e1f505a0630400e1f505776752797768767b757768")
+
+        /** The end of the rule's escape and the Safe Address's: its one output is all of it but that. */
+        val escapePays = hex("5379") + escapeMost + hex("7600c25779527994a26975757575757575757551676a")
+
         /** The payload's prefix and the output's script after what was shown, hashed as a transaction's id is, against the outpoint. */
         val provesWho = byteArrayOf(PAYLOAD_PREFIX.size.toByte()) + PAYLOAD_PREFIX + hex("7e78c37e760d") + "TransactionID".toByteArray(Charsets.UTF_8) +
             hex("a75279ba8769")
@@ -372,7 +378,7 @@ class WaitingPeriod(
         val holdCancel = hex("8769765279ac69b3519c69b4519c6900") + free + hex("6900c3")
         val holdEscape = hex("876900c200be0400e1f50594a269757551677604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
         val holdEscapeMiddle = hex("ac69b3519c69b4519c6900") + free + hex("697800c37eaa20")
-        val holdBack = hex("876900c200be0400e1f50594a269757551677604") + BACK_TAG + hex("876375527982599f697578825197009d75768201419d757620")
+        val holdBack = hex("876900be") + escapeMost + hex("7600c200be527994a269757575757551677604") + BACK_TAG + hex("876375527982599f697578825197009d75768201419d757620")
 
         /** The output's script, hashed, climbs the ten siblings `path` holds to `ahead` (the loop, unrolled ten times). */
         val holdBackMiddle = hex("ac69b2009c69b3519c69b4519c6900c200be048096980094a269527900a253790200049f9a6978827c7551960240019c6900c3aa5379") +
@@ -394,13 +400,13 @@ class WaitingPeriod(
         val recoverEnd = hex("876900b358a16900b3787853799458a169") + loop + hex("00c254790400e1f50594a2697575757575755167") +
             hex("7604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
         val escapeMiddle = hex("ac69b4519c6900") + free + hex("697800c37eaa20")
-        val ruleEnd = hex("876900b358a16900b3787853799458a169") + loop + hex("00c254790400e1f50594a26975757575757551676a686868")
+        val ruleEnd = hex("876900b358a16900b3787853799458a169") + loop + escapePays + hex("686868")
 
         // the Safe Address
         val safeStart = hex("7604") + SAFE_SPEND_TAG + hex("876375768201419d757620")
         val safeMiddle = hex("ac697551677604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
         val safeEscape = hex("ac69b4519c6900") + free + hex("697800c37eaa20")
-        val safeEnd = hex("876900b358a16900b3787853799458a169") + loop + hex("00c254790400e1f50594a26975757575757551676a6868")
+        val safeEnd = hex("876900b358a16900b3787853799458a169") + loop + escapePays + hex("6868")
     }
 
     companion object {
@@ -430,6 +436,10 @@ class WaitingPeriod(
         /** The same for what leaves the vault for good (a sweep, a cancel, an escape): however far the network's fees rise, the
          *  way out stays open (owner, 2026-12-16). */
         const val MAX_EXIT_FEE_SOMPI = 100_000_000L
+
+        /** An escape's, which the account's words alone can send: a hundredth of what moves, never under [MAX_FEE_SOMPI] nor over
+         *  [MAX_EXIT_FEE_SOMPI] (owner, 2026-12-31). */
+        fun maxEscapeFeeSompi(moving: Long): Long = minOf(MAX_EXIT_FEE_SOMPI, maxOf(MAX_FEE_SOMPI, moving / 100))
 
         /** The least that can be sent, or left behind: a smaller coin costs too much to keep on the network. */
         const val MINIMUM_SOMPI = 20_000_000L
@@ -618,7 +628,7 @@ class WaitingPeriod(
                 coins = used, redeem = redeem, lockingScript = KachatNames.Codec.p2shScript(redeem), arguments = pushed(secret), tag = ESCAPE_TAG,
                 sigOps = 1, lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = escapeKey,
             ) { least ->
-                val fee = priced(least, feeRate, 0L, total)
+                val fee = priced(least, feeRate, 0L, total, maxEscapeFeeSompi(total))
                 if (fee < total) listOf(ContractOutput(total - fee, trusted)) else null
             }
         }

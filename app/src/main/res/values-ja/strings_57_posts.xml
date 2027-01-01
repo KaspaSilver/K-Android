@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">スレッドを作成</string>
+    <string name="s57_edit_time_over">投稿を編集できるのは2時間以内で、この投稿はもう過ぎています。入力した文章は下書きにあります。</string>
+    <string name="s57_text_in_drafts">テキストは下書きにあります。</string>
+</resources>

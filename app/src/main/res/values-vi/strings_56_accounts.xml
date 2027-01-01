@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">Nâng cao</string>
     <string name="wo56_create_with_passphrase">Tạo với cụm mật khẩu</string>
-    <string name="wo56_create_with_passphrase_hint">Một bí mật thêm ngoài các từ của bạn. Không có nó, các từ mở một tài khoản khác.</string>
-    <string name="wo56_create_wallet_only">Tạo tài khoản chỉ có ví</string>
     <string name="wo56_wallet_only_hint">Chỉ có Kaspa và tên người dùng của bạn. Không trò chuyện, bài viết hay gì khác mang tính xã hội.</string>
     <string name="wo56_what_kind">Loại tài khoản nào?</string>
-    <string name="wo56_what_kind_detail">Dù chọn loại nào, các từ của bạn vẫn mở cùng số Kaspa. Muốn đổi sau này, hãy nhập lại.</string>
-    <string name="wo56_social_account">Tài khoản xã hội</string>
     <string name="wo56_social_account_detail">Mọi thứ trong K: trò chuyện, bài viết, trò chuyện công khai, trò chơi và ví của bạn.</string>
-    <string name="wo56_wallet_only_account">Tài khoản chỉ có ví</string>
     <string name="wo56_wallet_only_tag">Chỉ có ví</string>
     <string name="wo56_cant_open">Tài khoản này chỉ có ví nên không thể mở mục đó.</string>
     <string name="wo56_dock_usernames">Tên</string>

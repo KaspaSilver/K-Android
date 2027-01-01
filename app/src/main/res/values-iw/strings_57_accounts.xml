@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">כל התכונות</string>
+    <string name="s57_chat_only">צ\'אטים בלבד</string>
+    <string name="s57_cant_open_chat">החשבון הזה הוא לצ\'אטים בלבד, ולכן אינו יכול לפתוח את זה.</string>
+    <string name="s57_chat_only_summary">צ\'אטים פרטיים, קבוצתיים וציבוריים. שלחו Kaspa ומתנות לכל מי שאתם משוחחים איתו.</string>
+    <string name="s57_change_later">אפשר לשנות את זה מאוחר יותר בהגדרות &gt; מראה.</string>
+    <string name="s57_passphrase_note">כל אחד מאלה נוצר עם משפט סיסמה שבחרת: סוד נוסף מעבר למילים שלך. בלעדיו המילים שלך פותחות חשבון אחר.</string>
+    <string name="s57_import_chat_only_note">״צ\'אטים בלבד״ מציג רק את כתובת הצ\'אט שלך. כל מה שהמילים האלה מחזיקות בכתובות אחרות, גם kUSDT, נשאר בטוח: יבאו אותן שוב עם ״כל התכונות״ כדי לראות אותו.</string>
+    <string name="s57_find_gift_profile">אפשר למצוא אותה שוב ב-פרופיל &gt; מתנות Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">שלחו Kaspa או מתנת Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">זו הכתובת שממנה אתם משוחחים. ההודעות שלכם יוצאות ממנה, ולכן אנשים יודעים שזה אתם.</string>
+    <string name="s57_chatting_address_4_chat">השאירו כאן רק מה שצריך לצ\'אט ולמתנות.</string>
+    <string name="s57_names_in_usernames">השמות שלך נמצאים בשמות משתמש, תחת ״השמות שלך״.</string>
+    <string name="s57_account_type">סוג חשבון</string>
+    <string name="s57_account_type_footer">השאר רק חלק מ-K בחשבון הזה. שום דבר לא נמחק: כבה את זה וכל התכונות חוזרות.</string>
+    <string name="s57_switch_to">להחליף ל%1$s?</string>
+    <string name="s57_switch">החלף</string>
+    <string name="s57_kind_note_chat">הפוסטים, Arcade, האתרים, הארנק והכתובות האחרות שלך מוסתרים. ה-Kaspa שבהן נשאר במקומו.</string>
+    <string name="s57_kind_note_wallet">הצ\'אטים, הפוסטים והצ\'אטים הציבוריים מוסתרים ומפסיקים לשלוח התראות. ה-Kaspa שלך נשאר במקומו.</string>
+    <string name="s57_unable_to_sign_in">לא ניתן להתחבר לחשבון הזה.</string>
+</resources>

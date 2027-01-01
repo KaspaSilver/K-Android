@@ -152,7 +152,6 @@
     <string name="sending">در حال ارسال</string>
     <string name="sent">ارسال شد</string>
     <string name="show_more">نمایش بیشتر</string>
-    <string name="skip">رد شدن</string>
     <string name="start_a_new_chat_by_adding">با افزودن یک مخاطب گفتگوی جدیدی شروع کنید</string>
     <string name="status">وضعیت</string>
     <string name="tap_to_reveal_seed_phrase">برای نمایش ۱۲ یا ۲۴ کلمه ضربه بزنید</string>
@@ -236,13 +235,8 @@
     <string name="language">زبان</string>
     <string name="system_default">سیستم</string>
     <string name="how_kachat_uses_kaspa">K چگونه از Kaspa استفاده می‌کند</string>
-    <string name="finish">پایان</string>
-    <string name="choose_your_language">زبان خود را انتخاب کنید</string>
-    <string name="select_the_language_youd_like_to">زبانی که می‌خواهید در K استفاده کنید را انتخاب کنید.</string>
     <string name="receive_kaspa">دریافت Kaspa</string>
     <string name="currency">واحد پول</string>
-    <string name="choose_your_currency">واحد پول خود را انتخاب کنید</string>
-    <string name="select_the_currency_youd_like_prices">واحد پولی که می‌خواهید قیمت‌ها به آن نمایش داده شوند را انتخاب کنید.</string>
     <string name="default_label">پیش‌فرض</string>
     <string name="continue_label">ادامه</string>
     <string name="change_chatting_address">تغییر آدرس گفتگو</string>
@@ -1049,7 +1043,6 @@
     <string name="sends_this_message_again">این پیام را دوباره ارسال می‌کند.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d از دوره‌ای که این دستگاه کلیدش را ندارد</string>
     <string name="recovered_older_epoch_key_s">%1$d کلید قدیمی‌تر دوره‌ها بازیابی شد</string>
-    <string name="could_not_set_group_photo">تنظیم عکس گروه ممکن نشد</string>
     <string name="change_group_photo">تغییر عکس گروه</string>
     <string name="could_not_remove_member_please_try_again">حذف عضو ممکن نشد. لطفاً دوباره تلاش کنید.</string>
     <string name="adding_of">در حال افزودن %1$d از %2$d</string>
@@ -1112,8 +1105,6 @@
     <string name="connected">متصل</string>
     <string name="degraded">ضعیف</string>
     <string name="disconnected">قطع</string>
-    <string name="healthy">سالم</string>
-    <string name="unhealthy">ناسالم</string>
     <string name="grpc_secure">gRPC (امن)</string>
     <string name="grpc_plaintext">gRPC (متن ساده)</string>
     <string name="node_address_copied">آدرس گره کپی شد.</string>
@@ -1284,7 +1275,6 @@
     <string name="clear_all_cache">پاک کردن کل حافظه پنهان</string>
     <string name="fund_your_chatting_address_to_start">برای شروع گفتگو، آدرس گفتگوی خود را شارژ کنید</string>
     <string name="copied_to_clipboard">در کلیپ‌بورد کپی شد</string>
-    <string name="welcome_guide">راهنمای خوش‌آمدگویی</string>
     <string name="chess_notif_invite">♟️ شما را به یک بازی شطرنج دعوت کرد</string>
     <string name="chess_notif_accepted">♟️ بازی شطرنج شما را پذیرفت</string>
     <string name="chess_notif_declined">♟️ بازی شطرنج شما را رد کرد</string>

@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d נקראו</string>
     <string name="kpui_new_thread">שרשור חדש</string>
     <string name="kpui_no_followers_yet">עדיין אין עוקבים</string>
-    <string name="kpui_no_hidden_users_in">אין משתמשים מוסתרים ב-#%1$s. לחיצה ארוכה על הודעה מסתירה את השולח שלה.</string>
     <string name="kpui_nothing_from_following">אין כלום מאנשים שאתה עוקב אחריהם</string>
     <string name="kpui_nothing_trending">עדיין אין כלום בטרנד</string>
     <string name="kpui_notif_disliked">לא אהב/ה את הפוסט שלך</string>

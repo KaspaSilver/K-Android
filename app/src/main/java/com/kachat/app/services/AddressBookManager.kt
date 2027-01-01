@@ -302,20 +302,24 @@ class AddressBookManager @Inject constructor(
         }
     }
 
+    fun remove(address: String) = remove(listOf(address))
+
+    /** Several at once, saved once (iOS 5.7 `remove(addresses:)`). */
     @Synchronized
-    fun remove(address: String) {
+    fun remove(addresses: List<String>) {
         val current = book
         val wallet = current.wallet ?: return
-        val normalized = normalize(address)
-        if (current.byAddress[normalized] == null) return
+        val gone = addresses.map { normalize(it) }.filter { current.byAddress[it] != null }.toSet()
+        if (gone.isEmpty()) return
+        val now = System.currentTimeMillis()
         publish(
             Book(
                 wallet,
-                current.entries.filterNot { normalize(it.address) == normalized },
-                current.deleted + (normalized to System.currentTimeMillis()),
+                current.entries.filterNot { normalize(it.address) in gone },
+                current.deleted + gone.associateWith { now },
             )
         )
-        deletePhoto(normalized)
+        gone.forEach { deletePhoto(it) }
         persist()
         didChange()
     }

@@ -233,27 +233,24 @@ fun ShareComposeSheet(
                         isSending = true
                         val payloadText = text
                         scope.launch {
-                            suspend fun trySend(body: String, images: List<android.net.Uri>): Boolean = try {
-                                chatViewModel.sendSharedContent(share.contactId, body, images)
+                            val left = try {
+                                chatViewModel.sendSharedContent(share.contactId, payloadText, share.imageUris)
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                false
+                                null
                             }
-                            // Text first, then each image, as iOS's auto-send: a failed text sends
-                            // nothing after it (iOS 4f8e14bb).
-                            val textSent = payloadText.isBlank() || trySend(payloadText, emptyList())
-                            val unsentImages = if (textSent) share.imageUris.filterNot { trySend("", listOf(it)) } else share.imageUris
                             isSending = false
-                            if (textSent && unsentImages.isEmpty()) {
+                            if (left?.allSent == true) {
                                 sent = true
+                            } else if (left?.sameAccount == false) {
+                                // another account now: this chat is the other one's
+                                onDismiss()
                             } else {
-                                // Nothing is ever lost: what didn't go is staged in that chat's
-                                // composer and the user lands there to retry manually. Text
-                                // already sent isn't drafted again (iOS 4f8e14bb). The composer
-                                // holds one photo.
-                                if (!textSent) chatViewModel.stageDraft(share.contactId, payloadText)
-                                unsentImages.firstOrNull()?.let { chatViewModel.setPendingPhoto(it, contactId = share.contactId) }
+                                // Nothing is ever lost: what isn't in the chat is staged in its composer and the user lands
+                                // there to retry. The composer holds one photo.
+                                left?.text?.takeIf { it.isNotBlank() }?.let { chatViewModel.stageDraft(share.contactId, it) }
+                                left?.images?.firstOrNull()?.let { chatViewModel.setPendingPhoto(it, contactId = share.contactId) }
                                 IosToasts.error(context.getString(R.string.couldnt_send_saved_as_draft))
                                 onDismiss()
                                 onOpenChat(share.contactId)

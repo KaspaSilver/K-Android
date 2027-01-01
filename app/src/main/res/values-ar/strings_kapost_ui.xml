@@ -182,7 +182,6 @@
     <string name="kpui_n_read">تمت قراءة %1$d</string>
     <string name="kpui_new_thread">سلسلة جديدة</string>
     <string name="kpui_no_followers_yet">لا يوجد متابِعون بعد</string>
-    <string name="kpui_no_hidden_users_in">لا يوجد مستخدمون مخفيون في #%1$s. اضغط مطولًا على رسالة لإخفاء مرسلها.</string>
     <string name="kpui_nothing_from_following">لا شيء من الأشخاص الذين تتابعهم</string>
     <string name="kpui_nothing_trending">لا شيء رائج بعد</string>
     <string name="kpui_notif_disliked">لم يعجبه منشورك</string>

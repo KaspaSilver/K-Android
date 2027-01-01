@@ -584,7 +584,8 @@ fun ChatsScreen(
                         onStatusClick = {},
                         showAddButton = false,
                         // Contacts (iOS a512e744, owner 2026-12-02: its way in, out of Kaspa Hub)
-                        leadingContent = if (isSelectionMode) null else ({
+                        // on a chat-only account's dock already (iOS 5.7)
+                        leadingContent = if (isSelectionMode || com.kachat.app.services.ChatOnly.isOn) null else ({
                             ToolbarGlassGroup {
                                 ToolbarIconButton(
                                     ContactsIcon,
@@ -1651,7 +1652,7 @@ private sealed interface PinnedItem {
 
 /** One button of the Select bar (iOS db9dc228 `selectionButton`). */
 @Composable
-private fun RowScope.SelectionButton(
+internal fun RowScope.SelectionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     enabled: Boolean,

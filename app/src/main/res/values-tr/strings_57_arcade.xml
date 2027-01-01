@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Beş botu yen, seviye 1’den 5’e.</string>
+    <string name="s57_snake_blurb">Ye, büyü, duvarlara çarpma.</string>
+    <string name="s57_g2048_blurb">Taşları birleştir, 2048’e ulaş.</string>
+    <string name="s57_blocks_blurb">Satırları doldurup temizle.</string>
+</resources>

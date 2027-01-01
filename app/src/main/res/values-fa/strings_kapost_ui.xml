@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d خوانده شد</string>
     <string name="kpui_new_thread">رشته جدید</string>
     <string name="kpui_no_followers_yet">هنوز دنبال‌کننده‌ای نیست</string>
-    <string name="kpui_no_hidden_users_in">هیچ کاربر پنهانی در #%1$s نیست. برای پنهان کردن فرستنده، روی یک پیام نگه دارید.</string>
     <string name="kpui_nothing_from_following">چیزی از کسانی که دنبالشان می‌کنید نیست</string>
     <string name="kpui_nothing_trending">هنوز چیز پرطرفداری نیست</string>
     <string name="kpui_notif_disliked">پست شما را نپسندید</string>

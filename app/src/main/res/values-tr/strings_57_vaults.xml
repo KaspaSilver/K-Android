@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Zamanlı Kasandaki Kaspa Hareket Ediyor</string>
+    <string name="s57_moving_body">Bu, bu telefondan yapılmadı. Sen değil misin? Wallet &gt; Covenants\'ta Kurtarma İfadenle “Güvenli Adrese Kurtar” seçeneğini kullan.</string>
+    <string name="s57_unread_title">Bazı Zamanlı Kasalar Okunamadı</string>
+    <string name="s57_unread_body">K, geri getirebildiğinden daha fazla Zamanlı Kasalar yedeği buldu: bir kısmı ağda eksik. Başka bir telefonda hâlâ varsa oradan kullanın.</string>
+    <string name="s57_limit_at_most">Süre en fazla 2 yıldır.</string>
+    <string name="s57_point_limit">1 aydan 2 yıla kadar bir süre seç. Bitene kadar Kaspa harcanamaz.</string>
+</resources>

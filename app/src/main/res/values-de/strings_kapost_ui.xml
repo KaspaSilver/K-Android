@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d gelesen</string>
     <string name="kpui_new_thread">Neuer Thread</string>
     <string name="kpui_no_followers_yet">Noch keine Follower</string>
-    <string name="kpui_no_hidden_users_in">Keine ausgeblendeten Nutzer in #%1$s. Halte eine Nachricht gedrückt, um den Absender auszublenden.</string>
     <string name="kpui_nothing_from_following">Nichts von Leuten, denen du folgst</string>
     <string name="kpui_nothing_trending">Noch nichts im Trend</string>
     <string name="kpui_notif_disliked">gefällt dein Beitrag nicht</string>

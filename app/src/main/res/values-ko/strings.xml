@@ -133,7 +133,6 @@
     <string name="sending">보내는 중</string>
     <string name="sent">전송된</string>
     <string name="show_more">더 보기</string>
-    <string name="skip">건너뛰기</string>
     <string name="start_a_new_chat_by_adding">연락처를 추가해 새 채팅을 시작하세요</string>
     <string name="status">상태</string>
     <string name="tap_to_reveal_seed_phrase">탭하여 12개 또는 24개 단어 보기</string>
@@ -218,13 +217,8 @@
     <string name="language">언어</string>
     <string name="system_default">시스템</string>
     <string name="how_kachat_uses_kaspa">K이 Kaspa를 사용하는 방법</string>
-    <string name="finish">완료</string>
-    <string name="choose_your_language">언어를 선택하세요</string>
-    <string name="select_the_language_youd_like_to">K에서 사용하고 싶은 언어를 선택하세요.</string>
     <string name="receive_kaspa">Kaspa 받기</string>
     <string name="currency">통화</string>
-    <string name="choose_your_currency">통화를 선택하세요</string>
-    <string name="select_the_currency_youd_like_prices">가격을 표시할 통화를 선택하세요.</string>
     <string name="default_label">기본값</string>
     <string name="continue_label">계속</string>
     <string name="change_chatting_address">채팅 주소 변경</string>
@@ -1040,7 +1034,6 @@
     <string name="sends_this_message_again">이 메시지를 다시 보냅니다.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d개는 이 기기에 키가 없는 에포크의 메시지입니다</string>
     <string name="recovered_older_epoch_key_s">이전 에포크 키 %1$d개를 복구했습니다</string>
-    <string name="could_not_set_group_photo">그룹 사진을 설정할 수 없습니다</string>
     <string name="change_group_photo">그룹 사진 변경</string>
     <string name="could_not_remove_member_please_try_again">멤버를 제거할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="adding_of">%2$d명 중 %1$d번째 추가 중</string>
@@ -1103,8 +1096,6 @@
     <string name="connected">연결됨</string>
     <string name="degraded">성능 저하</string>
     <string name="disconnected">연결 끊김</string>
-    <string name="healthy">정상</string>
-    <string name="unhealthy">비정상</string>
     <string name="grpc_secure">gRPC (보안)</string>
     <string name="grpc_plaintext">gRPC (평문)</string>
     <string name="node_address_copied">노드 주소가 복사되었습니다.</string>
@@ -1278,7 +1269,6 @@
     <string name="clear_all_cache">모든 캐시 지우기</string>
     <string name="fund_your_chatting_address_to_start">채팅을 시작하려면 채팅 주소에 입금하세요</string>
     <string name="copied_to_clipboard">클립보드에 복사했습니다</string>
-    <string name="welcome_guide">환영 가이드</string>
     <string name="chess_notif_invite">♟️ 체스 대국에 초대했습니다</string>
     <string name="chess_notif_accepted">♟️ 체스 대국을 수락했습니다</string>
     <string name="chess_notif_declined">♟️ 체스 대국을 거절했습니다</string>

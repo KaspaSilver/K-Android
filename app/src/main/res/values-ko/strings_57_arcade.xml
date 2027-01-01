@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">레벨 1~5의 봇 다섯을 이겨 보세요.</string>
+    <string name="s57_snake_blurb">먹고 자라며 벽을 피하세요.</string>
+    <string name="s57_g2048_blurb">타일을 합쳐 2048을 만드세요.</string>
+    <string name="s57_blocks_blurb">줄을 채워 없애세요.</string>
+</resources>

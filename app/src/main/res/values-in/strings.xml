@@ -133,7 +133,6 @@
     <string name="sending">Mengirim</string>
     <string name="sent">Terkirim</string>
     <string name="show_more">Tampilkan Lebih Banyak</string>
-    <string name="skip">Lewati</string>
     <string name="start_a_new_chat_by_adding">Mulai obrolan baru dengan menambahkan kontak</string>
     <string name="status">Status</string>
     <string name="tap_to_reveal_seed_phrase">Ketuk untuk menampilkan 12 atau 24 kata Anda</string>
@@ -208,13 +207,8 @@
     <string name="website">Situs Web</string>
     <string name="language">Bahasa</string>
     <string name="how_kachat_uses_kaspa">Cara K Menggunakan Kaspa</string>
-    <string name="finish">Selesai</string>
-    <string name="choose_your_language">Pilih Bahasa Anda</string>
-    <string name="select_the_language_youd_like_to">Pilih bahasa yang ingin digunakan di K.</string>
     <string name="receive_kaspa">Terima Kaspa</string>
     <string name="currency">Mata Uang</string>
-    <string name="choose_your_currency">Pilih Mata Uang Anda</string>
-    <string name="select_the_currency_youd_like_prices">Pilih mata uang yang ingin ditampilkan.</string>
     <string name="default_label">Default</string>
     <string name="continue_label">Lanjutkan</string>
     <string name="change_chatting_address">Ganti Alamat Obrolan</string>
@@ -1039,7 +1033,6 @@
     <string name="sends_this_message_again">Mengirim pesan ini lagi.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d dari epoch yang kuncinya tidak dimiliki perangkat ini</string>
     <string name="recovered_older_epoch_key_s">Memulihkan %1$d kunci epoch lama</string>
-    <string name="could_not_set_group_photo">Tidak dapat mengatur foto grup</string>
     <string name="change_group_photo">Ubah foto grup</string>
     <string name="could_not_remove_member_please_try_again">Tidak dapat menghapus anggota. Silakan coba lagi.</string>
     <string name="adding_of">Menambahkan %1$d dari %2$d</string>
@@ -1102,8 +1095,6 @@
     <string name="connected">Terhubung</string>
     <string name="degraded">Menurun</string>
     <string name="disconnected">Terputus</string>
-    <string name="healthy">Sehat</string>
-    <string name="unhealthy">Tidak sehat</string>
     <string name="grpc_secure">gRPC (aman)</string>
     <string name="grpc_plaintext">gRPC (teks biasa)</string>
     <string name="node_address_copied">Alamat node disalin.</string>
@@ -1277,7 +1268,6 @@
     <string name="clear_all_cache">Hapus Semua Cache</string>
     <string name="fund_your_chatting_address_to_start">Isi dana alamat obrolan Anda untuk mulai mengobrol</string>
     <string name="copied_to_clipboard">Disalin ke papan klip</string>
-    <string name="welcome_guide">Panduan Selamat Datang</string>
     <string name="chess_notif_invite">♟️ Mengundang Anda bermain catur</string>
     <string name="chess_notif_accepted">♟️ Menerima permainan catur Anda</string>
     <string name="chess_notif_declined">♟️ Menolak permainan catur Anda</string>

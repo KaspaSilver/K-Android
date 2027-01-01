@@ -467,12 +467,12 @@ internal object InAppBrowserRules {
 }
 
 /**
- * Settings > Help & About, the guides (iOS a512e744 `HelpGuidesSection`; a page of its own before): the
- * Welcome Guide, replayable here, then the .kachat Names and kUSDT guides.
+ * Settings > Help & About, the guides (iOS a512e744 `HelpGuidesSection`): the .kachat Names and kUSDT guides. There is no
+ * Welcome Guide any more (iOS 5.7, owner 2026-12-30): a new account opens straight away, and language and currency are in
+ * Settings > Appearance.
  */
 @Composable
 fun HelpGuidesSection(
-    onWelcomeGuide: () -> Unit,
     /** KaPay's .kachat Names Guide (iOS 148a5331 `KachatSetupGuideView`), full screen. */
     onKachatNamesGuide: () -> Unit,
     /** KaPay's kUSDT Guide (iOS 148a5331 `TokenGuideView`), pushed. */
@@ -481,14 +481,7 @@ fun HelpGuidesSection(
     onQuantumSafeChats: () -> Unit = {},
 ) {
     SettingsFormSection(title = stringResource(R.string.help)) {
-        HelpRow(
-            Icons.Default.AutoAwesome,
-            stringResource(R.string.welcome_guide),
-            stringResource(R.string.s561_guide_help_note),
-            onWelcomeGuide,
-        )
-        // KaPay's two guides (iOS 148a5331, all-in-one), beside the Welcome Guide.
-        SettingsDivider(inset = 60.dp)
+        // KaPay's two guides (iOS 148a5331, all-in-one)
         HelpRow(
             // iOS person.text.rectangle
             com.kachat.app.ui.theme.IosSymbols.PersonTextRectangle,

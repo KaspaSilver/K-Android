@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d lues</string>
     <string name="kpui_new_thread">Nouveau fil</string>
     <string name="kpui_no_followers_yet">Pas encore d\'abonnés</string>
-    <string name="kpui_no_hidden_users_in">Aucun utilisateur masqué dans #%1$s. Appuyez longuement sur un message pour masquer son expéditeur.</string>
     <string name="kpui_nothing_from_following">Rien des personnes que vous suivez</string>
     <string name="kpui_nothing_trending">Rien de tendance pour l\'instant</string>
     <string name="kpui_notif_disliked">n\'a pas aimé votre publication</string>

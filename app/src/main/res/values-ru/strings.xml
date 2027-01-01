@@ -133,7 +133,6 @@
     <string name="sending">Отправка</string>
     <string name="sent">Отправил</string>
     <string name="show_more">Показать больше</string>
-    <string name="skip">Пропустить</string>
     <string name="start_a_new_chat_by_adding">Начните новый чат, добавив контакт</string>
     <string name="status">Статус</string>
     <string name="tap_to_reveal_seed_phrase">Нажмите, чтобы показать ваши 12 или 24 слова</string>
@@ -218,13 +217,8 @@
     <string name="language">Язык</string>
     <string name="system_default">Как в системе</string>
     <string name="how_kachat_uses_kaspa">Как K использует Kaspa</string>
-    <string name="finish">Готово</string>
-    <string name="choose_your_language">Выберите язык</string>
-    <string name="select_the_language_youd_like_to">Выберите язык, который вы хотите использовать в K.</string>
     <string name="receive_kaspa">Получить Kaspa</string>
     <string name="currency">Валюта</string>
-    <string name="choose_your_currency">Выберите валюту</string>
-    <string name="select_the_currency_youd_like_prices">Выберите валюту, в которой хотите видеть цены.</string>
     <string name="default_label">По умолчанию</string>
     <string name="continue_label">Продолжить</string>
     <string name="change_chatting_address">Сменить адрес для чата</string>
@@ -1042,7 +1036,6 @@
     <string name="sends_this_message_again">Отправляет это сообщение ещё раз.</string>
     <string name="from_an_epoch_this_device_holds_no">Из эпохи, ключа от которой нет на этом устройстве: %1$d</string>
     <string name="recovered_older_epoch_key_s">Восстановлено ключей прежних эпох: %1$d</string>
-    <string name="could_not_set_group_photo">Не удалось установить фото группы</string>
     <string name="change_group_photo">Изменить фото группы</string>
     <string name="could_not_remove_member_please_try_again">Не удалось удалить участника. Попробуйте ещё раз.</string>
     <string name="adding_of">Добавление: %1$d из %2$d</string>
@@ -1105,8 +1098,6 @@
     <string name="connected">Подключено</string>
     <string name="degraded">С перебоями</string>
     <string name="disconnected">Отключено</string>
-    <string name="healthy">Исправен</string>
-    <string name="unhealthy">Неисправен</string>
     <string name="grpc_secure">gRPC (защищённый)</string>
     <string name="grpc_plaintext">gRPC (без шифрования)</string>
     <string name="node_address_copied">Адрес узла скопирован.</string>
@@ -1281,7 +1272,6 @@
     <string name="clear_all_cache">Очистить весь кэш</string>
     <string name="fund_your_chatting_address_to_start">Пополните адрес для чата, чтобы начать общение</string>
     <string name="copied_to_clipboard">Скопировано в буфер обмена</string>
-    <string name="welcome_guide">Приветственное руководство</string>
     <string name="chess_notif_invite">♟️ Приглашает вас сыграть в шахматы</string>
     <string name="chess_notif_accepted">♟️ Ваша шахматная партия принята</string>
     <string name="chess_notif_declined">♟️ Ваша шахматная партия отклонена</string>

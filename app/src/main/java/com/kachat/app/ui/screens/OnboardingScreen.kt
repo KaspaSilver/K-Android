@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
@@ -85,44 +86,38 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
         if (pendingAccountSwitch != null) viewModel.finishPendingAccountSwitch()
     }
     val navController = rememberNavController()
-    /** What the words being imported become (iOS 5.6 `ImportKindStep`), carried through the import's steps. */
+    /** The kind picked for Create with a Passphrase, carried to its step. */
+    var passphraseKind by rememberSaveable { mutableStateOf(com.kachat.app.services.AccountKind.SOCIAL.name) }
+    /** What the words being imported become, picked in the sign-in screen's pop-up, carried through the import's steps. */
     var importKind by rememberSaveable { mutableStateOf(com.kachat.app.services.AccountKind.SOCIAL.name) }
     NavHost(navController = navController, startDestination = "welcome") {
         composable("welcome") {
             WelcomeScreen(
                 viewModel,
-                onCreateWithPassphrase = {
+                onCreateWithPassphrase = { kind ->
+                    passphraseKind = kind.name
                     viewModel.beginCreateWithPassphrase()
                     navController.navigate("passphrase_create")
                 },
                 onOpenAppSettings = { navController.navigate("app_settings") },
                 onOpenSavedAccounts = { navController.navigate("saved_accounts") { launchSingleTop = true } },
-                onNavigateToImport = {
+                onNavigateToImport = { kind ->
+                    importKind = kind.name
                     // A stale SUCCESS/FAILED status left over from a previous import would
                     // otherwise fire ImportWalletScreen's success LaunchedEffect immediately on
                     // entry (this state lives in the singleton WalletViewModel, not the screen),
                     // silently logging into whatever account is currently active instead of
                     // letting the user type a new phrase.
                     viewModel.resetImportWalletState()
-                    // What kind of account first (iOS 5.6, owner 2026-12-16), then the name: the wallet the words belong
-                    // to is found on the passphrase step, so there is no source-wallet list (iOS da467165).
-                    navController.navigate("import_kind")
+                    // The name (the kind was picked in the pop-up, iOS 5.7): the wallet the words belong to is found on the
+                    // passphrase step, so there is no source-wallet list (iOS da467165).
+                    navController.navigate("import_name")
                 }
             )
         }
         // The accounts saved on this phone, on their own screen (iOS 5.6 `SavedAccountsView`, owner 2026-12-16).
         composable("saved_accounts") {
             SavedAccountsScreen(viewModel, onBack = { navController.popBackStack("welcome", inclusive = false) })
-        }
-        // Import Account's first question (iOS 5.6 `ImportKindStep`): everything, or the wallet alone.
-        composable("import_kind") {
-            ImportKindScreen(
-                onBack = { navController.popBackStack() },
-                onNext = { kind ->
-                    importKind = kind.name
-                    navController.navigate("import_name")
-                },
-            )
         }
         // Import Account (iOS dd0aab1, da467165): the name (the same screen as Create Account's
         // first step), the seed length, the words, then the passphrase, which finds the wallet.
@@ -138,6 +133,7 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
         ) { backStackEntry ->
             val name = backStackEntry.arguments?.getString("name").orEmpty()
             ImportLengthScreen(
+                isChatOnly = importKind == com.kachat.app.services.AccountKind.CHAT_ONLY.name,
                 onBack = { navController.popBackStack() },
                 onNext = { count -> navController.navigate("import_wallet?name=${android.net.Uri.encode(name)}&count=$count") }
             )
@@ -155,9 +151,9 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
                 initialWordCount = backStackEntry.arguments?.getInt("count") ?: 24,
                 onBack = { navController.popBackStack() },
                 // Seed validated + stashed by prepareImport(); the actual import happens on the
-                // passphrase screen (which arms the Welcome Guide + logs in on success).
+                // passphrase screen (which logs in on success).
                 onProceed = { navController.navigate("passphrase_import") },
-                accountKind = runCatching { com.kachat.app.services.AccountKind.valueOf(importKind) }.getOrDefault(com.kachat.app.services.AccountKind.SOCIAL),
+                accountKind = accountKindNamed(importKind),
             )
         }
         composable("passphrase_create") {
@@ -177,9 +173,10 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
                 onBack = abandon,
                 previewAddress = { viewModel.previewChattingAddress(it) },
                 previewBalance = { viewModel.previewAddressBalanceSompi(it) },
-                // commitCreatedWallet() derives + saves with the passphrase, arms the guide, and
-                // logs in (which swaps onboarding for the main shell).
-                onProceed = { passphrase -> viewModel.commitCreatedWallet(passphrase) }
+                // commitCreatedWallet() derives + saves with the passphrase and logs in (which swaps onboarding for the
+                // main shell).
+                onProceed = { passphrase -> viewModel.commitCreatedWallet(passphrase, accountKindNamed(passphraseKind)) },
+                isWalletOnly = passphraseKind == com.kachat.app.services.AccountKind.WALLET_ONLY.name,
             )
         }
         composable("passphrase_import") {
@@ -198,7 +195,7 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
                 findAccounts = { viewModel.findPendingImportAccounts(it) },
                 addressesAtZero = { viewModel.pendingImportAddressesAtZero(it) },
                 onImportChoiceChange = { viewModel.setPendingImportChoice(it) },
-                // commitImport() imports with the passphrase, arms the guide, and logs in on success.
+                // commitImport() imports with the passphrase and logs in on success.
                 onProceed = { passphrase -> viewModel.commitImport(passphrase) },
                 // coming in as a wallet-only account, which has no Chatting Address (iOS 5.6)
                 isWalletOnly = importKind == com.kachat.app.services.AccountKind.WALLET_ONLY.name,
@@ -259,19 +256,26 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
     }
 }
 
+private fun accountKindNamed(name: String): com.kachat.app.services.AccountKind =
+    runCatching { com.kachat.app.services.AccountKind.valueOf(name) }.getOrDefault(com.kachat.app.services.AccountKind.SOCIAL)
+
 @Composable
 fun WelcomeScreen(
     viewModel: WalletViewModel,
-    onCreateWithPassphrase: () -> Unit,
-    onNavigateToImport: () -> Unit,
+    onCreateWithPassphrase: (com.kachat.app.services.AccountKind) -> Unit,
+    onNavigateToImport: (com.kachat.app.services.AccountKind) -> Unit,
     onOpenAppSettings: () -> Unit = {},
     /** The saved accounts, on their own screen (iOS 5.6 `SavedAccountsView`, owner 2026-12-16). */
     onOpenSavedAccounts: () -> Unit = {},
 ) {
     // A little smaller logo with the fourth button (iOS 5.6).
     val hasSavedAccounts = viewModel.accounts.collectAsState().value.isNotEmpty()
-    /** Advanced's two: with a passphrase, or the wallet alone (iOS 5.6). */
-    var showAdvanced by remember { mutableStateOf(false) }
+    /** Create New Account's question: All Features, Chat Only or Wallet Only (iOS 5.7, owner 2026-12-31). */
+    var asksKind by remember { mutableStateOf(false) }
+    /** Import's, the same pop-up (a page of its own before). */
+    var asksImportKind by remember { mutableStateOf(false) }
+    /** The same three, each made with a passphrase (where Advanced was). */
+    var asksPassphraseKind by remember { mutableStateOf(false) }
     Surface(
         color = KaChatSignInBackground,
         modifier = Modifier.fillMaxSize()
@@ -391,51 +395,47 @@ fun WelcomeScreen(
                         onClick = onOpenSavedAccounts,
                     )
                 }
-                // Create new wallet button: one tap, straight into the new account (iOS d063b897).
+                val buttonHaptic = com.kachat.app.util.rememberHaptics()
+                // Create New Account: which kind, then straight into it (iOS 5.7).
                 SignInPageButton(
                     title = stringResource(R.string.create_new_account),
                     icon = Icons.Default.AddCircle,
                     busy = isCreatingAccount,
                     enabled = !isCreatingAccount,
-                    onClick = { viewModel.createAccountInOneTap() },
+                    onClick = {
+                        buttonHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        asksKind = true
+                    },
                 )
                 SignInPageButton(
                     title = stringResource(R.string.import_existing_account),
                     icon = Icons.Outlined.SaveAlt,
                     enabled = !isCreatingAccount,
-                    onClick = onNavigateToImport,
+                    onClick = {
+                        buttonHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        asksImportKind = true
+                    },
                 )
-                // asks which (iOS 5.6, owner 2026-12-16; a small link straight to the passphrase before)
-                val advancedHaptic = com.kachat.app.util.rememberHaptics()
+                // the same question, for an account with a passphrase (iOS 5.7, owner 2026-12-31; Advanced before)
                 SignInPageButton(
-                    title = stringResource(R.string.wo56_advanced_sign_in),
-                    icon = com.kachat.app.ui.theme.IosSymbols.SliderHorizontal3,
+                    title = stringResource(R.string.wo56_create_with_passphrase),
+                    icon = com.kachat.app.ui.theme.IosSymbols.KeyFill,
                     enabled = !isCreatingAccount,
                     onClick = {
-                        advancedHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                        showAdvanced = true
+                        buttonHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        asksPassphraseKind = true
                     },
                 )
             }
 
-            // Advanced's two: with a passphrase, or the wallet alone (iOS 5.6 `panelQuestion("Advanced (sign-in)")`)
-            com.kachat.app.ui.components.PanelQuestion(
-                question = if (showAdvanced) com.kachat.app.ui.components.PanelMenu.Question(stringResource(R.string.wo56_advanced_sign_in), "") else null,
-                choices = listOf(
-                    com.kachat.app.ui.components.FloatingActionItem(
-                        stringResource(R.string.wo56_create_with_passphrase), com.kachat.app.ui.theme.IosSymbols.KeyOutline, // iOS "key"
-                        hint = stringResource(R.string.wo56_create_with_passphrase_hint), showsHint = true,
-                    ) { onCreateWithPassphrase() },
-                    com.kachat.app.ui.components.FloatingActionItem(
-                        stringResource(R.string.wo56_create_wallet_only), com.kachat.app.ui.theme.IosSymbols.WalletPass,
-                        hint = stringResource(R.string.wo56_wallet_only_hint), showsHint = true,
-                    ) { viewModel.createAccountInOneTap(com.kachat.app.services.AccountKind.WALLET_ONLY) },
-                    com.kachat.app.ui.components.FloatingActionItem(
-                        stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true,
-                    ) {},
-                ),
-                onDone = { showAdvanced = false },
-            )
+            val whatKind = stringResource(R.string.wo56_what_kind)
+            val changeLater = stringResource(R.string.s57_change_later)
+            AccountKindQuestion(asksKind, whatKind, changeLater, onDone = { asksKind = false }) { viewModel.createAccountInOneTap(it) }
+            AccountKindQuestion(asksImportKind, whatKind, changeLater, onDone = { asksImportKind = false }) { onNavigateToImport(it) }
+            AccountKindQuestion(
+                asksPassphraseKind, stringResource(R.string.wo56_create_with_passphrase), stringResource(R.string.s57_passphrase_note),
+                onDone = { asksPassphraseKind = false },
+            ) { onCreateWithPassphrase(it) }
 
             // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
             com.kachat.app.ui.components.PanelNotice(stringResource(R.string.couldnt_create_account), createAccountError) {
@@ -573,10 +573,11 @@ fun SavedAccountCard(
             )
         }
 
-        // a saved account that's the wallet alone (iOS 5.6 `WalletOnlyTag`)
-        if (remember(account.address) { com.kachat.app.services.WalletOnly.contains(account.address) }) {
+        // a saved account that isn't All Features: which kind it is (iOS 5.7 `AccountKindTag`)
+        val kind = remember(account.address) { com.kachat.app.services.AccountKind.of(account.address) }
+        if (kind != com.kachat.app.services.AccountKind.SOCIAL) {
             Spacer(modifier = Modifier.width(8.dp))
-            WalletOnlyTag()
+            AccountKindTag(kind)
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -644,7 +645,7 @@ fun SavedAccountCard(
 }
 
 /**
- * Import Account's first screen (iOS dd0aab1 `ImportNameStep`): the account's name, local to this
+ * Import Account's first screen, once the pop-up has asked which kind of account (iOS dd0aab1 `ImportNameStep`, 5.7): the account's name, local to this
  * device - the same screen as Create Account's first step. Then the seed length
  * ([ImportLengthScreen]), the words ([ImportWalletScreen]), and the passphrase step, which finds
  * the wallet those words belong to. Restore from NFC Card left with NFC (iOS 5d764661, owner
@@ -657,86 +658,6 @@ fun ImportNameScreen(onBack: () -> Unit, onNext: (String) -> Unit) {
         onBack = onBack,
         onNext = onNext,
     )
-}
-
-/**
- * Import Account's first question (iOS 5.6 `ImportKindStep`, owner 2026-12-16): what these words become on this phone,
- * everything or the wallet alone. Nothing is picked until the user taps one; Next goes to the name.
- */
-@Composable
-fun ImportKindScreen(onBack: () -> Unit, onNext: (com.kachat.app.services.AccountKind) -> Unit) {
-    val colors = LocalAppColors.current
-    var kindName by rememberSaveable { mutableStateOf<String?>(null) }
-    val kind = kindName?.let { runCatching { com.kachat.app.services.AccountKind.valueOf(it) }.getOrNull() }
-    val haptic = com.kachat.app.util.rememberHaptics()
-
-    @Composable
-    fun choice(value: com.kachat.app.services.AccountKind, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String) {
-        val chosen = kind == value
-        val shape = RoundedCornerShape(12.dp)
-        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        val pressed by interaction.collectIsPressedAsState()
-        Row(
-            verticalAlignment = Alignment.Top,
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = if (pressed) IOS_PLAIN_PRESSED_ALPHA else 1f }
-                .clip(shape)
-                .background(KaspaTeal.copy(alpha = if (chosen) 0.14f else 0f))
-                .border(1.5.dp, KaspaTeal.copy(alpha = if (chosen) 1f else 0.4f), shape)
-                .selectable(
-                    selected = chosen,
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.RadioButton,
-                ) {
-                    haptic(com.kachat.app.util.IosHaptic.SELECTION)
-                    kindName = value.name
-                }
-                .padding(16.dp),
-        ) {
-            Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(detail, color = colors.textSecondary, fontSize = 15.sp)
-            }
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                if (chosen) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-
-    CreateAccountStepScaffold(title = stringResource(R.string.import_account), onBack = onBack) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = stringResource(R.string.wo56_what_kind),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary
-            )
-            Text(
-                text = stringResource(R.string.wo56_what_kind_detail),
-                fontSize = 15.sp,
-                color = colors.textSecondary
-            )
-            choice(
-                com.kachat.app.services.AccountKind.SOCIAL, com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill,
-                stringResource(R.string.wo56_social_account), stringResource(R.string.wo56_social_account_detail),
-            )
-            choice(
-                com.kachat.app.services.AccountKind.WALLET_ONLY, com.kachat.app.ui.theme.IosSymbols.WalletPassFill,
-                stringResource(R.string.wo56_wallet_only_account), stringResource(R.string.wo56_wallet_only_hint),
-            )
-        }
-        CreateWalletNextButton(title = stringResource(R.string.next), enabled = kind != null) {
-            kind?.let(onNext)
-        }
-    }
 }
 
 /**
@@ -824,7 +745,7 @@ private fun AccountNameForm(
  * user taps one. Next goes to the words ([ImportWalletScreen]).
  */
 @Composable
-fun ImportLengthScreen(onBack: () -> Unit, onNext: (Int) -> Unit) {
+fun ImportLengthScreen(onBack: () -> Unit, onNext: (Int) -> Unit, isChatOnly: Boolean = false) {
     val colors = LocalAppColors.current
     var wordCount by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -848,6 +769,13 @@ fun ImportLengthScreen(onBack: () -> Unit, onNext: (Int) -> Unit) {
                     enabled = true,
                     onClick = { wordCount = count },
                 )
+            }
+            if (isChatOnly) {
+                // what these words hold elsewhere isn't gone, only not shown (iOS 5.7)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                    Text(stringResource(R.string.s57_import_chat_only_note), color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+                }
             }
         }
 
@@ -1048,7 +976,7 @@ fun ImportWalletScreen(
     initialWordCount: Int,
     onBack: () -> Unit,
     onProceed: () -> Unit,
-    /** From [ImportKindScreen] (iOS 5.6). */
+    /** Picked in the sign-in screen's pop-up. */
     accountKind: com.kachat.app.services.AccountKind = com.kachat.app.services.AccountKind.SOCIAL,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current

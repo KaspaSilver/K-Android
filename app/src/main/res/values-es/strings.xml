@@ -133,7 +133,6 @@
     <string name="sending">Enviando</string>
     <string name="sent">Enviado</string>
     <string name="show_more">Mostrar mas</string>
-    <string name="skip">Omitir</string>
     <string name="start_a_new_chat_by_adding">Inicia un nuevo chat agregando un contacto</string>
     <string name="status">Estado</string>
     <string name="tap_to_reveal_seed_phrase">Toca para mostrar tus 12 o 24 palabras</string>
@@ -218,13 +217,8 @@
     <string name="language">Idioma</string>
     <string name="system_default">Sistema</string>
     <string name="how_kachat_uses_kaspa">Como usa Kaspa K</string>
-    <string name="finish">Finalizar</string>
-    <string name="choose_your_language">Elige tu idioma</string>
-    <string name="select_the_language_youd_like_to">Selecciona el idioma que te gustaria usar en K.</string>
     <string name="receive_kaspa">Recibir Kaspa</string>
     <string name="currency">Moneda</string>
-    <string name="choose_your_currency">Elige tu moneda</string>
-    <string name="select_the_currency_youd_like_prices">Selecciona la moneda en la que te gustaria ver los precios.</string>
     <string name="default_label">Predeterminado</string>
     <string name="continue_label">Continuar</string>
     <string name="change_chatting_address">Cambiar dirección de chat</string>
@@ -1042,7 +1036,6 @@
     <string name="sends_this_message_again">Envía este mensaje de nuevo.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d de una época para la que este dispositivo no tiene clave</string>
     <string name="recovered_older_epoch_key_s">%1$d clave(s) de época antigua(s) recuperada(s)</string>
-    <string name="could_not_set_group_photo">No se pudo establecer la foto del grupo</string>
     <string name="change_group_photo">Cambiar foto del grupo</string>
     <string name="could_not_remove_member_please_try_again">No se pudo quitar al miembro. Inténtalo de nuevo.</string>
     <string name="adding_of">Agregando %1$d de %2$d</string>
@@ -1105,8 +1098,6 @@
     <string name="connected">Conectado</string>
     <string name="degraded">Degradado</string>
     <string name="disconnected">Desconectado</string>
-    <string name="healthy">En buen estado</string>
-    <string name="unhealthy">En mal estado</string>
     <string name="grpc_secure">gRPC (seguro)</string>
     <string name="grpc_plaintext">gRPC (texto plano)</string>
     <string name="node_address_copied">Dirección del nodo copiada.</string>
@@ -1280,7 +1271,6 @@
     <string name="clear_all_cache">Borrar toda la caché</string>
     <string name="fund_your_chatting_address_to_start">Agrega fondos a tu dirección de chat para empezar a chatear</string>
     <string name="copied_to_clipboard">Copiado al portapapeles</string>
-    <string name="welcome_guide">Guia de bienvenida</string>
     <string name="chess_notif_invite">♟️ Te invitó a una partida de ajedrez</string>
     <string name="chess_notif_accepted">♟️ Aceptó tu partida de ajedrez</string>
     <string name="chess_notif_declined">♟️ Rechazó tu partida de ajedrez</string>

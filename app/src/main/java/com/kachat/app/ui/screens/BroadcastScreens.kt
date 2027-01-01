@@ -2704,7 +2704,8 @@ private fun RoomVoiceNoteBubble(
         }
         player.isLoading = player.durationMs == null
         val info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            roomVoiceNoteInfo(context.cacheDir, present)?.also { com.kachat.app.util.VoiceNoteInfoCache.store(infoKey, it) }
+            com.kachat.app.util.VoiceNoteReading.run { roomVoiceNoteInfo(context.cacheDir, present) }
+                ?.also { com.kachat.app.util.VoiceNoteInfoCache.store(infoKey, it) }
         }
         if (player.loadedSignature != signature) return@LaunchedEffect
         if (info != null) {
@@ -2840,8 +2841,9 @@ private fun RoomVoiceNoteBubble(
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // As a 1:1 voice note draws it (iOS d089011f): the waveform, dragged to scrub across
-            // every part; a tap seeks too.
-            RoomVoiceWaveform(
+            // every part; a tap seeks too. Its start is on the left in every language, where the finger's place is counted
+            // from (iOS 5.7, audit 2026-12-31).
+            com.kachat.app.ui.theme.LeftToRight { RoomVoiceWaveform(
                 samples = player.waveform,
                 progress = player.progress,
                 isMine = isMine,
@@ -2864,7 +2866,7 @@ private fun RoomVoiceNoteBubble(
                             }
                         }
                     },
-            )
+            ) }
             Text(
                 com.kachat.app.util.VoiceMessage.formatDuration((player.shownMs ?: player.durationMs ?: 0L).toInt()),
                 color = secondary,

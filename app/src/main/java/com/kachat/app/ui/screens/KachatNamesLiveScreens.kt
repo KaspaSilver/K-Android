@@ -3685,15 +3685,25 @@ fun KachatLiveNameDetailScreen(
     // Set as Primary: the profile save review (iOS 7e238e5) - your current profile with this name
     // as the primary one, since setting it rewrites the whole record.
     if (confirmPrimary) {
+        val couldntReach = stringResource(R.string.vault56_couldnt_reach)
         KachatProfileSaveSheet(
             title = stringResource(R.string.set_as_primary), confirmTitle = stringResource(R.string.set_as_primary),
             doneTitle = R.string.kn_done_primary_set,
             makeProfile = {
+                // one that can't be read stops here: saved as if there were none, it wiped the picture and bio (iOS 5.7,
+                // audit 2026-12-31-2 L)
                 var profile = Profile()
                 val address = vm.actions.myAddress
                 if (address != null) {
-                    profile = vm.registry.ownProfile(address)?.profile
-                        ?: runCatching { vm.registry.identity(address).profile }.getOrNull() ?: profile
+                    // the newest, wherever it was saved
+                    if (!vm.registry.syncOwnProfile(address)) throw IllegalStateException(couldntReach)
+                    profile = vm.registry.ownProfile(address)?.profile ?: try {
+                        vm.registry.identity(address).profile
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        throw IllegalStateException(couldntReach)
+                    } ?: profile
                 }
                 profile.copy(primaryName = info.name)
             },
@@ -5012,9 +5022,9 @@ fun KachatProfileSaveSheet(
     }
 
     LaunchedEffect(quoteTick) {
-        val p = currentMakeProfile()
-        profile = p
         try {
+            val p = currentMakeProfile()
+            profile = p
             fee = vm.actions.profileFee(p)
             shortOfFunds = false
         } catch (e: CancellationException) {
@@ -5529,8 +5539,13 @@ fun KachatLiveProfileEditorScreen(
         runCatching { vm.registry.refreshIfStale() }
         // start from the newest profile, wherever it was saved (another device included; iOS
         // 5d4ce87) - never from an older copy that a save would write over it
-        runCatching { vm.registry.syncOwnProfile(address) }
-        val p = vm.registry.ownProfile(address)?.profile ?: try {
+        val isRead = vm.registry.syncOwnProfile(address)
+        val own = vm.registry.ownProfile(address)?.profile
+        if (own == null && !isRead) {
+            readFailed = true
+            return@LaunchedEffect
+        }
+        val p = own ?: try {
             // an answer with no profile is a fresh start; a failed read is not
             vm.registry.identity(address).profile
         } catch (e: kotlinx.coroutines.CancellationException) {

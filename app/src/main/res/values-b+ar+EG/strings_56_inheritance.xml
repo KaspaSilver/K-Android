@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s مدتها خلصت وتقدر تاخدها دلوقتي. الباقي ممكن يتاخد لما يخلص، إلا لو صاحبه أكد وجوده تاني.</string>
     <string name="inh56_left_to_you">متساب ليك</string>
     <string name="inh56_limit_at_least">المدة شهر على الأقل.</string>
-    <string name="inh56_limit_at_most">المدة 10 سنين بالكتير.</string>
     <string name="inh56_look_up">دوّر</string>
     <string name="inh56_look_up_explain">K بيشوف أصلًا عناوين الحساب ده وتخزينه البارد ومحافظه متعددة التوقيع (multisig). ده لعنوان في محفظة تانية. الخزنة اللي خلصت ممكن تتبعت من أي K: مش بتروح غير لعنوانها الموثوق.</string>
     <string name="inh56_look_up_trusted">دوّر بعنوان موثوق</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">حوالي 8 KAS بيتحفظوا على السلسلة لكل خزنة كنسخة احتياطية، وحوالي 3 KAS زيادة لأول خزنة. بترجع لما تمسح الخزنة أو تعمل إعادة ضبط.</string>
     <string name="inh56_point_check_in">أكّد وجودك في أي وقت عشان المدة تبدأ من الأول.</string>
     <string name="inh56_point_end_early">غيرت رأيك؟ الإنهاء بدري بيبعته لعنوان إعادة الضبط.</string>
-    <string name="inh56_point_limit">اختار مدة من شهر لـ 10 سنين. لحد ما تخلص، الـ Kaspa ماينفعش يتصرف.</string>
     <string name="inh56_point_nothing_to_hand">مفيش حاجة تتسلّم. K بيلاقي الخزنة من العنوان الموثوق لوحده، على شبكة Kaspa، وممكن تتاخد من هناك.</string>
     <string name="inh56_point_trusted">لو بطلت تأكد وجودك، ممكن يروح للعنوان الموثوق اللي اخترته للخزنة دي، ومفيش مكان تاني.</string>
     <string name="inh56_ready_to_reset">جاهز لإعادة الضبط</string>

@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">O prazo de %1$s acabou e isso pode ser resgatado agora. O resto pode ser resgatado quando acabar, a menos que o dono confirme de novo.</string>
     <string name="inh56_left_to_you">Deixado para você</string>
     <string name="inh56_limit_at_least">Um prazo tem pelo menos 1 mês.</string>
-    <string name="inh56_limit_at_most">Um prazo tem no máximo 10 anos.</string>
     <string name="inh56_look_up">Buscar</string>
     <string name="inh56_look_up_explain">O K já verifica os endereços desta conta, seu armazenamento a frio e suas carteiras multisig. Isto é para um endereço em outra carteira. Um cofre encerrado pode ser enviado de qualquer K: ele só pode ir para o seu endereço de confiança.</string>
     <string name="inh56_look_up_trusted">Buscar um endereço de confiança</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Cerca de 8 KAS ficam na rede como backup de cada cofre, e cerca de 3 KAS a mais para o primeiro. Voltam quando você exclui o cofre ou redefine.</string>
     <string name="inh56_point_check_in">Confirme quando quiser para reiniciar o prazo.</string>
     <string name="inh56_point_end_early">Mudou de ideia? Encerrar antes envia para o seu endereço de redefinição.</string>
-    <string name="inh56_point_limit">Escolha um prazo, de 1 mês a 10 anos. Até ele acabar, o Kaspa não pode ser gasto.</string>
     <string name="inh56_point_nothing_to_hand">Não há nada para entregar. O K encontra o cofre só pelo endereço de confiança, na rede Kaspa, e ele pode ser resgatado ali.</string>
     <string name="inh56_point_trusted">Se você parar de confirmar, ele pode ir para o endereço de confiança escolhido para aquele cofre e para nenhum outro lugar.</string>
     <string name="inh56_ready_to_reset">Pronto para redefinir</string>

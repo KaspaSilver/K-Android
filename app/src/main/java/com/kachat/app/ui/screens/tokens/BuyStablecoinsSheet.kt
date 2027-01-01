@@ -210,12 +210,14 @@ private fun StablecoinChooser(tokenWallet: TokenWallet, onPick: (WalletToken) ->
  * plain Schnorr addresses. Each row shows its kUSDT and its KAS.
  */
 @Composable
-private fun TrestlyConnectPage(
+internal fun TrestlyConnectPage(
     token: WalletToken,
     tokenWallet: TokenWallet,
     walletViewModel: WalletViewModel,
     onCancel: () -> Unit,
     onOpen: (TrestlyTarget) -> Unit,
+    /** Kaspa Hub's Trestly itself, not a sheet (iOS 5.7, owner 2026-12-30): the balance in its bar, over the dock. */
+    isSection: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val scope = rememberCoroutineScope()
@@ -300,7 +302,12 @@ private fun TrestlyConnectPage(
     }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        IosSheetNavBar(
+        if (isSection) {
+            com.kachat.app.ui.screens.HubSectionTopBar(
+                onBack = null,
+                leading = { com.kachat.app.ui.screens.SheetBarButton(stringResource(R.string.cancel), onClick = onCancel) },
+            )
+        } else IosSheetNavBar(
             title = tr(R.string.kp_open_trestly),
             leading = { IosBarTextButton(stringResource(R.string.cancel), onClick = onCancel) },
         )
@@ -341,6 +348,8 @@ private fun TrestlyConnectPage(
                 onOpen(target)
             },
         )
+        // over the dock, which stays up
+        if (isSection) Spacer(Modifier.height(com.kachat.app.ui.screens.LocalDockInset.current))
     }
 }
 

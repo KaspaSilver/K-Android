@@ -147,6 +147,9 @@ object UtxoMath {
         return total
     }
 
+    /** A coin's block score a node can really mean: one millions of years ahead is refused (iOS 5.7, audit 2026-12-31-2 L). */
+    fun isPlausibleDaaScore(score: Long): Boolean = score in 0 until (1L shl 53)
+
     /**
      * Whether a coinbase output at [blockDaaScore] is spendable at [virtualDaaScore]:
      * `blockDaaScore + maturity < virtualDaaScore`. A negative score (a uint64 past Long.MAX) or a

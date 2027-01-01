@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">נצחו חמישה בוטים, רמה 1 עד 5.</string>
+    <string name="s57_snake_blurb">אכלו, גדלו ואל תתנגשו בקירות.</string>
+    <string name="s57_g2048_blurb">מזגו אריחים עד 2048.</string>
+    <string name="s57_blocks_blurb">מלאו שורות כדי לנקות אותן.</string>
+</resources>

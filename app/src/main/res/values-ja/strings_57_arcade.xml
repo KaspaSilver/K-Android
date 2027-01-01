@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">レベル1〜5の5体のボットに挑戦。</string>
+    <string name="s57_snake_blurb">食べて伸びて、壁にぶつからないように。</string>
+    <string name="s57_g2048_blurb">タイルを合わせて2048を目指そう。</string>
+    <string name="s57_blocks_blurb">列をそろえて消そう。</string>
+</resources>

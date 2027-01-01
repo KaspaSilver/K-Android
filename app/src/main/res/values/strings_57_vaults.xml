@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa Is Moving in Your Timed Vault</string>
+    <string name="s57_moving_body">It wasn\'t done on this phone. Not you? Use Sweep to Safe Address with your Recovery Phrase, in Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Some Timed Vaults Couldn\'t Be Read</string>
+    <string name="s57_unread_body">K found the backup of more Timed Vaults than it could bring back: part of it is missing on the network. If another phone still has them, use them from there.</string>
+    <string name="s57_limit_at_most">A limit is at most 2 years.</string>
+    <string name="s57_point_limit">Pick a limit, from 1 month to 2 years. Until it ends, the Kaspa can\'t be spent.</string>
+</resources>

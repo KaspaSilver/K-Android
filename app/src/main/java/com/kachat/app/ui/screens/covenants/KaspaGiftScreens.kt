@@ -169,15 +169,50 @@ internal fun CovenantPage(
     // null: no back, as Kaspa Hub's Covenants section (iOS 52d9b709)
     onBack: (() -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
+    /** The page a [LocalCovenantSheet] opens on: Done where its back arrow is. */
+    isRoot: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isSheetRoot = isRoot && LocalCovenantSheet.current
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // runs on under the dock, as the other pages pushed on Wallet
         contentWindowInsets = WindowInsets(0),
-        topBar = { GiftPushedTopBar(title = title, onBack = onBack, actions = actions) },
+        topBar = {
+            if (isSheetRoot && onBack != null) {
+                com.kachat.app.ui.screens.SheetNavBar(
+                    title,
+                    leading = { com.kachat.app.ui.screens.SheetBarButton(stringResource(R.string.done), onClick = onBack) },
+                    trailing = actions,
+                )
+            } else GiftPushedTopBar(title = title, onBack = onBack, actions = actions)
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), content = content)
+    }
+}
+
+/** Kaspa Gifts or vaults by themselves in a sheet, on an account with no Wallet tab (iOS 5.7 `ChatOnlySheetView`). */
+internal val LocalCovenantSheet = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** What a chat-only account has no tab for (iOS 5.7 `ChatOnlySheet`). */
+enum class ChatOnlySheet { GIFTS, VAULTS, INHERITANCE }
+
+/** [sheet] over whatever is on screen: a notification's or the on-hold banner's on a chat-only account (iOS 5.7
+ *  `openInSheet`, audit 2026-12-31-2 L). */
+@Composable
+fun ChatOnlySheetHost(sheet: ChatOnlySheet, walletViewModel: WalletViewModel, onDismissed: () -> Unit) {
+    IosFullSheet(onDismissed = onDismissed, swipeToDismiss = true) { close ->
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalCovenantSheet provides true,
+            com.kachat.app.ui.screens.LocalDockInset provides 0.dp,
+        ) {
+            when (sheet) {
+                ChatOnlySheet.GIFTS -> KaspaGiftsScreen(walletViewModel, onBack = close)
+                ChatOnlySheet.VAULTS -> WaitingPeriodsScreen(walletViewModel, onBack = close)
+                ChatOnlySheet.INHERITANCE -> InheritanceScreen(walletViewModel, onBack = close)
+            }
+        }
     }
 }
 
@@ -327,7 +362,7 @@ fun KaspaGiftsScreen(
     // on the foreground beat, as every poll (iOS 7d3fc478, audit 2026-12-07-2 L4)
     LookWhileShown(ownAddress, beatOffsetMs = 3_000L) { manager.run() }
 
-    CovenantPage(title = stringResource(R.string.covuibb_kaspa_gifts), onBack = onBack) {
+    CovenantPage(title = stringResource(R.string.covuibb_kaspa_gifts), onBack = onBack, isRoot = true) {
         if (gifts.isEmpty()) {
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp).padding(top = 96.dp),
@@ -585,21 +620,19 @@ internal fun giftLinkIn(text: String): KaspaGiftLinkRouter.Link? = when (val ref
     else -> null
 }
 
-/** What a scanned or tapped link opens (iOS 7e0a520b `GiftOrInviteView`). [onDone]: in the Welcome Guide, see
- *  [KaspaGiftLinkContent]. */
+/** What a scanned or tapped link opens (iOS 7e0a520b `GiftOrInviteView`). */
 @Composable
 internal fun GiftOrInviteContent(
     link: KaspaGiftLinkRouter.Link,
     walletViewModel: WalletViewModel,
     onClose: () -> Unit,
     onBusyChange: (Boolean) -> Unit,
-    onDone: ((leftUnopened: Boolean) -> Unit)? = null,
 ) {
     when (link) {
-        is KaspaGiftLinkRouter.Link.Gift -> KaspaGiftLinkContent(link.link, walletViewModel, onClose, onBusyChange, onDone = onDone)
-        is KaspaGiftLinkRouter.Link.Invite -> InviteOpenContent(link.link, onClose, onBusyChange, onDone = onDone)
+        is KaspaGiftLinkRouter.Link.Gift -> KaspaGiftLinkContent(link.link, walletViewModel, onClose, onBusyChange)
+        is KaspaGiftLinkRouter.Link.Invite -> InviteOpenContent(link.link, onClose, onBusyChange)
         // asking someone for a gift (iOS b4ca4a7b `GiftAskView`)
-        is KaspaGiftLinkRouter.Link.Ask -> GiftAskContent(link.link, walletViewModel, onClose, onBusyChange, onDone = onDone)
+        is KaspaGiftLinkRouter.Link.Ask -> GiftAskContent(link.link, walletViewModel, onClose, onBusyChange)
     }
 }
 
@@ -637,9 +670,6 @@ internal fun KaspaGiftLinkContent(
     walletViewModel: WalletViewModel,
     onClose: () -> Unit,
     onBusyChange: (Boolean) -> Unit,
-    /** Inside the Welcome Guide (owner, 2026-12-05; iOS d866f750): its buttons go on with the guide instead of closing it.
-     *  True when it was left without being opened. */
-    onDone: ((leftUnopened: Boolean) -> Unit)? = null,
     viewModel: KaspaGiftViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
@@ -647,9 +677,6 @@ internal fun KaspaGiftLinkContent(
     val scope = rememberCoroutineScope()
     val manager = viewModel.manager
     val ownAddress by walletViewModel.address.collectAsState()
-    fun close(leftUnopened: Boolean) {
-        if (onDone != null) onDone(leftUnopened) else onClose()
-    }
     val states by manager.states.collectAsState()
     val busy by manager.busy.collectAsState()
     val openedHere by manager.openedHere.collectAsState()
@@ -679,7 +706,7 @@ internal fun KaspaGiftLinkContent(
     val latestBusyChange by rememberUpdatedState(onBusyChange)
     LaunchedEffect(isBusy) { latestBusyChange(isBusy) }
     // in the guide, back stays the guide's (iOS d866f750)
-    BackHandler(enabled = onDone == null) { if (!isBusy) onClose() }
+    BackHandler { if (!isBusy) onClose() }
 
     // what the network says of it, until it's over
     val running = rememberScreenRunning(Lifecycle.State.STARTED)
@@ -822,14 +849,14 @@ internal fun KaspaGiftLinkContent(
             SendContinueButton(
                 title = stringResource(if (isBusy) R.string.covuibb_opening else if (isOwn) R.string.covuibb_take_it_back else R.string.kp55_open),
                 isEnabled = !isBusy,
-                onCancel = { if (!isBusy) close(leftUnopened = true) },
+                onCancel = { if (!isBusy) onClose() },
                 action = { if (isOwn) asksTakeBack = true else openIt() },
             )
         } else {
             SendContinueButton(
                 title = stringResource(if (state.isOver) R.string.done else R.string.close),
                 isEnabled = true,
-                action = { close(leftUnopened = !state.isOver) },
+                action = onClose,
             )
         }
     }
@@ -844,27 +871,22 @@ internal fun KaspaGiftLinkContent(
 }
 
 /**
- * A gift's link, or an invite's (iOS 7e0a520b), over whatever is on screen, once nothing else is in the way (iOS `KaspaGiftLinkPresenter`): [isHeld] while
- * the Welcome Guide of a new account is up or still to come. Signed out it isn't here at all, and the link waits.
+ * A gift's link, or an invite's (iOS 7e0a520b), over whatever is on screen (iOS `KaspaGiftLinkPresenter`). A link someone made
+ * their account from comes up by itself as the account opens (iOS 5.7, owner 2026-12-30), before the backup is asked for
+ * ([com.kachat.app.ui.screens.BackupReminderHost] waits for it to close). Signed out it isn't here at all, and the link waits.
  */
 @Composable
-fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
+fun KaspaGiftLinkHost(walletViewModel: WalletViewModel) {
     val scope = rememberCoroutineScope()
-    val giftHostContext = androidx.compose.ui.platform.LocalContext.current
     var shown by remember { mutableStateOf<KaspaGiftLinkRouter.Link?>(null) }
-    LaunchedEffect(isHeld) {
-        if (isHeld) return@LaunchedEffect
+    LaunchedEffect(Unit) {
         KaspaGiftLinkRouter.pending.collect { pending ->
-            // read live, not only from [isHeld]: this can run before the shell puts the guide up, and the guide of a new
-            // account made from the link is where it opens (it took it from the guide, which then skipped its step; iOS
-            // e15d1503)
-            if (walletViewModel.pendingWelcomeGuide.value || com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending) return@collect
             // a gift or an invite, the same way (iOS 7e0a520b `GiftOrInviteView`)
             val link = pending ?: return@collect
             // asking for a gift is a chat with whoever it's asked of: a wallet-only account says so (iOS 8004db51)
             if (com.kachat.app.services.WalletOnly.isOn && link is KaspaGiftLinkRouter.Link.Ask) {
                 if (KaspaGiftLinkRouter.pending.compareAndSet(link, null)) {
-                    com.kachat.app.ui.screens.IosToasts.show(giftHostContext.getString(R.string.wo56_cant_open))
+                    com.kachat.app.services.AccountKind.sayNotHere()
                 }
                 return@collect
             }

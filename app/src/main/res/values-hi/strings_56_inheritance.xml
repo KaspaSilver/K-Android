@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s की अवधि खत्म हो गई है और इसे अभी लिया जा सकता है। बाकी को अवधि खत्म होने पर लिया जा सकता है, जब तक मालिक फिर हाज़िरी न लगाए।</string>
     <string name="inh56_left_to_you">आपके लिए छोड़ा गया</string>
     <string name="inh56_limit_at_least">अवधि कम से कम 1 महीना है।</string>
-    <string name="inh56_limit_at_most">अवधि ज़्यादा से ज़्यादा 10 साल है।</string>
     <string name="inh56_look_up">खोजें</string>
     <string name="inh56_look_up_explain">K इस खाते के पते, इसका कोल्ड स्टोरेज और इसके multisig वॉलेट पहले से जाँचता है। यह किसी दूसरे वॉलेट के पते के लिए है। समाप्त तिजोरी किसी भी K से भेजी जा सकती है: वह सिर्फ़ अपने भरोसेमंद पते पर जा सकती है।</string>
     <string name="inh56_look_up_trusted">भरोसेमंद पता खोजें</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">हर तिजोरी के बैकअप के रूप में लगभग 8 KAS चेन पर रहता है, और पहली के लिए लगभग 3 KAS और। तिजोरी हटाने या रीसेट करने पर यह वापस आता है।</string>
     <string name="inh56_point_check_in">अवधि फिर से शुरू करने के लिए कभी भी हाज़िरी लगाएँ।</string>
     <string name="inh56_point_end_early">मन बदल गया? जल्दी समाप्त करने पर यह आपके रीसेट पते पर जाता है।</string>
-    <string name="inh56_point_limit">1 महीने से 10 साल तक की अवधि चुनें। इसके खत्म होने तक Kaspa खर्च नहीं हो सकता।</string>
     <string name="inh56_point_nothing_to_hand">कुछ सौंपना नहीं है। K सिर्फ़ भरोसेमंद पते से Kaspa नेटवर्क पर तिजोरी ढूँढ लेता है, और वहीं उस पर दावा किया जा सकता है।</string>
     <string name="inh56_point_trusted">अगर आप हाज़िरी लगाना बंद कर दें, तो यह उस तिजोरी के लिए चुने भरोसेमंद पते पर जा सकता है, और कहीं नहीं।</string>
     <string name="inh56_ready_to_reset">रीसेट के लिए तैयार</string>

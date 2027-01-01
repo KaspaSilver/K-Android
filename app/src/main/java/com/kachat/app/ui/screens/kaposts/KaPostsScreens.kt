@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -321,6 +322,11 @@ object KaPostsDeepLink {
     fun openProfile(address: String, myAddress: String? = signedInAddress) {
         if (isOwnAddress(address, myAddress)) {
             KaPostsDock.select(com.kachat.app.ui.AppTab.PROFILE.route)
+            return
+        }
+        // a chat-only account has no Posts: who they are is User Info's (iOS 5.7)
+        if (com.kachat.app.services.ChatOnly.isOn) {
+            com.kachat.app.ui.screens.ProfileDeepLink.request(address)
             return
         }
         pendingProfileAddress.value = address
@@ -689,7 +695,7 @@ private sealed interface KaPostsProfileReturn {
     object Mine : KaPostsProfileReturn
 
     /** Another poster's profile. */
-    data class Poster(val address: String, val pubkey: String?) : KaPostsProfileReturn
+    data class Poster(val address: String, val pubkey: String?, val openedId: Long) : KaPostsProfileReturn
 }
 
 /**
@@ -790,8 +796,9 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
         )
         Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
             KaPostsOverlayStatusBar(
-                leading = navController?.let { { AllNotificationsBell(onClick = { showAllNotifications = true }) } },
-                trailing = { com.kachat.app.ui.ProfileSettingsButton(onClick = onOpenSettings) },
+                // a chat-only account has Settings on its dock and no notifications screen (iOS 5.7, owner 2026-12-31)
+                leading = navController?.takeUnless { com.kachat.app.services.ChatOnly.isOn }?.let { { AllNotificationsBell(onClick = { showAllNotifications = true }) } },
+                trailing = { if (!com.kachat.app.services.ChatOnly.isOn) com.kachat.app.ui.ProfileSettingsButton(onClick = onOpenSettings) },
                 // iOS `.navigationTitle("Profile")`, no balance in its place
                 title = stringResource(R.string.profile),
             )
@@ -1185,7 +1192,12 @@ private fun KaPostsFeedScreen(
     val posterProfileHidden by viewModel.posterProfileHidden.collectAsState()
     // on screen: not while it waits under a post opened from it
     val posterProfile = loadedPosterProfile.takeUnless { posterProfileHidden }
-    val posterPageState = remember(loadedPosterProfile?.openedId) { KaPostsProfilePageState() }
+    // each opening's tab and place, kept with the ones under it (iOS 5.7 `ProfileLevel`)
+    val posterPageStates = remember { HashMap<Long, KaPostsProfilePageState>() }
+    val posterPageState = remember(loadedPosterProfile?.openedId) {
+        posterPageStates.keys.retainAll(viewModel.posterProfilesKept())
+        posterPageStates.getOrPut(loadedPosterProfile?.openedId ?: 0L) { KaPostsProfilePageState() }
+    }
     LaunchedEffect(viewModel) {
         viewModel.mentionProfileOpened.collect {
             showBookmarks = false
@@ -1271,7 +1283,7 @@ private fun KaPostsFeedScreen(
                 showMyProfile = true
                 viewModel.loadMyProfile()
             }
-            is KaPostsProfileReturn.Poster -> viewModel.returnToPosterProfile(returnTo.address, returnTo.pubkey)
+            is KaPostsProfileReturn.Poster -> viewModel.returnToPosterProfile(returnTo.address, returnTo.pubkey, returnTo.openedId)
         }
     }
 
@@ -1378,7 +1390,7 @@ private fun KaPostsFeedScreen(
         profileReturns = emptyMap()
         threadFocusReplyId = null
         showMyProfile = false
-        viewModel.closePosterProfile()
+        viewModel.closeAllPosterProfiles()
         showSearch = false
         followListKind = null
         engagementTarget = null
@@ -1520,8 +1532,10 @@ private fun KaPostsFeedScreen(
                     // under your name.
                     val myAddress = viewModel.myAddress() ?: ""
                     KaPostsOverlayStatusBar(
-                        leading = { AllNotificationsBell(onClick = { showAllNotifications = true }) },
-                        trailing = { com.kachat.app.ui.ProfileSettingsButton(onClick = onOpenSettings) },
+                        // a chat-only account has Settings on its dock and no notifications screen (iOS 5.7, owner
+                        // 2026-12-31)
+                        leading = { if (!com.kachat.app.services.ChatOnly.isOn) AllNotificationsBell(onClick = { showAllNotifications = true }) },
+                        trailing = { if (!com.kachat.app.services.ChatOnly.isOn) com.kachat.app.ui.ProfileSettingsButton(onClick = onOpenSettings) },
                     )
                     // Share Profile beside the title (iOS 824a30bb `ProfileShareChip`)
                     KaPostsFixedTitle(
@@ -1553,6 +1567,7 @@ private fun KaPostsFeedScreen(
                         onOpenAuthor = { openRepostedAuthor(it) },
                         bottomInset = dockInset,
                         shareInHeaderRow = false,
+                        ownWalletViewModel = walletViewModel,
                         // pushed on Profile, the dock kept (iOS cbf88b2d: a NavigationLink to `GiftRequestsView`)
                         onOpenReferralLink = {
                             navController.navigate(com.kachat.app.ui.ProfileShellRoutes.REFERRAL_LINK) { launchSingleTop = true }
@@ -2260,6 +2275,16 @@ private fun KaPostsFeedScreen(
     val openingDeeper = threadStack.size > lastThreadDepth
     LaunchedEffect(threadStack.size) { lastThreadDepth = threadStack.size }
 
+    // Deleted while someone's profile was open over it: it closes once that does, never that instead (iOS 5.7
+    // `deletedUnderneath`, audit 2026-12-31).
+    var closesUnderneath by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(posterProfile == null, closesUnderneath) {
+        val gone = closesUnderneath ?: return@LaunchedEffect
+        if (posterProfile != null) return@LaunchedEffect
+        closesUnderneath = null
+        if (threadStack.lastOrNull() == gone) closeTopThread()
+    }
+
     threadStack.lastOrNull()?.let { topId ->
         val topPost = viewModel.findPost(topId)
         // The chain get-thread returns, which is every level above this post - exact whether
@@ -2283,7 +2308,7 @@ private fun KaPostsFeedScreen(
             ancestors = ancestors,
             onJumpToAncestor = { ancestor -> jumpToAncestor(ancestor) },
             onReplyToComment = { target -> replyComposerTarget = target },
-            onClose = { closeTopThread() },
+            onClose = { if (posterProfile != null) closesUnderneath = topId else closeTopThread() },
             onOpenNested = { nested -> openThread(nested) },
             onOpenProfile = { address, pubkey -> viewModel.openPosterProfile(address, pubkey) },
             onOpenShared = { txId -> openShared(txId) },
@@ -2335,10 +2360,10 @@ private fun KaPostsFeedScreen(
             // behind this Dialog window, so commenting from a profile showed nothing. The
             // helper also remembers the way back, so closing that thread returns to this
             // profile instead of dumping the user on the feed.
-            onOpenThread = { openThreadFromProfile(KaPostsProfileReturn.Poster(profile.address, profile.pubkey), it) },
+            onOpenThread = { openThreadFromProfile(KaPostsProfileReturn.Poster(profile.address, profile.pubkey, profile.openedId), it) },
             onRepostTap = { repostHandler(it) },
             onViewEngagement = { engagementTarget = it },
-            onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Poster(profile.address, profile.pubkey), it) },
+            onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Poster(profile.address, profile.pubkey, profile.openedId), it) },
             onOpenFollowList = { followListPubkey = profile.pubkey; followListKind = it },
             onTip = { tip(it) },
             onReply = { replyComposerTarget = it },
@@ -4469,7 +4494,9 @@ fun KaPostComposerDialog(
             text = TextFieldValue(rest)
         }
     }
-    var threadSegments by remember { mutableStateOf(initialThreadSegments) }
+    // The thread's other posts, and where the editor's sits among them when an earlier one was brought back (iOS 5.7).
+    var thread by remember { mutableStateOf(KaPostComposerThread(initialThreadSegments)) }
+    val threadSegments = thread.others
     // Poll: two to four options and how long voting stays open (iOS's composer state).
     var pollEnabled by remember { mutableStateOf(initialPollOptions.isNotEmpty()) }
     var pollOptions by remember {
@@ -4524,9 +4551,20 @@ fun KaPostComposerDialog(
     val hapticView = LocalView.current
     val showFeeEstimate by (viewModel?.showFeeEstimate?.collectAsState() ?: remember { mutableStateOf(false) })
 
+    /** What a draft keeps: its last post is its text, so with an earlier one in the editor the thread is put back in order
+     *  (iOS 5.7). */
+    fun draftParts(): Pair<String, List<String>> {
+        val body = KaPostComposerChallenge.postBody(text.text, attachedChallenge)
+        if (thread.editorIndex != null) {
+            val all = thread.all(body)
+            return all.lastOrNull().orEmpty() to all.dropLast(1)
+        }
+        return (if (attachedChallenge == null) text.text else body) to thread.others
+    }
+
     /** Anything written is worth asking about (iOS hasUnsavedContent). */
     fun requestClose() {
-        val hasContent = (listOf(KaPostComposerChallenge.postBody(text.text, attachedChallenge)) + threadSegments).any { it.isNotBlank() }
+        val hasContent = (listOf(KaPostComposerChallenge.postBody(text.text, attachedChallenge)) + thread.others).any { it.isNotBlank() }
         if (hasContent && onSaveDraft != null) {
             if (closeMenu.isOpen) return
             closeHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
@@ -4535,9 +4573,10 @@ fun KaPostComposerDialog(
                 kaPostComposerCloseItems(
                     closeContext,
                     onSaveDraft = {
+                        val (draftText, draftSegments) = draftParts()
                         onSaveDraft?.invoke(
-                            if (attachedChallenge == null) text.text else KaPostComposerChallenge.postBody(text.text, attachedChallenge),
-                            threadSegments,
+                            draftText,
+                            draftSegments,
                             if (pollEnabled) KaPostDraftPoll(pollOptions, pollDurationHours) else null,
                         )
                         onDismiss()
@@ -4559,11 +4598,11 @@ fun KaPostComposerDialog(
     if (keepDraftOnRoute) {
         DisposableEffect(Unit) {
             val keeper = KaPostComposerDrafts.Keeper {
-                val hasContent = (listOf(KaPostComposerChallenge.postBody(text.text, attachedChallenge)) + threadSegments).any { it.isNotBlank() }
-                if (hasContent) {
+                val (draftText, draftSegments) = draftParts()
+                if (draftText.isNotBlank() || draftSegments.any { it.isNotBlank() }) {
                     currentOnSaveDraft?.invoke(
-                        if (attachedChallenge == null) text.text else KaPostComposerChallenge.postBody(text.text, attachedChallenge),
-                        threadSegments,
+                        draftText,
+                        draftSegments,
                         if (pollEnabled) KaPostDraftPoll(pollOptions, pollDurationHours) else null,
                     )
                 }
@@ -4685,7 +4724,7 @@ fun KaPostComposerDialog(
                                 onSchedulePost(trimmed, whenMs)
                                 return@clickable
                             }
-                            val segments = threadSegments + (if (trimmed.isNotEmpty()) listOf(trimmed) else emptyList())
+                            val segments = thread.all(trimmed)
                             if (segments.isEmpty()) return@clickable
                             if (segments.size > 1 && onSubmitThread != null) onSubmitThread(segments)
                             else onSubmit(segments.first())
@@ -4693,8 +4732,9 @@ fun KaPostComposerDialog(
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
-            // Already-stacked thread segments (X-style), numbered and removable.
-            if (threadSegments.isNotEmpty()) {
+            // Already-stacked thread segments (X-style), numbered, each tapped to write on it again or removed: those before the
+            // editor's post here, those after it under the editor (iOS 5.7, owner 2026-12-30).
+            val segmentRows: @Composable (IntRange) -> Unit = { range ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4703,17 +4743,29 @@ fun KaPostComposerDialog(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    threadSegments.forEachIndexed { index, segment ->
+                    for (index in range) {
+                        val segment = threadSegments.getOrNull(index) ?: continue
+                        val editLabel = stringResource(R.string.ab_edit)
                         Row(
                             verticalAlignment = Alignment.Top,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.surface)
+                                .clickable(onClickLabel = editLabel) {
+                                    thread.bringBack(index, KaPostComposerChallenge.postBody(text.text, attachedChallenge))?.let { (rest, body) ->
+                                        thread = rest
+                                        val challenge = if (attachesChallenge) KaPostComposerChallenge.detach(body) else null
+                                        attachedChallenge = challenge?.first
+                                        val words = challenge?.second ?: body
+                                        text = TextFieldValue(words, TextRange(words.length))
+                                        runCatching { editorFocus.requestFocus() }
+                                    }
+                                }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                "${index + 1}",
+                                "${thread.number(index)}",
                                 color = KaspaTeal,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
@@ -4731,19 +4783,21 @@ fun KaPostComposerDialog(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = KaspaTeal, modifier = Modifier.padding(horizontal = 6.dp).size(16.dp))
                             Text(
                                 "×",
                                 color = colors.textSecondary,
                                 fontSize = 15.sp,
                                 modifier = Modifier
-                                    .clickable {
-                                        threadSegments = threadSegments.filterIndexed { i, _ -> i != index }
-                                    }
+                                    .clickable { thread = thread.remove(index) }
                                     .padding(horizontal = 4.dp),
                             )
                         }
                     }
                 }
+            }
+            if (thread.slot > 0) {
+                segmentRows(0 until thread.slot)
                 HorizontalDivider(color = colors.surfaceVariant)
             }
             // @mention autocomplete: a SCROLLABLE vertical list of the usernames of people you
@@ -4856,6 +4910,7 @@ fun KaPostComposerDialog(
             attachedChallenge?.let { link ->
                 KaPostComposerChallengeCard(link, onRemove = { attachedChallenge = null })
             }
+            if (thread.slot < threadSegments.size) segmentRows(thread.slot until threadSegments.size)
             // The links in the text as the cards the post will show, each with an x that takes its link out (iOS 961fc05a
             // `inlinePreviews`): a Kaspa Hub card's, a public room's (709ab132), a payment request's, a gift's, an invite's,
             // a profile's or a post's (217f59ed), K's site's, and a web link's on the allowed list (f4e704f4). Nothing on them
@@ -4900,20 +4955,27 @@ fun KaPostComposerDialog(
             }
             // Below the field, not floating inside it. As an overlay it covered the bottom-right
             // of the text area, so a post long enough to reach that corner ran underneath it -
-            // the one place in the composer where your own words could be hidden. On Poll and Schedule's row, at its right
-            // end (iOS 70813bfb, owner 2026-12-18: all on one row); on its own row above them only when they can't fit, or
-            // when they aren't shown.
+            // the one place in the composer where your own words could be hidden. Create Thread beside Poll and Schedule,
+            // always on one row (iOS 5.7, owner 2026-12-30); with a thread begun, + Add to thread on its own row.
             val threadPillShown = threadingEnabled && text.text.isNotBlank()
             val extrasRowShown = pollAvailable || scheduleAvailable
+            val stackEditorPost = {
+                if (thread.editorIndex != null) {
+                    thread = thread.stack(KaPostComposerChallenge.postBody(text.text, attachedChallenge))
+                    attachedChallenge = null
+                } else {
+                    thread = thread.stack(text.text.trim())
+                }
+                text = TextFieldValue("")
+                runCatching { editorFocus.requestFocus() }
+                Unit
+            }
             val threadPill: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(KaspaTeal.copy(alpha = 0.15f))
-                        .clickable {
-                            threadSegments = threadSegments + text.text.trim()
-                            text = TextFieldValue("")
-                        }
+                        .clickable { stackEditorPost() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -4927,65 +4989,31 @@ fun KaPostComposerDialog(
                     Text(stringResource(R.string.kpui_add_to_thread), color = KaspaTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
                 }
             }
-            // Poll and Schedule, as chips under the editor - only on a fresh post (iOS's extrasChips).
-            val extrasChips: @Composable () -> Unit = {
+            // Poll, Schedule and Create Thread, as chips under the editor - only on a fresh post (iOS's extrasChips). Always
+            // one row (iOS 5.7, owner 2026-12-30), closer together, without their icons, then smaller when they don't fit;
+            // but for the biggest text sizes, where Create Thread has the row above.
+            val extrasChips: @Composable RowScope.(ComposerChipFit) -> Unit = { fit ->
                 // No poll on an edited scheduled post (iOS 5d9bb760 `!editingScheduled`).
-                if (pollAvailable) Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (pollEnabled) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
-                        .clickable {
-                            pollEnabled = !pollEnabled
-                            // A poll goes out now: it can't keep a scheduled time (iOS), and
-                            // the options typed before stay.
-                            if (pollEnabled) scheduledAtMs = null
-                        }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        IosSymbols.ChartBar,
-                        contentDescription = null,
-                        tint = if (pollEnabled) Color.Black else KaspaTeal,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (pollEnabled) stringResource(R.string.kpui_remove_poll) else stringResource(R.string.kpui_poll),
-                        color = if (pollEnabled) Color.Black else KaspaTeal,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                if (scheduleAvailable) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (scheduledAtMs != null) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
-                            .then(if (pollEnabled) Modifier else Modifier.clickable { showSchedulePicker = true })
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                            .alpha(if (pollEnabled) 0.4f else 1f),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (pollAvailable) {
+                    ComposerChip(
+                        stringResource(if (pollEnabled) R.string.kpui_remove_poll else R.string.kpui_poll),
+                        IosSymbols.ChartBar, isOn = pollEnabled, fit = fit,
                     ) {
-                        Icon(
-                            Icons.Default.Schedule,
-                            contentDescription = null,
-                            tint = if (scheduledAtMs != null) Color.Black else KaspaTeal,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (scheduledAtMs == null) stringResource(R.string.kpui_schedule) else stringResource(R.string.kpui_reschedule),
-                            color = if (scheduledAtMs != null) Color.Black else KaspaTeal,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        pollEnabled = !pollEnabled
+                        // A poll goes out now: it can't keep a scheduled time (iOS), and
+                        // the options typed before stay.
+                        if (pollEnabled) scheduledAtMs = null
                     }
                 }
+                if (scheduleAvailable) {
+                    ComposerChip(
+                        stringResource(if (scheduledAtMs == null) R.string.kpui_schedule else R.string.kpui_reschedule),
+                        Icons.Default.Schedule, isOn = scheduledAtMs != null, fit = fit, enabled = !pollEnabled,
+                    ) { showSchedulePicker = true }
+                }
+            }
+            val createThreadChip: @Composable RowScope.(ComposerChipFit) -> Unit = { fit ->
+                ComposerChip(stringResource(R.string.s57_create_thread), null, isOn = false, fit = fit) { stackEditorPost() }
             }
             if (threadPillShown && !extrasRowShown) {
                 Row(
@@ -4997,41 +5025,26 @@ fun KaPostComposerDialog(
                 ) { threadPill() }
             }
             if (extrasRowShown) {
-                FitsOrStacks(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    // as iOS's HStack(spacing: 10) with a Spacer: 10 on each side of it
-                    probe = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            extrasChips()
-                            if (threadPillShown) { Spacer(Modifier.width(0.dp)); threadPill() }
+                val row = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                if (LocalDensity.current.fontScale >= 1.6f) {
+                    Column(modifier = row, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (threadPillShown) Row { createThreadChip(ComposerChipFit.FULL) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            extrasChips(ComposerChipFit.FULL)
                         }
-                    },
-                    wide = {
+                    }
+                } else {
+                    FirstThatFits(modifier = row, count = ComposerChipFit.entries.size) { at ->
+                        val fit = ComposerChipFit.entries[at]
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (fit == ComposerChipFit.FULL) 8.dp else 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            extrasChips()
-                            Spacer(Modifier.weight(1f))
-                            if (threadPillShown) threadPill()
+                            extrasChips(fit)
+                            if (threadPillShown) createThreadChip(fit)
                         }
-                    },
-                    narrow = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (threadPillShown) threadPill()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) { extrasChips() }
-                        }
-                    },
-                )
+                    }
+                }
             }
             // "Scheduled for ...", with a way to take it back.
             scheduledAtMs?.let { whenMs ->
@@ -5181,7 +5194,7 @@ fun KaPostComposerDialog(
             fun refreshFeeEstimate() {
                 val body = KaPostComposerChallenge.postBody(text.text, attachedChallenge)
                 // a thread: every post of it, as every one pays (iOS 7d3fc478 `allSegments`, audit 2026-12-08 L4)
-                val segments = threadSegments + listOf(body)
+                val segments = thread.others + listOf(body)
                 val estimate = if (showFeeEstimate && body.isNotEmpty() && viewModel != null) {
                     if (segments.size > 1) {
                         val fees = segments.map { viewModel.estimatePostFeeSompi(it) }
@@ -6663,6 +6676,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     onTipPerson: ((String) -> Unit)? = null,
     /** The Profile tab: Referral Link at the right under the banner (iOS cbf88b2d). Null, no button. */
     onOpenReferralLink: (() -> Unit)? = null,
+    /** The Profile tab: what a chat-only account's cards and its pull to refresh read (iOS 5.7). */
+    ownWalletViewModel: WalletViewModel? = null,
 ) {
     val colors = LocalAppColors.current
     // Someone else's avatar or banner, tapped to see it full screen (owner, 2026-12-01; iOS 46bde0ad).
@@ -6738,6 +6753,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
+            if (isMine && com.kachat.app.services.ChatOnly.isOn) ownWalletViewModel?.refreshBalance()
             if (!postsHidden) viewModel.refreshProfileTab(isMine, replies = repliesPage)
             pullRefreshState.endRefresh()
         }
@@ -6765,7 +6781,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                     WholeBanner(
                         model = bannerUrl,
                         placeholderHeight = 140.dp,
-                        modifier = if (isMine) Modifier else Modifier.clickable(onClickLabel = bannerLabel) {
+                        // yours too (iOS 5.7, owner 2026-12-30)
+                        modifier = Modifier.clickable(onClickLabel = bannerLabel) {
                             photoPreview = KaPostsProfilePhotoPreview(address, isBanner = true, link = bannerUrl)
                         },
                     ) {
@@ -6800,13 +6817,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                                 .size(82.dp)
                                 .clip(CircleShape)
                                 .background(colors.background)
-                                // someone else's avatar full screen on a tap (owner, 2026-12-01; iOS 46bde0ad)
-                                .then(
-                                    if (isMine) Modifier
-                                    else Modifier.clickable(onClickLabel = stringResource(R.string.avatar)) {
-                                        photoPreview = KaPostsProfilePhotoPreview(address, isBanner = false, link = null)
-                                    }
-                                ),
+                                // full screen on a tap, yours too (owner, 2026-12-01 and 2026-12-30; iOS 46bde0ad, 5.7)
+                                .clickable(onClickLabel = stringResource(R.string.avatar)) {
+                                    photoPreview = KaPostsProfilePhotoPreview(address, isBanner = false, link = null)
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             ContactAvatar(
@@ -6970,6 +6984,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                         hint = stringResource(R.string.cycle_hint_next_page),
                         isGlass = true,
                     )
+                }
+                // a chat-only account's Kaspa, gifts and usernames, where the posts would be (iOS 5.7)
+                if (isMine && ownWalletViewModel != null && com.kachat.app.services.ChatOnly.isOn) {
+                    com.kachat.app.ui.screens.ChatOnlyProfileCards(ownWalletViewModel, navController)
                 }
             }
         }
@@ -7674,25 +7692,6 @@ internal fun TranslateLink(title: String, onClick: () -> Unit) {
     )
 }
 
-/**
- * [range] minus every protected range, in order. Returns `[range]` when nothing overlaps, which is
- * the case for the overwhelming majority of posts.
- */
-private fun subtractRanges(protectedRanges: List<IntRange>, range: IntRange): List<IntRange> {
-    val overlapping = protectedRanges
-        .filter { it.first <= range.last && it.last >= range.first }
-        .sortedBy { it.first }
-    if (overlapping.isEmpty()) return listOf(range)
-    val out = mutableListOf<IntRange>()
-    var cursor = range.first
-    for (blocked in overlapping) {
-        if (blocked.first > cursor) out += cursor until blocked.first
-        cursor = maxOf(cursor, blocked.last + 1)
-    }
-    if (cursor <= range.last) out += cursor..range.last
-    return out.filter { !it.isEmpty() }
-}
-
 /** The newest [annotatedPostText] answers by source text: a row scrolling back in reuses its
  *  post's, rather than running the markdown, mention and URL passes over it again (audit M11). */
 private val annotatedPostTextCache = android.util.LruCache<String, androidx.compose.ui.text.AnnotatedString>(256)
@@ -7720,8 +7719,12 @@ private fun buildAnnotatedPostText(source: String): androidx.compose.ui.text.Ann
         val start = domain.range.first - 1 // include the '@'
         if (start < 0) null else start until (domain.range.last + 1)
     }.toList()
-    val built = androidx.compose.ui.text.buildAnnotatedString {
-        append(text)
+    // "@alice.kachat" drawn as "@alice": the ending is never shown (owner, iOS 522fd9f4). Only the mention's text; its
+    // annotation still names the whole token. Cut before anything is styled: taken out of the styled text one by one, a long
+    // reply full of them held the thread up (iOS 5.7, audit 2026-12-31).
+    val drawn = KaPostTextCuts.of(text, mentionRanges)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(drawn.text)
         for (span in rendered.spans) {
             if (span.start >= span.end || span.end > text.length) continue
             val style = span.style
@@ -7748,18 +7751,18 @@ private fun buildAnnotatedPostText(source: String): androidx.compose.ui.text.Ann
                 },
             )
             // A span crossing a mention is applied to the pieces either side of it, never over it.
-            for (piece in subtractRanges(mentionRanges, span.start until span.end)) {
-                addStyle(spanStyle, piece.first, piece.last + 1)
+            for (piece in KaPostTextCuts.outside(mentionRanges, span.start until span.end)) {
+                addStyle(spanStyle, drawn.at(piece.first), drawn.at(piece.last + 1))
                 if (style.link != null) {
-                    addStringAnnotation(LINK_ANNOTATION_TAG, style.link, piece.first, piece.last + 1)
+                    addStringAnnotation(LINK_ANNOTATION_TAG, style.link, drawn.at(piece.first), drawn.at(piece.last + 1))
                 }
             }
         }
         for (match in mentionMatches) {
             val domain = match.groups[2] ?: continue
-            val start = domain.range.first - 1 // include the '@'
-            if (start < 0) continue
-            val end = domain.range.last + 1
+            if (domain.range.first < 1) continue
+            val start = drawn.at(domain.range.first - 1) // include the '@'
+            val end = drawn.at(domain.range.last + 1)
             addStyle(
                 androidx.compose.ui.text.SpanStyle(color = KaspaTeal, fontWeight = FontWeight.SemiBold),
                 start,
@@ -7779,8 +7782,9 @@ private fun buildAnnotatedPostText(source: String): androidx.compose.ui.text.Ann
             // Trailing sentence punctuation isn't part of the link ("see https://kaspa.org.").
             val raw = match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'')
             if (raw.isEmpty()) continue
-            val start = match.range.first
-            val end = start + raw.length
+            val start = drawn.at(match.range.first)
+            val end = drawn.at(match.range.first + raw.length)
+            if (start >= end) continue
             addStyle(
                 androidx.compose.ui.text.SpanStyle(
                     color = KaspaTeal,
@@ -7791,32 +7795,6 @@ private fun buildAnnotatedPostText(source: String): androidx.compose.ui.text.Ann
             )
             addStringAnnotation(LINK_ANNOTATION_TAG, normalizedLinkUrl(raw), start, end)
         }
-    }
-    return droppingKachatEndings(built, mentionMatches)
-}
-
-/**
- * "@alice.kachat" drawn as "@alice": the ending is never shown (owner, iOS 522fd9f4
- * `dropKachatEndings`). Only the mention's text; its annotation still names the whole token.
- */
-private fun droppingKachatEndings(
-    built: androidx.compose.ui.text.AnnotatedString,
-    mentionMatches: List<MatchResult>,
-): androidx.compose.ui.text.AnnotatedString {
-    val ending = ".kachat"
-    val cuts = mentionMatches.mapNotNull { match ->
-        val domain = match.groups[2] ?: return@mapNotNull null
-        if (!domain.value.lowercase().endsWith(ending)) return@mapNotNull null
-        (domain.range.last + 1 - ending.length) until (domain.range.last + 1)
-    }
-    if (cuts.isEmpty()) return built
-    return androidx.compose.ui.text.buildAnnotatedString {
-        var cursor = 0
-        for (cut in cuts) {
-            append(built.subSequence(cursor, cut.first))
-            cursor = cut.last + 1
-        }
-        append(built.subSequence(cursor, built.length))
     }
 }
 
@@ -8034,6 +8012,7 @@ fun KaPostEngagementOverlay(
     val uriHandler = LocalUriHandler.current
     val lists by viewModel.engagementLists.collectAsState()
     val loaded by viewModel.engagementLoaded.collectAsState()
+    val failed by viewModel.engagementFailed.collectAsState()
     // The kind whose card was tapped (iOS 8ffa130 - these used to be tabs), null on the cards.
     var openedKind by remember { mutableStateOf<Int?>(null) }
     val paging = pagingStateOf(
@@ -8048,6 +8027,8 @@ fun KaPostEngagementOverlay(
     var tipsCursor by remember(post.remoteId) { mutableStateOf<String?>(null) }
     var tipsHasMore by remember(post.remoteId) { mutableStateOf(false) }
     var tipsLoaded by remember(post.remoteId) { mutableStateOf(false) }
+    var tipsFailed by remember(post.remoteId) { mutableStateOf(false) }
+    var tipsRetries by remember(post.remoteId) { mutableStateOf(0) }
     var tipsMoreRequests by remember(post.remoteId) { mutableStateOf(0) }
     suspend fun loadTips(more: Boolean) {
         val postId = post.remoteId ?: run { tipsLoaded = true; return }
@@ -8058,14 +8039,16 @@ fun KaPostEngagementOverlay(
             tips = (if (more) tips else emptyList()) + page.items.filter { !more || it.id !in known }
             tipsCursor = page.cursor
             tipsHasMore = page.hasMore && page.cursor != null
+            tipsFailed = false
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             tipsHasMore = false
+            if (!more) tipsFailed = true
         }
         tipsLoaded = true
     }
-    LaunchedEffect(post.remoteId) { loadTips(more = false) }
+    LaunchedEffect(post.remoteId, tipsRetries) { loadTips(more = false) }
     LaunchedEffect(tipsMoreRequests) { if (tipsMoreRequests > 0) loadTips(more = true) }
 
     val kindNames = listOf(
@@ -8088,12 +8071,14 @@ fun KaPostEngagementOverlay(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
             ) {
                 items(kindNames.size) { kind ->
+                    // a failed read says nothing about how many (iOS 5.7, audit 2026-12-31-2 L)
+                    val ready = loaded && !failed
                     val count = when (kind) {
-                        0 -> postActivityCount(post.likes, lists?.likes?.size ?: 0, loaded, paging.hasMore)
-                        1 -> postActivityCount(post.dislikes, lists?.dislikes?.size ?: 0, loaded, paging.hasMore)
-                        2 -> postActivityCount(null, lists?.reposts?.size ?: 0, loaded, paging.hasMore)
-                        3 -> postActivityCount(null, lists?.quotes?.size ?: 0, loaded, paging.hasMore)
-                        else -> postActivityCount(post.tips, tips.size, tipsLoaded, tipsHasMore)
+                        0 -> postActivityCount(post.likes, lists?.likes?.size ?: 0, ready, paging.hasMore)
+                        1 -> postActivityCount(post.dislikes, lists?.dislikes?.size ?: 0, ready, paging.hasMore)
+                        2 -> postActivityCount(null, lists?.reposts?.size ?: 0, ready, paging.hasMore)
+                        3 -> postActivityCount(null, lists?.quotes?.size ?: 0, ready, paging.hasMore)
+                        else -> postActivityCount(post.tips, tips.size, tipsLoaded && !tipsFailed, tipsHasMore)
                     }
                     PostActivityCard(kind = kind, count = count, name = kindNames[kind], onClick = { openedKind = kind })
                 }
@@ -8149,6 +8134,13 @@ fun KaPostEngagementOverlay(
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal)
                         }
+                    } else if (tips.isEmpty() && tipsFailed) {
+                        Box(Modifier.fillMaxSize().padding(horizontal = 40.dp), contentAlignment = Alignment.Center) {
+                            KaPostsLoadFailed(stringResource(R.string.vault56_couldnt_reach)) {
+                                tipsLoaded = false
+                                tipsRetries += 1
+                            }
+                        }
                     } else if (tips.isEmpty()) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.kaposts_no_tips_yet), color = colors.textSecondary)
@@ -8172,6 +8164,10 @@ fun KaPostEngagementOverlay(
                 } else if (!loaded) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal)
+                    }
+                } else if (rows.isEmpty() && failed) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 40.dp), contentAlignment = Alignment.Center) {
+                        KaPostsLoadFailed(stringResource(R.string.vault56_couldnt_reach)) { viewModel.loadEngagement(post) }
                     }
                 } else if (rows.isEmpty()) {
                     Column(
@@ -8435,7 +8431,9 @@ internal fun kaPostInstantTipMinimumText(): String = "${KaspaUnit.plain(KAPOST_I
 @Composable
 fun PostsSettingsSections(settingsViewModel: com.kachat.app.viewmodels.KaPostsSettingsViewModel = hiltViewModel()) {
     val cooldownEnabled by settingsViewModel.kaPostsCooldownEnabled.collectAsState()
-    SettingsFormSection(
+    // the cool down and who's muted are only about Posts (iOS 5.7)
+    val isWhole = com.kachat.app.services.AccountKind.flow.collectAsState().value == com.kachat.app.services.AccountKind.SOCIAL
+    if (isWhole) SettingsFormSection(
         title = stringResource(R.string.tab_posts),
         footer = stringResource(if (cooldownEnabled) R.string.kpui_cooldown_on else R.string.kpui_cooldown_off),
     ) {
@@ -8448,8 +8446,10 @@ fun PostsSettingsSections(settingsViewModel: com.kachat.app.viewmodels.KaPostsSe
     val blockedCount by settingsViewModel.kaPostsBlockedCount.collectAsState()
     var moderationBlocked by remember { mutableStateOf<Boolean?>(null) }
     SettingsFormSection(title = null) {
-        KaPostsModerationLink(Icons.Outlined.VolumeOff, stringResource(R.string.kpui_muted), mutedCount) { moderationBlocked = false }
-        SettingsDivider(inset = IosRowTextInset)
+        if (isWhole) {
+            KaPostsModerationLink(Icons.Outlined.VolumeOff, stringResource(R.string.kpui_muted), mutedCount) { moderationBlocked = false }
+            SettingsDivider(inset = IosRowTextInset)
+        }
         KaPostsModerationLink(Icons.Outlined.PanTool, stringResource(R.string.blocked), blockedCount) { moderationBlocked = true }
     }
     moderationBlocked?.let { blocked ->
@@ -9634,23 +9634,59 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawThreadConnector
     )
 }
 
-/** SwiftUI's `ViewThatFits(in: .horizontal)` for two layouts: [wide] when [probe] (its content at its own width) fits
- *  the width given, else [narrow]. */
+/** How the composer's chips are drawn to keep them on one row: as they are, closer together, without their icons, then
+ *  smaller (iOS 5.7 `ChipFit`). */
+private enum class ComposerChipFit { FULL, CLOSE, NO_ICONS, SHRUNK }
+
+/** One chip under the composer's editor (iOS 5.7 `chipLabel`): black on the accent while it's on. */
 @Composable
-private fun FitsOrStacks(
-    modifier: Modifier = Modifier,
-    probe: @Composable () -> Unit,
-    wide: @Composable () -> Unit,
-    narrow: @Composable () -> Unit,
+private fun RowScope.ComposerChip(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    isOn: Boolean,
+    fit: ComposerChipFit,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
+    val tint = if (isOn) Color.Black else KaspaTeal
+    Row(
+        modifier = Modifier
+            .then(if (fit == ComposerChipFit.SHRUNK) Modifier.weight(1f, fill = false) else Modifier)
+            .clip(RoundedCornerShape(50))
+            .background(if (isOn) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = if (fit == ComposerChipFit.FULL) 12.dp else 9.dp, vertical = 7.dp)
+            .alpha(if (enabled) 1f else 0.4f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null && (fit == ComposerChipFit.FULL || fit == ComposerChipFit.CLOSE)) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        if (fit == ComposerChipFit.SHRUNK) {
+            KachatFitText(title, color = tint, fontSize = 14.sp, fontWeight = FontWeight.Bold, minScale = 0.6f)
+        } else {
+            Text(title, color = tint, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** The first of [count] contents that fits the width it's given, else the last one in it (iOS's `ViewThatFits`). */
+@Composable
+private fun FirstThatFits(modifier: Modifier = Modifier, count: Int, content: @Composable (Int) -> Unit) {
     androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
-        val needed = subcompose("probe", probe)
-            .maxOfOrNull { it.measure(androidx.compose.ui.unit.Constraints()).width } ?: 0
-        val fits = needed <= constraints.maxWidth
-        val placeables = subcompose(if (fits) "wide" else "narrow", if (fits) wide else narrow)
-            .map { it.measure(constraints.copy(minHeight = 0)) }
+        var at = 0
+        while (at < count - 1) {
+            val option = at
+            val needed = subcompose("probe$option") { content(option) }
+                .maxOfOrNull { it.measure(androidx.compose.ui.unit.Constraints()).width } ?: 0
+            if (needed <= constraints.maxWidth) break
+            at++
+        }
+        val shown = at
+        val placeables = subcompose("shown$shown") { content(shown) }
+            .map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val width = placeables.maxOfOrNull { it.width }?.coerceAtLeast(constraints.minWidth) ?: constraints.minWidth
-        val height = placeables.maxOfOrNull { it.height } ?: 0
-        layout(width, height) { placeables.forEach { it.placeRelative(0, 0) } }
+        layout(width, placeables.maxOfOrNull { it.height } ?: 0) { placeables.forEach { it.placeRelative(0, 0) } }
     }
 }

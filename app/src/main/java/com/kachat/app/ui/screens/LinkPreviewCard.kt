@@ -1213,14 +1213,16 @@ object KaChatLink {
  * notifications and system intents alike.
  */
 fun openKaChatLink(context: android.content.Context, ref: KaChatLinkRef, fromChat: Boolean = false) {
-    // a wallet-only account opens what's about money, and says so for the rest; signed out, the link waits as ever (iOS 5.6)
-    if (com.kachat.app.services.WalletOnly.refusesSocial) {
-        val social = when (ref) {
-            is KaChatLinkRef.Profile, is KaChatLinkRef.KaPost, is KaChatLinkRef.PublicChatRoom, is KaChatLinkRef.GiftAsk -> true
-            is KaChatLinkRef.HubSection -> ref.tab.onWalletOnly == null
+    // a wallet-only account opens what's about money, a chat-only one what's about people and gifts, and each says so for the
+    // rest; signed out, the link waits as ever (iOS 5.7)
+    if (com.kachat.app.services.AccountKind.refuses) {
+        val notHere = when (ref) {
+            is KaChatLinkRef.KaPost -> true
+            is KaChatLinkRef.Profile, is KaChatLinkRef.PublicChatRoom, is KaChatLinkRef.GiftAsk -> com.kachat.app.services.WalletOnly.isOn
+            is KaChatLinkRef.HubSection -> ref.tab.onThisAccount == null
             else -> false
         }
-        if (social) return com.kachat.app.services.WalletOnlyRoutes.sayCantOpen()
+        if (notHere) return com.kachat.app.services.AccountKind.sayNotHere()
     }
     when (ref) {
         is KaChatLinkRef.Profile -> ProfileDeepLink.request(ref.address)

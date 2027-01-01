@@ -195,7 +195,9 @@ fun MultipartAudioBubble(input: MediaPartsInput, isSent: Boolean, onLongPress: (
         // `VoiceNoteInfoCache`, audit 2026-11-25 B9).
         val durationKey = com.kachat.app.util.VoiceNoteDurationCache.key(input.parts.map { it.second })
         val total = withContext(Dispatchers.Default) {
-            com.kachat.app.util.VoiceNoteDurationCache.durationMs(durationKey) { partsDurationMs(context.cacheDir, input) ?: 0L }
+            com.kachat.app.util.VoiceNoteReading.run {
+                com.kachat.app.util.VoiceNoteDurationCache.durationMs(durationKey) { partsDurationMs(context.cacheDir, input) ?: 0L }
+            }
         }
         if (total > 0L) durationMs = total
         isLoading = false
@@ -315,8 +317,8 @@ fun MultipartAudioBubble(input: MediaPartsInput, isSent: Boolean, onLongPress: (
             }
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
-                // One scrubber across every part.
-                Slider(
+                // One scrubber across every part, its start on the left in every language (iOS 5.7, audit 2026-12-31).
+                com.kachat.app.ui.theme.LeftToRight { Slider(
                     value = seekFraction,
                     onValueChange = { fraction ->
                         seekFraction = fraction
@@ -326,7 +328,7 @@ fun MultipartAudioBubble(input: MediaPartsInput, isSent: Boolean, onLongPress: (
                     colors = SliderDefaults.colors(thumbColor = KaspaTeal, activeTrackColor = KaspaTeal),
                     // dragged to scrub, never to reply (iOS 0cfb9cd4)
                     modifier = Modifier.height(24.dp).keepsReplySlideOff()
-                )
+                ) }
                 Text(
                     text = if (durationMs > 0) VoiceMessage.formatBubbleDuration((if (isPlaying || positionMs > 0) positionMs else durationMs).toInt()) else "...",
                     color = foreground,

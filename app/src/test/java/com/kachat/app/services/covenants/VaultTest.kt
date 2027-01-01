@@ -186,6 +186,15 @@ class VaultTest {
         val busyHeld = held(busyStart)
         assertEquals(WaitingPeriod.MAX_FEE_SOMPI, WaitingPeriodManager.fee(rule.send(busyHeld, friend, WaitingPeriod.proof(busyStart)!!, 1_000_000.0), listOf(busyHeld)))
         assertEquals(WaitingPeriod.MAX_FEE_SOMPI, WaitingPeriodManager.fee(rule.move(coins, root, 1_000_000.0), coins))
+        val paid = cases().filter { "escape" in it.first && "at the most" in it.first }.associate { (name, tx, spent) -> name to WaitingPeriodManager.fee(tx, spent) }
+        assertEquals(
+            mapOf(
+                "escape, at the most it can pay" to 100_000_000L, "escape, a small vault at the most it can pay" to 10_000_000L,
+                "escape, on hold, at the most it can pay" to 30_000_000L, "safe escape, at the most it can pay" to 40_000_000L,
+            ), paid,
+        )
+        assertEquals(WaitingPeriod.MAX_FEE_SOMPI, WaitingPeriod.maxEscapeFeeSompi(0L))
+        assertEquals(WaitingPeriod.MAX_EXIT_FEE_SOMPI, WaitingPeriod.maxEscapeFeeSompi(Long.MAX_VALUE))
         val tight = coin(60, 1L, rule.lockingScript)
         assertTrue(runCatching { rule.start(75_000_000L, friend, listOf(tight), root, 1_000_000.0) }.isFailure)
         assertEquals(4_000_000L, WaitingPeriod.priced(2_000_000L, 200.0, moving = 10_000_000_000L))
@@ -209,7 +218,7 @@ class VaultTest {
     fun `vault keys have names of their own on each network, gifts' and invites' don't`() {
         assertEquals("mainnet:vault:x", CovenantKeys.name("vault:x", mainnet = true))
         assertEquals("mainnet:inherit:x", CovenantKeys.name("inherit:x", mainnet = true))
-        assertEquals("testnet3:vault:x", CovenantKeys.name("vault:x", mainnet = false))
+        assertEquals("testnet4:vault:x", CovenantKeys.name("vault:x", mainnet = false))
         assertEquals("testnet2:inherit:x", CovenantKeys.name("inherit:x", mainnet = false))
         for (info in listOf("gift:1", "gift-testnet:1", "invite:keeper", "invite:link:a", "kachat-covenants-v1")) assertEquals(info, CovenantKeys.name(info, mainnet = true))
     }
@@ -310,6 +319,14 @@ class VaultTest {
         val held = coin(50, 30L, rule.holdScript)
         add("cancel, at the most it can pay", rule.cancel(held, recoveryKey, 1_000_000.0), listOf(held))
         add("sweep, at the most it can pay", rule.recover(coins, recoveryKey, 1_000_000.0), coins)
+        // an escape's depends on what moves: a hundredth, 0.1 KAS at least and 1 KAS at most (owner, 2026-12-31)
+        val few = listOf(coin(51, 5L, rule.lockingScript))
+        val escapePlace = WaitingPeriod.Place(vault, rule.index)
+        val safeHeld = listOf(coin(52, 40L, WaitingPeriod.safeScript(safePublic, escapePlace, trusted, root)!!))
+        add("escape, at the most it can pay", rule.escape(coins, root, 1_000_000.0), coins)
+        add("escape, a small vault at the most it can pay", rule.escape(few, root, 1_000_000.0), few)
+        add("escape, on hold, at the most it can pay", rule.escapeHold(held, root, 1_000_000.0), listOf(held))
+        add("safe escape, at the most it can pay", WaitingPeriod.escapeSafe(safeHeld, escapePlace, safePublic, trusted, root, 1_000_000.0), safeHeld)
         // ordinary spends on a busy network, up to what the contracts let those pay (audit 2026-12-17 V5)
         val busyStart = rule.start(25 * KAS, friend, coins, root, 1_000_000.0)
         add("start, at the most it can pay", busyStart, coins)
@@ -330,6 +347,20 @@ class VaultTest {
         add("safe, moved by the Recovery Phrase", WaitingPeriod.spendSafe(safeCoins, place, ContractSpend.script(friend), safeKey, trusted, root), safeCoins)
         add("safe escape, to the Trusted Address", WaitingPeriod.escapeSafe(safeCoins, place, safePublic, trusted, root), safeCoins)
         return made
+    }
+
+    @Test
+    fun `what this phone did with a vault is known, and how far back the list is whole`() {
+        val (one, since) = VaultSpends.noted(emptyMap(), 100L, listOf("AB", "ab:0"), 200L)
+        assertEquals(mapOf("ab" to 200L, "ab:0" to 200L), one)
+        assertEquals(100L, since)
+        assertEquals(one, VaultSpends.decode(VaultSpends.encode(one)))
+        assertTrue(VaultSpends.decode(null).isEmpty() && VaultSpends.decode("broken").isEmpty())
+        val full = (0 until VaultSpends.LIMIT).associate { "t$it" to 1_000L + it }
+        val (kept, whole) = VaultSpends.noted(full, 100L, listOf("new"), 9_999L)
+        assertEquals(VaultSpends.LIMIT, kept.size)
+        assertFalse("t0" in kept)
+        assertEquals("nothing older than the oldest left is said", 1_001L, whole)
     }
 
     /** What histories and the Explorer make of each. */

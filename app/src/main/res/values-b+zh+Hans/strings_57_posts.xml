@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">创建串帖</string>
+    <string name="s57_edit_time_over">帖子可在两小时内编辑，这条已超过时间。你的文字保存在草稿中。</string>
+    <string name="s57_text_in_drafts">你的文字已存入草稿。</string>
+</resources>

@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s sont arrivés à terme et peuvent être réclamés maintenant. Le reste pourra l\'être à la fin de son délai, sauf si son propriétaire confirme à nouveau.</string>
     <string name="inh56_left_to_you">Laissés pour vous</string>
     <string name="inh56_limit_at_least">Un délai dure au moins 1 mois.</string>
-    <string name="inh56_limit_at_most">Un délai dure au plus 10 ans.</string>
     <string name="inh56_look_up">Rechercher</string>
     <string name="inh56_look_up_explain">K vérifie déjà les adresses de ce compte, son stockage à froid et ses portefeuilles multisig. Ceci est pour une adresse d\'un autre portefeuille. Un coffre terminé peut être envoyé depuis n\'importe quel K : il ne peut aller qu\'à son adresse de confiance.</string>
     <string name="inh56_look_up_trusted">Rechercher une adresse de confiance</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Environ 8 KAS restent sur la chaîne comme sauvegarde de chaque coffre, et environ 3 KAS de plus pour le premier. Ils reviennent quand vous supprimez le coffre ou réinitialisez.</string>
     <string name="inh56_point_check_in">Confirmez quand vous voulez pour relancer le délai.</string>
     <string name="inh56_point_end_early">Vous changez d\'avis ? Terminer plus tôt envoie tout à votre adresse de réinitialisation.</string>
-    <string name="inh56_point_limit">Choisissez un délai, de 1 mois à 10 ans. Jusqu\'à sa fin, les Kaspa ne peuvent pas être dépensés.</string>
     <string name="inh56_point_nothing_to_hand">Il n\'y a rien à remettre. K trouve le coffre à partir de la seule adresse de confiance, sur le réseau Kaspa, et il peut y être réclamé.</string>
     <string name="inh56_point_trusted">Si vous cessez de confirmer, tout peut aller à l\'adresse de confiance choisie pour ce coffre, et nulle part ailleurs.</string>
     <string name="inh56_ready_to_reset">Prêt à réinitialiser</string>

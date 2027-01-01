@@ -785,11 +785,21 @@ object IosSymbols {
         }
     }
 
-    // The Welcome Guide's symbols (iOS 63daa3ed `WelcomeGuideView`): original drawings of the same objects iOS shows there,
-    // in its bold weight (heavier lines than the settings symbols above), so they read at the guide's sizes on its teal
-    // discs. Apple's symbol artwork stays on Apple's platforms.
+    /** "square.grid.2x2" (All Features, iOS 5.7): four rounded squares, two across. */
+    val SquareGrid2x2: ImageVector by lazy {
+        lineSymbol("SquareGrid2x2", 1f) {
+            listOf(3.4f to 3.4f, 13.4f to 3.4f, 3.4f to 13.4f, 13.4f to 13.4f).forEach { (x, y) ->
+                line(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                    roundRect(x, y, x + 7.2f, y + 7.2f, 1.5f, clockwise = true)
+                }.nodes, 1.5f)
+            }
+        }
+    }
 
-    /** "globe" (the guide's language step): a ring with a meridian ellipse, the axis, the equator and two parallels. */
+    // Original drawings of the objects iOS's bold symbols show (heavier lines than the settings symbols above). Apple's
+    // symbol artwork stays on Apple's platforms.
+
+    /** "globe" (Language): a ring with a meridian ellipse, the axis, the equator and two parallels. */
     val Globe: ImageVector by lazy {
         lineSymbol("Globe", 1f) {
             line("M21,12A9,9 0 1 1 3,12A9,9 0 1 1 21,12Z", 1.8f)
@@ -799,18 +809,7 @@ object IosSymbols {
         }
     }
 
-    /** "network" (the guide's How K Uses Kaspa): a sphere drawn as a net, its meridians and parallels all curved. */
-    val Network: ImageVector by lazy {
-        lineSymbol("Network", 1f) {
-            line("M21,12A9,9 0 1 1 3,12A9,9 0 1 1 21,12Z", 1.8f)
-            // two meridians bowing out from the poles, and the middle one
-            line("M12,3C7.6,6.6 7.6,17.4 12,21M12,3C16.4,6.6 16.4,17.4 12,21M12,3.2V20.8", 1.6f)
-            // three parallels seen from a little above, so they bow down
-            line("M4.2,8.2C9.0,10.6 15.0,10.6 19.8,8.2M3.1,13.2C8.8,15.6 15.2,15.6 20.9,13.2M6.4,18.6C10.0,19.8 14.0,19.8 17.6,18.6", 1.6f)
-        }
-    }
-
-    /** "dollarsign.circle" (the guide's currency step): a ring with a dollar sign. */
+    /** "dollarsign.circle" (Currency): a ring with a dollar sign. */
     val DollarsignCircle: ImageVector by lazy {
         lineSymbol("DollarsignCircle", 1f) {
             line("M21,12A9,9 0 1 1 3,12A9,9 0 1 1 21,12Z", 1.8f)
@@ -820,43 +819,6 @@ object IosSymbols {
                 1.8f,
             )
             line("M12,5.6V7.6M12,16.5V18.4", 1.8f)
-        }
-    }
-
-    /** "paperplane.fill" (Messages Cost a Tiny Fee): a solid paper plane flying up to the right, the crease from its tip
-     *  to the fold left open. */
-    val PaperplaneFill: ImageVector by lazy {
-        lineSymbol("PaperplaneFill", 1f) {
-            // the near wing, the crease's left side
-            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
-                roundedPolygon(listOf(Triple(21.0f, 3.0f, 0.5f), Triple(2.6f, 10.6f, 1.0f), Triple(9.55f, 13.55f, 0.3f)))
-            }.nodes)
-            // the far wing and the keel, its right side
-            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
-                roundedPolygon(listOf(Triple(21.0f, 3.0f, 0.5f), Triple(10.45f, 14.45f, 0.3f), Triple(13.4f, 21.4f, 1.0f)))
-            }.nodes)
-        }
-    }
-
-    /** "shield.lefthalf.filled" (Fees Secure the Network): a shield outline, its left half solid. */
-    val ShieldLefthalfFilled: ImageVector by lazy {
-        val shield = "M12,2.7L18.9,5.3Q19.7,5.6 19.7,6.4L19.7,11.2C19.7,16.0 16.5,19.5 12,21.3" +
-            "C7.5,19.5 4.3,16.0 4.3,11.2L4.3,6.4Q4.3,5.6 5.1,5.3Z"
-        lineSymbol("ShieldLefthalfFilled", 1f) {
-            line(shield, 1.8f)
-            clipped("M0,0H12V24H0Z") { solid(shield) }
-        }
-    }
-
-    /** "person.text.rectangle.fill" (the guide's Your Chatting Address): a solid card, a person cut out at its left and
-     *  lines of text at its right. */
-    val PersonTextRectangleFill: ImageVector by lazy {
-        lineSymbol("PersonTextRectangleFill", 1f) {
-            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
-                roundRect(1.8f, 4.4f, 22.2f, 19.6f, 2.8f, clockwise = true)
-                personOnCard()
-                textLinesOnCard()
-            }.nodes, evenOdd = true)
         }
     }
 
@@ -873,7 +835,7 @@ object IosSymbols {
         }
     }
 
-    /** The person on [PersonTextRectangleFill]'s card: a round head and the shoulders under it. */
+    /** The person on [PersonTextRectangle]'s card: a round head and the shoulders under it. */
     private fun androidx.compose.ui.graphics.vector.PathBuilder.personOnCard() {
         circle(7.9f, 9.9f, 2.05f)
         moveTo(4.4f, 15.9f)
@@ -892,7 +854,7 @@ object IosSymbols {
         roundRect(13.4f, 13.8f, 17.2f, 15.4f, 0.8f, clockwise = true)
     }
 
-    /** "bubble.left.and.bubble.right.fill" (How People Reach You): [BubbleLeftAndBubbleRight] solid, the back bubble cut
+    /** "bubble.left.and.bubble.right.fill": [BubbleLeftAndBubbleRight] solid, the back bubble cut
      *  back from the front one so the two stay apart. */
     val BubbleLeftAndBubbleRightFill: ImageVector by lazy {
         lineSymbol("BubbleLeftAndBubbleRightFill", 0.97f) {
@@ -908,7 +870,7 @@ object IosSymbols {
         }
     }
 
-    /** "square.and.arrow.up" (the guide's Share): [SquareAndArrowDown]'s tray, an arrow rising out of it. */
+    /** "square.and.arrow.up": [SquareAndArrowDown]'s tray, an arrow rising out of it. */
     val SquareAndArrowUp: ImageVector by lazy {
         lineSymbol("SquareAndArrowUp", 1.1f) {
             line(

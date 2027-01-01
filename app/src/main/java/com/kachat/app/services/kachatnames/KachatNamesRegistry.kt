@@ -2121,23 +2121,26 @@ class KachatNamesRegistry @Inject constructor(
      * The indexer's record (`GET /profiles/{address}`, every network) is adopted when this device
      * has none (a fresh import) or when it is a different, newer record; the local copy stays
      * when it is the same record or newer (the indexer hasn't seen this device's latest save
-     * yet) - see [adoptedOwnProfile]. Quiet when the indexer can't be asked.
+     * yet) - see [adoptedOwnProfile]. False when the indexer didn't answer, so what this phone holds may be old or nothing
+     * (iOS 5.7, audit 2026-12-31-2 L).
      */
-    suspend fun syncOwnProfile(address: String) {
-        if (!KachatNamesService.profilesEnabled) return
-        try {
-            val base = indexerBase() ?: return
+    suspend fun syncOwnProfile(address: String): Boolean {
+        if (!KachatNamesService.profilesEnabled) return true
+        return try {
+            val base = indexerBase() ?: return true
             val key = address.trim().lowercase()
-            if (!KaspaNetwork.isOnActiveNetwork(key)) return
+            if (!KaspaNetwork.isOnActiveNetwork(key)) return true
             val remote = IndexerApi.ProfileJson.parse(get(base, "/profiles/$key"))
-            val record = adoptedOwnProfile(ownProfile(key), key, remote) ?: return
+            val record = adoptedOwnProfile(ownProfile(key), key, remote) ?: return true
             Log.i(TAG, "own profile updated from the chain (saved on another device): ${record.txId.take(12)}")
             storeOwnProfile(record)
+            true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
             // the indexer can't be asked (offline, or no profiles on this network yet): the
             // local copy stays
+            false
         }
     }
 
@@ -2948,7 +2951,7 @@ class KachatSocialImageResolver @Inject constructor(
                 // gone (iOS 6ef968a, [fxTwitterAnswer]).
                 val answer = fetch("https://api.fxtwitter.com/${source.handle}", BROWSER_AGENT, timeoutSec = 5)
                 fxTwitterAnswer(answer?.second, answer?.first)?.let { return it }
-                Log.i(TAG, "x ${source.handle}: FxTwitter ${answer?.let { "HTTP ${it.second}" } ?: "no answer"}")
+                Log.i(TAG, "x ${KachatNamesActions.logTag(source.handle)}: FxTwitter ${answer?.let { "HTTP ${it.second}" } ?: "no answer"}")
             }
             SocialSource.Platform.GITHUB -> {
                 val (body, status) = fetch("https://api.github.com/users/${source.handle}", BROWSER_AGENT) ?: return null
@@ -2965,7 +2968,7 @@ class KachatSocialImageResolver @Inject constructor(
             is PageVerdict.NotRead -> {
                 // A login wall, a challenge or a script shell is "couldn't look it up", never
                 // cached as an empty answer that would read as "this account has no avatar".
-                Log.i(TAG, "${source.platform.name.lowercase()} ${source.handle}: ${verdict.reason}")
+                Log.i(TAG, "${source.platform.name.lowercase()} ${KachatNamesActions.logTag(source.handle)}: ${verdict.reason}")
                 return xAvatarOnly(source)
             }
             PageVerdict.Profile -> Unit
@@ -2997,7 +3000,7 @@ class KachatSocialImageResolver @Inject constructor(
         val url = "https://unavatar.io/x/${source.handle}?fallback=false"
         val (body, status) = fetch(url, BROWSER_AGENT, timeoutSec = 5) ?: return null
         if (status != 200 || body.isEmpty()) {
-            Log.i(TAG, "x ${source.handle}: unavatar HTTP $status")
+            Log.i(TAG, "x ${KachatNamesActions.logTag(source.handle)}: unavatar HTTP $status")
             return null
         }
         return SocialProfile(avatar = url)

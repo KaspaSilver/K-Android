@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Dei Kaspa si muovono nella tua cassaforte a tempo</string>
+    <string name="s57_moving_body">Non è stato fatto su questo telefono. Non sei tu? Usa “Metti al sicuro sull’indirizzo sicuro” con la frase di recupero, in Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Alcune Casseforti a tempo non sono state lette</string>
+    <string name="s57_unread_body">K ha trovato il backup di più Casseforti a tempo di quante sia riuscito a ripristinare: una parte manca sulla rete. Se un altro telefono le ha ancora, usale da lì.</string>
+    <string name="s57_limit_at_most">Un limite dura al massimo 2 anni.</string>
+    <string name="s57_point_limit">Scegli un limite, da 1 mese a 2 anni. Finché non finisce, il Kaspa non può essere speso.</string>
+</resources>

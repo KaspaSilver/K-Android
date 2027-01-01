@@ -109,6 +109,8 @@ class WaitingPeriodManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + actor + StartupSafety.logOnlyHandler(TAG))
 
     private val prefs by lazy { CovenantStore.prefs(context) }
+    /** What this phone did with a vault ([VaultSpends]). */
+    private val spends by lazy { VaultSpends.prefs(context) }
     private val reminders = WaitingPeriodReminders(context)
 
     // What the screens draw
@@ -289,6 +291,8 @@ class WaitingPeriodManager @Inject constructor(
 
     /** When coins were moved on from here: still listed minutes later, they weren't. */
     private val movedAt = HashMap<String, Long>()
+    /** When each vault's Kaspa was last said to be moving from elsewhere ([warnMoving]). */
+    private val movingToldAt = HashMap<VaultID, Long>()
 
     /** Coins spent by someone else, kept until the spend is found ("vault:index:txid:n", since when), and rules still to be read
      *  ("vault:index"). A thief's send must never go unseen because one read was early or failed (audit 2026-12-04 H4). */
@@ -373,6 +377,7 @@ class WaitingPeriodManager @Inject constructor(
         busy = emptySet()
         spentHere.clear()
         movedAt.clear()
+        movingToldAt.clear()
         followedAt.clear()
         startReadAt.clear()
         reminded.clear()
@@ -467,22 +472,27 @@ class WaitingPeriodManager @Inject constructor(
             if (key.startsWith("m")) key.drop(1).toLongOrNull()?.let { markerSentAt[VaultID(it)] = at }
             else if (key.startsWith("d")) key.drop(1).toIntOrNull()?.let { dataSentAt[it] = at }
         }
-        // a vault of earlier contracts: not read any more. What ended stays as history. And every send still refuses their deleted
+        // a vault of earlier contracts: not read any more. And every send still refuses their deleted
         // vaults' addresses and every address their vaults used, read before the old record goes (iOS 953af3a1, audit 2026-12-21
         // L-Vaults)
-        if (!prefs.getBoolean(CovenantStore.retiredV4(now), false)) {
-            val oldRecord = prefs.getString("vaults_v4_${now.lowercase()}", null)
-            if (oldRecord != null) {
-                runCatching { JSONObject(oldRecord).optJSONArray("gone") }.getOrNull()?.let { a ->
+        if (!prefs.getBoolean(CovenantStore.retired(now), false)) {
+            val oldRecords = listOf("vaults_v5_", "vaults_v4_").mapNotNull { prefs.getString(it + now.lowercase(), null) }
+            if (oldRecords.isNotEmpty()) {
+                for (record in oldRecords) runCatching { JSONObject(record).optJSONArray("gone") }.getOrNull()?.let { a ->
                     (0 until a.length()).forEach { i -> a.optString(i).takeIf { it.isNotEmpty() }?.let { goneAddresses += it.lowercase() } }
                 }
-                // nothing of the 2026-12-21 contracts has run here yet: every rule address kept is the old ones'
+                // nothing of the 2026-12-31 contracts has run here yet: every rule address kept is the old ones'
                 goneAddresses += ruleAddresses
-                prefs.edit().putBoolean(CovenantStore.retiredV4(now), true).apply()
+                prefs.edit().putBoolean(CovenantStore.retired(now), true).apply()
                 save()
             } else {
                 scope.launch { retireOldRuleAddresses(now) }
             }
+        }
+        // nor "Your send can leave now" for a withdrawal K has no contract for any more (iOS 734f65fe, audit 2026-12-31)
+        for (key in listOf("vault_holds_v5_", "vault_holds_v4_")) {
+            val saved = prefs.getString(key + now.lowercase(), null) ?: continue
+            WaitingPeriodStorage.readHolds(saved).items.forEach { forgetReminder(it.txId) }
         }
         val old = CovenantStore.oldWaitingKeys(now).filter { prefs.contains(it) }
         if (old.isNotEmpty()) prefs.edit().apply { old.forEach { remove(it) } }.apply()
@@ -495,7 +505,7 @@ class WaitingPeriodManager @Inject constructor(
         spentHere.addAll(holds.filter { it.end == null }.flatMap { it.spent.orEmpty() })
     }
 
-    /** An earlier 2026-12-21 build already dropped the old record: the rule addresses kept that none of this phone's vaults has are
+    /** An earlier build already dropped the old record: the rule addresses kept that none of this phone's vaults has are
      *  the old contracts' (iOS 953af3a1, audit 2026-12-21 L-Vaults). Their deleted vaults' list went with that record. */
     private suspend fun retireOldRuleAddresses(owner: String) {
         // what was kept before anything is waited for: a vault added from another phone meanwhile never has its addresses refused
@@ -509,7 +519,7 @@ class WaitingPeriodManager @Inject constructor(
         }
         if (owner != account) return
         goneAddresses += kept - own
-        prefs.edit().putBoolean(CovenantStore.retiredV4(owner), true).apply()
+        prefs.edit().putBoolean(CovenantStore.retired(owner), true).apply()
         save()
     }
 
@@ -1191,8 +1201,11 @@ class WaitingPeriodManager @Inject constructor(
 
     /** [leaves]: the Kaspa goes out of the account (a send let through), so an unknown outcome remembers its coins. Never into a
      *  node's orphan pool (audit 2026-12-10-2 L7). */
-    suspend fun submit(transaction: RawTransaction, leaves: Boolean): String =
-        network.submit(transaction, marksUnknownOutcome = leaves).lowercase()
+    suspend fun submit(transaction: RawTransaction, leaves: Boolean): String {
+        // before it goes: its push can be here first (iOS 2d31512f)
+        VaultSpends.note(spends, listOf(KaspaTransactionId.compute(transaction)) + spentCoins(transaction))
+        return network.submit(transaction, marksUnknownOutcome = leaves).lowercase()
+    }
 
     /** Taken by one node: over as far as this phone knows. The chain has the last word: another phone may have let it through at
      *  the same moment, or the node may drop it (audit 2026-12-04 H5). */
@@ -1207,7 +1220,10 @@ class WaitingPeriodManager @Inject constructor(
         update(txId) { it.copy(end = end, endTxId = endTxId, endedAt = at, pending = null, pendingAt = null, isUnsure = false, spent = null) }
         forgetReminder(txId)
         val hold = holds.firstOrNull { it.txId == txId }
-        if (end == WaitingPeriodHold.End.SENT && now() - at < DAY && hold != null) {
+        // one this phone didn't start and never told of is said however long ago it left (owner, 2026-12-31)
+        if (end == WaitingPeriodHold.End.SENT && hold != null &&
+            (now() - at < DAY || (!hold.wasStartedHere && hold.warned != true && VaultSpends.covers(spends, at)))
+        ) {
             val amount = WaitingPeriodText.amount(hold.sompi)
             val who = title(hold)
             val title = if (hold.wasStartedHere) covenantText(R.string.covcorebb_your_send_left, "Your send left")
@@ -1592,6 +1608,12 @@ class WaitingPeriodManager @Inject constructor(
                 if (found != null && (name.isEmpty() || name in found.second)) {
                     lookUp.remove(key)
                     isNew = true
+                } else if (name.isNotEmpty() && !VaultSpends.isKnown(spends, name) && now() - (lookUp[key] ?: now()) > 180_000L &&
+                    holds.none { it.vault == place.vault && !it.wasStartedHere && now() - it.startedAt < 3_600_000L }
+                ) {
+                    // three minutes gone from the node, and no history says where to: said all the same
+                    VaultSpends.note(spends, listOf(name))
+                    warnMoving(place.vault, name, now())
                 } else if (now() - (lookUp[key] ?: now()) > DAY) {
                     // a day, and no spend or no answer: the coin was never really there, or nobody can say
                     lookUp.remove(key)
@@ -1789,8 +1811,16 @@ class WaitingPeriodManager @Inject constructor(
             val txId = tx.transactionId.lowercase()
             val known = holds.firstOrNull { it.txId == txId }
             if (known != null && known.isKnown && known.proof != null) continue
-            val output = tx.outputs.firstOrNull() ?: continue
-            if (output.scriptPublicKeyAddress?.lowercase() != rule.holdAddress.lowercase()) continue
+            val output = tx.outputs.firstOrNull()
+            if (output == null || output.scriptPublicKeyAddress?.lowercase() != rule.holdAddress.lowercase()) {
+                // moved on, swept or sent to the Trusted Address: no withdrawal to warn about, and nothing done here either
+                // (owner, 2026-12-31)
+                if (isNews && !VaultSpends.isKnown(spends, txId)) {
+                    VaultSpends.note(spends, listOf(txId))
+                    warnMoving(vault, txId, blockTimeOf(tx))
+                }
+                continue
+            }
             // who it's for, believed only when the transaction told here has that very id: the contract checks the same
             val start = startOf(tx)
             val to = start?.payload?.let { runCatching { KachatNames.unhex(it) }.getOrNull() }?.let { WaitingPeriod.recipient(it) } ?: continue
@@ -1815,6 +1845,11 @@ class WaitingPeriodManager @Inject constructor(
             // its wait may be over and the Kaspa still there: there's time to stop it (audit 2026-12-17 V1)
             if (!isThere) settle(hold) else if (isNews) warn(hold)
             if (owner != account) return null
+            // started and taken back again before this phone saw it: only one that left is told by [finish]
+            if (!isThere && isNews && !VaultSpends.isKnown(spends, txId) && holds.firstOrNull { it.txId == txId }?.end != WaitingPeriodHold.End.SENT) {
+                VaultSpends.note(spends, listOf(txId))
+                warnMoving(vault, txId, hold.startedAt)
+            }
         }
         if (spent.isNotEmpty()) advance(vault, index + 1)
         return received to spent
@@ -1884,6 +1919,7 @@ class WaitingPeriodManager @Inject constructor(
         val owner = account ?: return
         if (runningFor == owner || isActing) return
         runningFor = owner
+        VaultSpends.begin(spends)
         lastRunAt = now()
         try {
             if (unfinished.isNotEmpty()) settleUnfinished()
@@ -2029,7 +2065,28 @@ class WaitingPeriodManager @Inject constructor(
             WaitingPeriodText.amount(hold.sompi), title(hold),
         )
         notificationCenter.get().record(id = foreignId(hold.txId), source = "wallet", title = title, body = body, timestampMs = now(), targetId = BELL_TARGET)
+        VaultSpends.note(spends, listOf(hold.txId))
+        // its push already rang
+        if (notificationHelper.pushArrived(hold.txId)) return
         ring(title, body, foreignId(hold.txId))
+    }
+
+    /** Kaspa left one of a vault's addresses, and not by anything done on this phone: whoever has the account's words can do that
+     *  (owner, 2026-12-31). In the bell, and it rings unless its push did; at most once in ten minutes a vault, however many
+     *  transactions there are. */
+    private suspend fun warnMoving(vault: VaultID, id: String, at: Long) {
+        val told = movingToldAt[vault] ?: 0L
+        // however long ago, K closed and no push having come (owner, 2026-12-31)
+        if (!VaultSpends.covers(spends, at) || at <= told || now() - told <= 600_000L) return
+        movingToldAt[vault] = now()
+        val title = covenantText(R.string.s57_moving_title, "Kaspa Is Moving in Your Timed Vault")
+        val body = covenantText(
+            R.string.s57_moving_body,
+            "It wasn't done on this phone. Not you? Use Sweep to Safe Address with your Recovery Phrase, in Wallet > Covenants.",
+        )
+        notificationCenter.get().record(id = "vault-moving-$id", source = "wallet", title = title, body = body, timestampMs = at, targetId = BELL_TARGET)
+        if (notificationHelper.pushArrived(id)) return
+        ring(title, body, "vault-moving-$id")
     }
 
     private fun ring(title: String, body: String, id: String) {
@@ -2844,6 +2901,15 @@ class WaitingPeriodManager @Inject constructor(
             if (isUnreadable) throw VaultException(VaultException.Kind.UNREADABLE)
             return false
         }
+        // the ones that could be read are kept; that others are there is said, never left out in silence (iOS 734f65fe, audit 2026-12-31)
+        if (isUnreadable) notificationCenter.get().record(
+            id = "vault-unread-backup", source = "wallet", title = covenantText(R.string.s57_unread_title, "Some Timed Vaults Couldn't Be Read"),
+            body = covenantText(
+                R.string.s57_unread_body,
+                "K found the backup of more Timed Vaults than it could bring back: part of it is missing on the network. If another phone still has them, use them from there.",
+            ),
+            timestampMs = now(), targetId = BELL_TARGET,
+        )
         for ((setup, keys) in setups) {
             VaultRecovery.setKeys(prefs, keys, owner, setup)
             unfinished.remove("$setup")
@@ -3896,6 +3962,10 @@ class WaitingPeriodManager @Inject constructor(
         if (!KaspaAddress.isValidOnActiveNetwork(destination)) throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
         val to = ContractSpend.script(destination)
         VaultInheritanceHooks.refusal(destination)?.let { throw VaultException(VaultException.Kind.REFUSED, it) }
+        // what another phone moved further along too, and vaults made there, as an escape does (iOS 734f65fe, audit 2026-12-31)
+        if (adopt(readMarkers(root, setup), setup, root)) refreshNow()
+        if (owner != account) throw VaultException(VaultException.Kind.SIGNED_OUT)
+        for (vault in all.filter { it.generation == setup }) lookThrough(vault, owner)
         val places = safeCoins(setup)
         if (owner != account) throw VaultException(VaultException.Kind.SIGNED_OUT)
         if (places.isEmpty()) throw VaultException(VaultException.Kind.NOTHING_TO_MOVE)

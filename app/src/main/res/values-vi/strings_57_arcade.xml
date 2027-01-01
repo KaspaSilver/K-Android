@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Đánh bại năm bot, cấp 1 đến 5.</string>
+    <string name="s57_snake_blurb">Ăn, lớn lên, đừng đâm vào tường.</string>
+    <string name="s57_g2048_blurb">Gộp các ô để đạt 2048.</string>
+    <string name="s57_blocks_blurb">Lấp đầy hàng để xóa.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Se está moviendo Kaspa en tu bóveda temporizada</string>
+    <string name="s57_moving_body">No se hizo en este teléfono. ¿No fuiste tú? Usa «Rescatar a la dirección segura» con tu frase de recuperación, en Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">No se pudieron leer algunas Bóvedas temporizadas</string>
+    <string name="s57_unread_body">K encontró la copia de seguridad de más Bóvedas temporizadas de las que pudo recuperar: falta una parte en la red. Si otro teléfono todavía las tiene, úsalas desde allí.</string>
+    <string name="s57_limit_at_most">El plazo es de 2 años como máximo.</string>
+    <string name="s57_point_limit">Elige un plazo, de 1 mes a 2 años. Hasta que termine, el Kaspa no se puede gastar.</string>
+</resources>

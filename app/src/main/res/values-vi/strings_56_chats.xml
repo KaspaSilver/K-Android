@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a56chats_group_member_cap">Một nhóm không thể có quá 50 thành viên.</string>
-    <string name="a56chats_vault_withdrawal_started">Đã bắt đầu rút khỏi két sắt</string>
-    <string name="a56chats_vault_withdrawal_body">Kaspa đang rời két sắt của bạn. Không phải bạn? Hủy bằng cụm từ khôi phục trong Wallet &gt; Covenants.</string>
     <string name="a56chats_payment_from">Từ %1$s</string>
     <string name="a56chats_payment_to">Đến %1$s</string>
     <string name="a56chats_chat_actions">Thao tác trò chuyện</string>

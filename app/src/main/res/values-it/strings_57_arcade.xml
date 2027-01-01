@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Batti cinque bot, dal livello 1 al 5.</string>
+    <string name="s57_snake_blurb">Mangia, cresci, evita i muri.</string>
+    <string name="s57_g2048_blurb">Unisci le tessere fino a 2048.</string>
+    <string name="s57_blocks_blurb">Riempi le righe per eliminarle.</string>
+</resources>

@@ -682,8 +682,6 @@ internal fun InviteOpenContent(
     link: InviteLink,
     onClose: () -> Unit,
     onBusyChange: (Boolean) -> Unit,
-    /** Inside the Welcome Guide (owner, 2026-12-05; iOS d866f750): see `KaspaGiftLinkContent`'s. */
-    onDone: ((leftUnopened: Boolean) -> Unit)? = null,
     viewModel: InviteViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
@@ -720,11 +718,7 @@ internal fun InviteOpenContent(
     }
     val latestBusyChange by rememberUpdatedState(onBusyChange)
     LaunchedEffect(isBusy) { latestBusyChange(isBusy) }
-    // in the guide, back stays the guide's (iOS d866f750)
-    BackHandler(enabled = onDone == null) { if (!isBusy) onClose() }
-    fun close(leftUnopened: Boolean) {
-        if (onDone != null) onDone(leftUnopened) else onClose()
-    }
+    BackHandler { if (!isBusy) onClose() }
 
     // every few seconds while one on its way could land; a dead link isn't asked about for ever
     val running = rememberScreenRunning(Lifecycle.State.STARTED)
@@ -856,29 +850,15 @@ internal fun InviteOpenContent(
             InviteRules.OpenBottom.OPEN -> SendContinueButton(
                 title = stringResource(if (isBusy) R.string.covuibb_opening else R.string.kp55_open),
                 isEnabled = !isBusy,
-                onCancel = { if (!isBusy) close(leftUnopened = true) },
+                onCancel = { if (!isBusy) onClose() },
                 action = { openIt() },
             )
-            // in the guide a chat can't open over it, so Say Hi opens it once the guide is done (iOS b4ca4a7b, audit
-            // 2026-12-05-2 M14)
             InviteRules.OpenBottom.SAY_HI -> if (com.kachat.app.services.WalletOnly.isOn) {
                 // no chats to say it in (iOS 8004db51)
                 SendContinueButton(
                     title = stringResource(R.string.done),
                     isEnabled = true,
-                    action = { if (onDone != null) close(leftUnopened = false) else onClose() },
-                )
-            } else if (onDone != null) {
-                SendContinueButton(
-                    title = stringResource(R.string.done),
-                    isEnabled = true,
-                    secondaryTitle = stringResource(R.string.invui7e_say_hi),
-                    secondaryIcon = Icons.Filled.ChatBubble,
-                    onSecondary = {
-                        com.kachat.app.services.covenants.InviteSayHi.pending = inviterAddress
-                        close(leftUnopened = false)
-                    },
-                    action = { close(leftUnopened = false) },
+                    action = onClose,
                 )
             } else {
                 SendContinueButton(
@@ -893,7 +873,7 @@ internal fun InviteOpenContent(
             InviteRules.OpenBottom.CLOSE -> SendContinueButton(
                 title = stringResource(if (state.isOver) R.string.done else R.string.close),
                 isEnabled = true,
-                action = { close(leftUnopened = !state.isOver) },
+                action = onClose,
             )
         }
     }

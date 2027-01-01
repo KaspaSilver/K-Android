@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,8 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -127,7 +130,6 @@ fun HubSquare(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalAppColors.current
     val tint = KaspaTeal
     val name = stringResource(tab.labelRes)
     val blurb = HubCardLinks.blurbRes(tab)?.let { stringResource(it) }.orEmpty()
@@ -165,26 +167,65 @@ fun HubSquare(
                 )
             },
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            WalletSquareIcon(tab.hubIcon, tint)
-            Box(
-                Modifier.weight(1f).heightIn(min = 36.dp).padding(start = 10.dp, end = 6.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                KachatFitText(name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, minScale = 0.6f)
-            }
-            Icon(Icons.Filled.NorthEast, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            blurb,
-            color = colors.textSecondary,
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
+        HubCardContent(name, blurb, tint) { WalletSquareIcon(tab.hubIcon, tint) }
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/** What a Hub card holds: its circle with the name beside it, the arrow, and the blurb under them. */
+@Composable
+private fun HubCardContent(title: String, blurb: String, tint: Color, circle: @Composable () -> Unit) {
+    val colors = LocalAppColors.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        circle()
+        Box(
+            Modifier.weight(1f).heightIn(min = 36.dp).padding(start = 10.dp, end = 6.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            KachatFitText(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, minScale = 0.6f)
+        }
+        Icon(Icons.Filled.NorthEast, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(
+        blurb,
+        color = colors.textSecondary,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Kaspa Hub's card for anything else (iOS 5.7 `HubCard`, owner 2026-12-30): Arcade's games, so the two screens stay matched.
+ * [icon] is asked for twice: in the circle, and big in the corner (true), each in the colour handed to it.
+ */
+@Composable
+fun HubCard(
+    title: String,
+    blurb: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: @Composable (isCorner: Boolean, color: Color) -> Unit,
+) {
+    val tint = KaspaTeal
+    Box(
+        modifier
+            .walletSquareSurface(icon = null, tint = tint, minHeight = 140.dp, onClick = onClick, compact = true)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        // the icon again, big and faint in the corner, 18 past its edges
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 18.dp, y = 18.dp)
+                .rotate(-12f)
+                .clearAndSetSemantics {},
+        ) { icon(true, tint.copy(alpha = 0.10f)) }
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            HubCardContent(title, blurb, tint) { WalletSquareIcon(tint) { icon(false, Color.Black) } }
+        }
     }
 }
 

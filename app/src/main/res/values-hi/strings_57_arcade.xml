@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">पाँच बॉट हराएँ, स्तर 1 से 5।</string>
+    <string name="s57_snake_blurb">खाएँ, बढ़ें, दीवारों से न टकराएँ।</string>
+    <string name="s57_g2048_blurb">टाइलें मिलाकर 2048 तक पहुँचें।</string>
+    <string name="s57_blocks_blurb">पंक्तियाँ भरकर उन्हें हटाएँ।</string>
+</resources>

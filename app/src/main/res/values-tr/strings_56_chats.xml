@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a56chats_group_member_cap">Bir grupta en fazla 50 üye olabilir.</string>
-    <string name="a56chats_vault_withdrawal_started">Kasadan Çekim Başladı</string>
-    <string name="a56chats_vault_withdrawal_body">Kaspa kasandan çıkıyor. Sen değil misin? Wallet &gt; Covenants\'ta Kurtarma İfadenle iptal et.</string>
     <string name="a56chats_payment_from">%1$s üzerinden</string>
     <string name="a56chats_payment_to">%1$s adresine</string>
     <string name="a56chats_chat_actions">Sohbet İşlemleri</string>

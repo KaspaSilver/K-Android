@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Обыграйте пять ботов, уровни 1–5.</string>
+    <string name="s57_snake_blurb">Ешьте, растите, не врезайтесь в стены.</string>
+    <string name="s57_g2048_blurb">Соединяйте плитки до 2048.</string>
+    <string name="s57_blocks_blurb">Заполняйте ряды, чтобы убирать их.</string>
+</resources>

@@ -304,6 +304,7 @@ fun GroupChatThreadScreen(
     val groupEdits by groupEditsFlow.collectAsStateWhileStarted(initial = emptyList())
     val acceptedContacts by chatViewModel.acceptedContactAddresses.collectAsState()
     val groupEditsByTxId = remember(groupEdits) { groupEdits.associateBy { it.targetTxId } }
+    val outgoingEdits by com.kachat.app.services.OutgoingEdits.shared.state.collectAsState()
     // Reply quotes show the stored original (with its edit), never the envelope's claim (iOS
     // 1c54aa68 `storedReplyOriginal`, audit 2026-12-10-3 M2): the loaded thread first, else the store.
     val groupMessagesByTxId = remember(allGroupMessages) { allGroupMessages.associateBy { it.txId } }
@@ -1275,9 +1276,16 @@ fun GroupChatThreadScreen(
                     val editForRow = groupEditsByTxId[message.txId]
                         ?.takeIf { com.kachat.app.util.MessageEdit.isEditable(message.content) }
                     @Suppress("NAME_SHADOWING")
-                    val message = remember(message, editForRow) {
-                        if (editForRow == null) message
-                        else message.copy(content = com.kachat.app.util.MessageEdit.apply(editForRow.text, message.content))
+                    // a failed edit says Failed on the message as it still reads, and Retry sends the edit again (iOS 5.7,
+                    // audit 2026-12-31 M1)
+                    val failedEdit = outgoingEdits.failed[message.txId]
+                    val editStatus = com.kachat.app.services.OutgoingEdits.rowStatus(editForRow, failedEdit)
+                    val message = remember(message, editForRow, editStatus) {
+                        if (editForRow == null && editStatus == null) message
+                        else message.copy(
+                            content = editForRow?.let { com.kachat.app.util.MessageEdit.apply(it.text, message.content) } ?: message.content,
+                            deliveryStatus = editStatus ?: message.deliveryStatus,
+                        )
                     }
                     // Not in select mode, over an edit, or one still Sending or Failed: its id is only this phone's (iOS 0cfb9cd4).
                     val onReplyForRow: (() -> Unit)? = if (!isSelectingMessages && groupEditingMessage == null &&
@@ -1310,7 +1318,10 @@ fun GroupChatThreadScreen(
                             navController = navController,
                             onRetry = {
                                 // A long voice note's Retry resends only its failed parts, in order.
-                                if (partGroupForRow != null) {
+                                if (failedEdit != null) {
+                                    // the edit again, never the message itself, which went out long ago
+                                    chatViewModel.sendGroupEdit(groupId, message.txId, failedEdit) { error -> errorMessage = error }
+                                } else if (partGroupForRow != null) {
                                     chatViewModel.retryGroupFailedParts(groupId, partGroupForRow.failedOutgoingParts)
                                 } else {
                                     chatViewModel.retryGroupMessage(groupId, message.content, failedTxId = message.txId)
@@ -1319,7 +1330,7 @@ fun GroupChatThreadScreen(
                             onReply = onReplyForRow,
                             isEdited = editForRow != null,
                             // Your own delivered text messages only - the same gate 1:1 uses.
-                            onEdit = if (message.isOutgoing && message.deliveryStatus == "sent" &&
+                            onEdit = if (message.isOutgoing && (message.deliveryStatus == "sent" || editStatus != null) &&
                                 com.kachat.app.util.MessageEdit.isEditable(message.content)) {
                                 {
                                     chatViewModel.startGroupEditing(message, draftState.value.text)
@@ -2213,6 +2224,7 @@ fun GroupChatInfoScreen(
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var renameError by remember { mutableStateOf<String?>(null) }
+    var renameDone by remember { mutableStateOf<String?>(null) }
     // The name is a field in the header while renaming: in place, never a pop-up. A rename is paid
     // for, so ending it asks about the fee first ([showRename]); a question put back unanswered
     // (another panel was up) opens the field again with what was typed (iOS 1c54aa68, audits 2026-12-10-6 L and -7).
@@ -2252,7 +2264,7 @@ fun GroupChatInfoScreen(
                     // Stash it and confirm (with the estimated fee) before sending.
                     pendingPhotoHex = hex
                 } catch (e: Exception) {
-                    groupPhotoError = UserFacingError.message(e, context.getString(R.string.could_not_set_group_photo))
+                    groupPhotoError = context.getString(R.string.s57_photo_unreadable)
                 }
             }
         }
@@ -2589,7 +2601,7 @@ fun GroupChatInfoScreen(
                 val trimmed = renameText.trim()
                 // the same name pays N+1 fees for nothing (iOS 1c54aa68, audit 2026-12-10-4 L5)
                 if (trimmed.isNotEmpty() && trimmed != group?.name?.trim()) {
-                    chatViewModel.renameGroup(groupId, trimmed) { error -> renameError = error }
+                    chatViewModel.renameGroup(groupId, trimmed) { error, isDone -> if (isDone) renameDone = error else renameError = error }
                 }
             },
             com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true) {
@@ -2611,6 +2623,7 @@ fun GroupChatInfoScreen(
 
     // The app's panels, never system alerts (iOS 1c54aa68, audits 2026-12-10-4 L6 and -6 UI4).
     com.kachat.app.ui.components.PanelNotice(stringResource(R.string.couldn_t_rename_group), renameError) { renameError = null }
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.rename_group), renameDone) { renameDone = null }
     com.kachat.app.ui.components.PanelNotice(stringResource(R.string.resend_invites), resendMessage) { resendMessage = null }
     // a removal's own result (M9)
     com.kachat.app.ui.components.PanelNotice(stringResource(R.string.a1c54_groups_couldnt_remove), removeMemberError) { removeMemberError = null }
@@ -2664,7 +2677,7 @@ fun GroupChatInfoScreen(
                     removingMembers = removingMembers + address
                     chatViewModel.removeGroupMember(removingMember, groupId) { ok, err ->
                         removingMembers = removingMembers - address
-                        if (ok) removeMemberDone = context.getString(R.string.ga54_removed_from_group, name)
+                        if (ok) removeMemberDone = err ?: context.getString(R.string.ga54_removed_from_group, name)
                         else removeMemberError = err ?: context.getString(R.string.could_not_remove_member_please_try_again)
                     }
                 }

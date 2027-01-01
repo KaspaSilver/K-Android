@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Alle Funktionen</string>
+    <string name="s57_chat_only">Nur Chats</string>
+    <string name="s57_cant_open_chat">Dieses Konto ist nur für Chats und kann das nicht öffnen.</string>
+    <string name="s57_chat_only_summary">Private, Gruppen- und öffentliche Chats. Sende Kaspa und Geschenke an alle, mit denen du chattest.</string>
+    <string name="s57_change_later">Du kannst das später unter Einstellungen &gt; Darstellung ändern.</string>
+    <string name="s57_passphrase_note">Jedes davon wird mit einer Passphrase erstellt, die du wählst: ein zusätzliches Geheimnis zu deinen Wörtern. Ohne sie öffnen deine Wörter ein anderes Konto.</string>
+    <string name="s57_import_chat_only_note">„Nur Chats“ zeigt allein deine Chat-Adresse. Alles, was diese Wörter auf anderen Adressen halten, auch kUSDT, bleibt sicher: Importiere sie erneut mit „Alle Funktionen“, um es zu sehen.</string>
+    <string name="s57_find_gift_profile">Du findest es unter Profil &gt; Kaspa-Geschenke wieder.</string>
+    <string name="s57_send_kaspa_or_gift">Sende Kaspa oder ein Kaspa-Geschenk.</string>
+    <string name="s57_chatting_address_1_chat">Das ist die Adresse, von der aus du chattest. Deine Nachrichten kommen von ihr, daher wissen andere, dass du es bist.</string>
+    <string name="s57_chatting_address_4_chat">Behalte hier nur, was du zum Chatten und für Geschenke brauchst.</string>
+    <string name="s57_names_in_usernames">Deine Namen findest du unter Benutzernamen bei „Deine Namen“.</string>
+    <string name="s57_account_type">Kontotyp</string>
+    <string name="s57_account_type_footer">Behalte auf diesem Konto nur einen Teil von K. Nichts wird gelöscht: Schalte es aus, und alle Funktionen sind zurück.</string>
+    <string name="s57_switch_to">Zu „%1$s“ wechseln?</string>
+    <string name="s57_switch">Wechseln</string>
+    <string name="s57_kind_note_chat">Beiträge, Arcade, Websites, deine Wallet und deine anderen Adressen werden ausgeblendet. Kaspa darauf bleibt, wo es ist.</string>
+    <string name="s57_kind_note_wallet">Chats, Beiträge und öffentliche Chats werden ausgeblendet und benachrichtigen dich nicht mehr. Dein Kaspa bleibt, wo es ist.</string>
+    <string name="s57_unable_to_sign_in">Anmeldung bei diesem Konto nicht möglich.</string>
+</resources>

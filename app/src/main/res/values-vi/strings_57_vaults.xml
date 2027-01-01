@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa đang di chuyển trong két sắt hẹn giờ của bạn</string>
+    <string name="s57_moving_body">Việc này không được thực hiện trên điện thoại này. Không phải bạn? Dùng “Cứu về địa chỉ an toàn” với cụm từ khôi phục, trong Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Không đọc được một số Két sắt hẹn giờ</string>
+    <string name="s57_unread_body">K tìm thấy bản sao lưu của nhiều Két sắt hẹn giờ hơn số có thể khôi phục: một phần bị thiếu trên mạng. Nếu điện thoại khác vẫn còn chúng, hãy dùng chúng từ đó.</string>
+    <string name="s57_limit_at_most">Thời hạn tối đa là 2 năm.</string>
+    <string name="s57_point_limit">Chọn thời hạn từ 1 tháng đến 2 năm. Trước khi hết hạn, Kaspa không thể được chi tiêu.</string>
+</resources>

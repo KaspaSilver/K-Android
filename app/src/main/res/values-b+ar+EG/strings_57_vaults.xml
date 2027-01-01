@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">الـ Kaspa بيتحرك في خزنتك الزمنية</string>
+    <string name="s57_moving_body">ده ماتعملش من الموبايل ده. مش إنت؟ استخدم «أنقذ للعنوان الآمن» بعبارة الاسترجاع، في Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">ماقدرناش نقرا بعض الخزن الزمنية</string>
+    <string name="s57_unread_body">K لقى نسخة احتياطية لعدد من الخزن الزمنية أكتر من اللي قدر يرجّعه: فيه جزء ناقص على الشبكة. لو لسه موجودين على موبايل تاني، استخدمهم من هناك.</string>
+    <string name="s57_limit_at_most">المدة سنتين بالكتير.</string>
+    <string name="s57_point_limit">اختار مدة من شهر لسنتين. لحد ما تخلص، الـ Kaspa ماينفعش يتصرف.</string>
+</resources>

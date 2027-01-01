@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s đã hết hạn và có thể nhận ngay. Phần còn lại có thể nhận khi hết hạn, trừ khi chủ két điểm danh lại.</string>
     <string name="inh56_left_to_you">Để lại cho bạn</string>
     <string name="inh56_limit_at_least">Thời hạn tối thiểu là 1 tháng.</string>
-    <string name="inh56_limit_at_most">Thời hạn tối đa là 10 năm.</string>
     <string name="inh56_look_up">Tìm</string>
     <string name="inh56_look_up_explain">K đã kiểm tra các địa chỉ của tài khoản này, Lưu trữ lạnh và các ví multisig của nó. Mục này dành cho địa chỉ ở ví khác. Két đã kết thúc có thể được gửi đi từ bất kỳ K nào: nó chỉ có thể đến Địa chỉ tin cậy của nó.</string>
     <string name="inh56_look_up_trusted">Tìm theo Địa chỉ tin cậy</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Khoảng 8 KAS được giữ trên chuỗi làm bản sao lưu cho mỗi két, và thêm khoảng 3 KAS cho két đầu tiên. Nó trở về khi bạn xóa két hoặc đặt lại.</string>
     <string name="inh56_point_check_in">Điểm danh bất cứ lúc nào để bắt đầu lại thời hạn.</string>
     <string name="inh56_point_end_early">Đổi ý? Kết thúc sớm sẽ gửi nó đến Địa chỉ đặt lại của bạn.</string>
-    <string name="inh56_point_limit">Chọn thời hạn từ 1 tháng đến 10 năm. Trước khi hết hạn, Kaspa không thể được chi tiêu.</string>
     <string name="inh56_point_nothing_to_hand">Không cần trao lại gì. K tìm thấy két chỉ từ Địa chỉ tin cậy, trên mạng Kaspa, và có thể nhận tại đó.</string>
     <string name="inh56_point_trusted">Nếu bạn ngừng điểm danh, nó có thể chuyển đến Địa chỉ tin cậy bạn đã chọn cho két đó, và không nơi nào khác.</string>
     <string name="inh56_ready_to_reset">Sẵn sàng đặt lại</string>

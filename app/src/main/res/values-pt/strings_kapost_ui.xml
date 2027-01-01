@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d lidas</string>
     <string name="kpui_new_thread">Nova thread</string>
     <string name="kpui_no_followers_yet">Nenhum seguidor ainda</string>
-    <string name="kpui_no_hidden_users_in">Nenhum usuário oculto em #%1$s. Toque e segure uma mensagem para ocultar o remetente.</string>
     <string name="kpui_nothing_from_following">Nada das pessoas que você segue</string>
     <string name="kpui_nothing_trending">Nada em alta ainda</string>
     <string name="kpui_notif_disliked">descurtiu sua publicação</string>

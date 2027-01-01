@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">सभी सुविधाएँ</string>
+    <string name="s57_chat_only">केवल चैट</string>
+    <string name="s57_cant_open_chat">यह खाता केवल चैट के लिए है, इसलिए इसे नहीं खोल सकता।</string>
+    <string name="s57_chat_only_summary">निजी, ग्रुप और सार्वजनिक चैट। जिससे भी चैट करें उसे Kaspa और उपहार भेजें।</string>
+    <string name="s57_change_later">बाद में इसे सेटिंग्स &gt; दिखावट में बदल सकते हैं।</string>
+    <string name="s57_passphrase_note">इनमें से हर एक आपके चुने पासफ़्रेज़ के साथ बनता है: आपके शब्दों के ऊपर एक और रहस्य। इसके बिना आपके शब्द कोई दूसरा खाता खोलते हैं।</string>
+    <string name="s57_import_chat_only_note">केवल चैट सिर्फ़ आपका चैट पता दिखाता है। इन शब्दों का जो कुछ दूसरे पतों पर है, kUSDT भी, वह सुरक्षित रहता है: उसे देखने के लिए सभी सुविधाएँ के साथ दोबारा इंपोर्ट करें।</string>
+    <string name="s57_find_gift_profile">यह आपको प्रोफ़ाइल &gt; Kaspa उपहार में फिर मिलेगा।</string>
+    <string name="s57_send_kaspa_or_gift">Kaspa या Kaspa उपहार भेजें।</string>
+    <string name="s57_chatting_address_1_chat">यह वह पता है जिससे आप चैट करते हैं। आपके संदेश इसी से जाते हैं, इसलिए लोग जानते हैं कि यह आप हैं।</string>
+    <string name="s57_chatting_address_4_chat">यहाँ सिर्फ़ उतना रखें जितना चैट और उपहारों के लिए चाहिए।</string>
+    <string name="s57_names_in_usernames">आपके नाम उपयोगकर्ता नाम में, आपके नाम के नीचे हैं।</string>
+    <string name="s57_account_type">खाते का प्रकार</string>
+    <string name="s57_account_type_footer">इस खाते पर K का केवल एक हिस्सा रखें। कुछ भी हटाया नहीं जाता: इसे बंद करें और सभी सुविधाएँ वापस आ जाएँगी।</string>
+    <string name="s57_switch_to">%1$s पर बदलें?</string>
+    <string name="s57_switch">बदलें</string>
+    <string name="s57_kind_note_chat">पोस्ट, Arcade, वेबसाइटें, आपका वॉलेट और आपके दूसरे पते छिप जाते हैं। उन पर मौजूद Kaspa वहीं रहता है।</string>
+    <string name="s57_kind_note_wallet">चैट, पोस्ट और सार्वजनिक चैट छिप जाते हैं और सूचनाएँ देना बंद कर देते हैं। आपका Kaspa वहीं रहता है।</string>
+    <string name="s57_unable_to_sign_in">इस खाते में साइन इन नहीं हो सका।</string>
+</resources>

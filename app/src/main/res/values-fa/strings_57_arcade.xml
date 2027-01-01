@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">پنج ربات را شکست دهید، سطح ۱ تا ۵.</string>
+    <string name="s57_snake_blurb">بخورید، بزرگ شوید، به دیوار نخورید.</string>
+    <string name="s57_g2048_blurb">کاشی‌ها را ادغام کنید تا به ۲۰۴۸ برسید.</string>
+    <string name="s57_blocks_blurb">ردیف‌ها را پر کنید تا پاک شوند.</string>
+</resources>

@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">Avancé</string>
     <string name="wo56_create_with_passphrase">Créer avec une phrase secrète</string>
-    <string name="wo56_create_with_passphrase_hint">Un secret en plus de vos mots. Sans lui, ils ouvrent un autre compte.</string>
-    <string name="wo56_create_wallet_only">Créer un compte portefeuille seul</string>
     <string name="wo56_wallet_only_hint">Juste vos Kaspa et vos noms d\'utilisateur. Pas de discussions, de publications ni rien de social.</string>
     <string name="wo56_what_kind">Quel type de compte ?</string>
-    <string name="wo56_what_kind_detail">Dans les deux cas, vos mots ouvrent les mêmes Kaspa. Pour changer plus tard, importez-les à nouveau.</string>
-    <string name="wo56_social_account">Compte social</string>
     <string name="wo56_social_account_detail">Tout K : discussions, publications, discussions publiques, jeux et votre portefeuille.</string>
-    <string name="wo56_wallet_only_account">Compte portefeuille seul</string>
     <string name="wo56_wallet_only_tag">Portefeuille seul</string>
     <string name="wo56_cant_open">Ce compte est un portefeuille seul, il ne peut pas ouvrir cela.</string>
     <string name="wo56_dock_usernames">Noms</string>

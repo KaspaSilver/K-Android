@@ -133,7 +133,6 @@
     <string name="sending">正在发送</string>
     <string name="sent">发送</string>
     <string name="show_more">显示更多</string>
-    <string name="skip">跳过</string>
     <string name="start_a_new_chat_by_adding">添加联系人以开始新聊天</string>
     <string name="status">状态</string>
     <string name="tap_to_reveal_seed_phrase">轻点以显示你的 12 或 24 个单词</string>
@@ -218,13 +217,8 @@
     <string name="language">语言</string>
     <string name="system_default">系统</string>
     <string name="how_kachat_uses_kaspa">K 如何使用 Kaspa</string>
-    <string name="finish">完成</string>
-    <string name="choose_your_language">选择您的语言</string>
-    <string name="select_the_language_youd_like_to">选择您想在 K 中使用的语言。</string>
     <string name="receive_kaspa">接收 Kaspa</string>
     <string name="currency">货币</string>
-    <string name="choose_your_currency">选择您的货币</string>
-    <string name="select_the_currency_youd_like_prices">选择您希望以哪种货币显示价格。</string>
     <string name="default_label">默认</string>
     <string name="continue_label">继续</string>
     <string name="change_chatting_address">更改聊天地址</string>
@@ -1040,7 +1034,6 @@
     <string name="sends_this_message_again">再次发送这条消息。</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d 条来自此设备没有密钥的纪元</string>
     <string name="recovered_older_epoch_key_s">已恢复 %1$d 个较早的纪元密钥</string>
-    <string name="could_not_set_group_photo">无法设置群组照片</string>
     <string name="change_group_photo">更改群组照片</string>
     <string name="could_not_remove_member_please_try_again">无法移除成员。请重试。</string>
     <string name="adding_of">正在添加第 %1$d 位，共 %2$d 位</string>
@@ -1103,8 +1096,6 @@
     <string name="connected">已连接</string>
     <string name="degraded">性能下降</string>
     <string name="disconnected">已断开</string>
-    <string name="healthy">正常</string>
-    <string name="unhealthy">异常</string>
     <string name="grpc_secure">gRPC（安全）</string>
     <string name="grpc_plaintext">gRPC（明文）</string>
     <string name="node_address_copied">节点地址已复制。</string>
@@ -1278,7 +1269,6 @@
     <string name="clear_all_cache">清除所有缓存</string>
     <string name="fund_your_chatting_address_to_start">给聊天地址充值，开始聊天</string>
     <string name="copied_to_clipboard">已复制到剪贴板</string>
-    <string name="welcome_guide">欢迎指南</string>
     <string name="chess_notif_invite">♟️ 邀请你下一盘国际象棋</string>
     <string name="chess_notif_accepted">♟️ 接受了你的国际象棋对局</string>
     <string name="chess_notif_declined">♟️ 拒绝了你的国际象棋对局</string>

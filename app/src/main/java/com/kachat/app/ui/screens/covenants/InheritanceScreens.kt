@@ -1,5 +1,6 @@
 package com.kachat.app.ui.screens.covenants
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -329,7 +330,7 @@ fun InheritanceScreen(
         ) }
         is InheritancePage.History -> com.kachat.app.ui.theme.PageColors(white = false) { InheritanceHistoryScreen(manager, shown.id, onBack = { page = null }) }
         null -> Box(Modifier.fillMaxSize()) {
-            CovenantPage(title = stringResource(R.string.inh56_inheritance_vaults), onBack = onBack) {
+            CovenantPage(title = stringResource(R.string.inh56_inheritance_vaults), onBack = onBack, isRoot = true) {
                 if (isEmpty) {
                     InheritanceIntro(Modifier.weight(1f))
                     if (!InheritanceManager.isComingSoon) {
@@ -477,7 +478,7 @@ private fun InheritanceIntro(modifier: Modifier) {
         }
         Text(stringResource(R.string.inh56_leave_your_kaspa), color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Column(Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Point(com.kachat.app.ui.theme.IosSymbols.Hourglass, stringResource(R.string.inh56_point_limit))
+            Point(com.kachat.app.ui.theme.IosSymbols.Hourglass, stringResource(R.string.s57_point_limit))
             Point(Icons.Filled.CheckCircle, stringResource(R.string.inh56_point_check_in))
             Point(com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill, stringResource(R.string.inh56_point_trusted))
             Point(com.kachat.app.ui.theme.IosSymbols.ArrowUturnBackward, stringResource(R.string.inh56_point_end_early))
@@ -688,7 +689,7 @@ private fun InheritanceCreate(viewModel: InheritanceViewModel, walletViewModel: 
     var made by remember { mutableStateOf<InheritanceID?>(null) }
 
     val limit = if (isTest) InheritanceID.TEST_MINUTES else years * 12 + months
-    val isLimitValid = isTest || limit in 1..InheritanceID.MAXIMUM_MONTHS
+    val isLimitValid = isTest || limit in 1..InheritanceID.LONGEST_NEW_MONTHS
     fun scriptOf(text: String): ByteArray? {
         val typed = text.trim().lowercase()
         return if (KaspaAddress.isValidOnActiveNetwork(typed)) InheritanceScripts.script(typed) else null
@@ -794,7 +795,7 @@ private fun InheritanceCreate(viewModel: InheritanceViewModel, walletViewModel: 
             SendStepQuestion(stringResource(R.string.inh56_how_long))
             // a wheel each, as the iPhone's (`InheritanceCreateView.wheel`): Timed Vaults' own
             Row(Modifier.fillMaxWidth().height(200.dp).sendKaspaGlass(18.dp).alpha(if (isTest) 0.4f else 1f)) {
-                Wheel(0..10, years, label = { unitText(it, year = true) }, enabled = !isTest) { years = it }
+                Wheel(0..InheritanceID.LONGEST_NEW_MONTHS / 12, years, label = { unitText(it, year = true) }, enabled = !isTest) { years = it }
                 Wheel(0..11, months, label = { unitText(it, year = false) }, enabled = !isTest) { months = it }
             }
             if (KaspaNetwork.launch != KaspaNetwork.Type.MAINNET) {
@@ -806,7 +807,7 @@ private fun InheritanceCreate(viewModel: InheritanceViewModel, walletViewModel: 
             Column(Modifier.fillMaxWidth().sendKaspaGlass(18.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 when {
                     limit < 1 -> Text(stringResource(R.string.inh56_limit_at_least), color = colors.danger, fontSize = 15.sp)
-                    !isLimitValid -> Text(stringResource(R.string.inh56_limit_at_most), color = colors.danger, fontSize = 15.sp)
+                    !isLimitValid -> Text(stringResource(R.string.s57_limit_at_most), color = colors.danger, fontSize = 15.sp)
                     else -> {
                         Text(InheritanceText.length(limit), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         val clock = InheritanceID.clock(limit)
@@ -908,6 +909,7 @@ private fun InheritanceReceive(manager: InheritanceManager, id: InheritanceID, w
     val balanceSompi by walletViewModel.balanceSompi.collectAsState()
     val held by manager.held.collectAsState()
     var deposit by remember(id) { mutableStateOf<Pair<String, Int>?>(null) }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     var problem by remember(id) { mutableStateOf<String?>(null) }
     var isAdding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -930,18 +932,11 @@ private fun InheritanceReceive(manager: InheritanceManager, id: InheritanceID, w
         }
     }
     LaunchedEffect(id) {
-        while (deposit == null) {
-            val key = stateKey
-            try {
-                deposit = manager.depositAddress(id)
-                problem = null
-                shownFor = key
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                problem = covenantError(e)
-                // its backup may take a moment to land
-                if ((e as? InheritanceException)?.failure != InheritanceException.Failure.BACKING_UP) break
+        // for as long as this is up, whenever there's no address to show: its backup may take a moment to land, the network may be
+        // back in one (iOS 4755b0a7, audit 2026-12-31-2 L)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                if (deposit == null) workOut()
                 delay(3_000L)
             }
         }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">击败 1 到 5 级的五个机器人。</string>
+    <string name="s57_snake_blurb">吃东西、变长，别撞墙。</string>
+    <string name="s57_g2048_blurb">合并方块，达到 2048。</string>
+    <string name="s57_blocks_blurb">填满整行即可消除。</string>
+</resources>

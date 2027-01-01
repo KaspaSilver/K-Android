@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">התקופה של %1$s הסתיימה ואפשר לקבל אותם עכשיו. את השאר אפשר לקבל כשהתקופה תסתיים, אלא אם הבעלים יאשר נוכחות שוב.</string>
     <string name="inh56_left_to_you">הושאר לך</string>
     <string name="inh56_limit_at_least">התקופה היא חודש אחד לפחות.</string>
-    <string name="inh56_limit_at_most">התקופה היא 10 שנים לכל היותר.</string>
     <string name="inh56_look_up">חיפוש</string>
     <string name="inh56_look_up_explain">K כבר בודק את הכתובות של החשבון הזה, את האחסון הקר ואת ארנקי ה-multisig שלו. זה מיועד לכתובת בארנק אחר. אפשר לשלוח כספת שהסתיימה מכל K: היא יכולה להגיע רק לכתובת המהימנה שלה.</string>
     <string name="inh56_look_up_trusted">חיפוש כתובת מהימנה</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">כ-8 KAS נשמרים על השרשרת כגיבוי לכל כספת, ועוד כ-3 KAS לראשונה. הם חוזרים כשמוחקים את הכספת או באיפוס.</string>
     <string name="inh56_point_check_in">אפשר לאשר נוכחות בכל זמן כדי להתחיל את התקופה מחדש.</string>
     <string name="inh56_point_end_early">שינית את דעתך? סיום מוקדם שולח את זה לכתובת האיפוס שלך.</string>
-    <string name="inh56_point_limit">בוחרים תקופה, מחודש אחד עד 10 שנים. עד שהיא מסתיימת אי אפשר להוציא את ה-Kaspa.</string>
     <string name="inh56_point_nothing_to_hand">אין מה למסור. K מוצא את הכספת מהכתובת המהימנה לבדה, ברשת Kaspa, ושם אפשר לקבל אותה.</string>
     <string name="inh56_point_trusted">אם תפסיק לאשר נוכחות, זה יכול לעבור לכתובת המהימנה שבחרת לכספת הזו, ולשום מקום אחר.</string>
     <string name="inh56_ready_to_reset">אפשר לאפס</string>

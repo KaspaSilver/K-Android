@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">すべての機能</string>
+    <string name="s57_chat_only">チャット専用</string>
+    <string name="s57_cant_open_chat">このアカウントはチャット専用なので開けません。</string>
+    <string name="s57_chat_only_summary">個人、グループ、公開のチャット。チャット相手の誰にでもKaspaやギフトを送れます。</string>
+    <string name="s57_change_later">あとで「設定」&gt;「外観」で変更できます。</string>
+    <string name="s57_passphrase_note">どれも自分で決めるパスフレーズ付きで作成されます。単語に加えるもう一つの秘密です。これがないと、あなたの単語では別のアカウントが開きます。</string>
+    <string name="s57_import_chat_only_note">「チャット専用」ではチャットアドレスだけが表示されます。この単語が他のアドレスに持っているもの（kUSDTも）は安全なままです。見るには「すべての機能」でもう一度インポートしてください。</string>
+    <string name="s57_find_gift_profile">プロフィール &gt; Kaspaギフトでまた確認できます。</string>
+    <string name="s57_send_kaspa_or_gift">KaspaまたはKaspaギフトを送ります。</string>
+    <string name="s57_chatting_address_1_chat">チャットに使うアドレスです。メッセージはここから送られるので、相手にはあなただと分かります。</string>
+    <string name="s57_chatting_address_4_chat">ここにはチャットとギフトに必要な分だけを置いてください。</string>
+    <string name="s57_names_in_usernames">あなたの名前は「ユーザー名」の「あなたの名前」にあります。</string>
+    <string name="s57_account_type">アカウントの種類</string>
+    <string name="s57_account_type_footer">このアカウントでKの一部だけを使います。何も削除されません。オフにすると、すべての機能が戻ります。</string>
+    <string name="s57_switch_to">「%1$s」に切り替えますか？</string>
+    <string name="s57_switch">切り替える</string>
+    <string name="s57_kind_note_chat">投稿、Arcade、ウェブサイト、ウォレット、ほかのアドレスが非表示になります。そこにあるKaspaはそのまま残ります。</string>
+    <string name="s57_kind_note_wallet">チャット、投稿、パブリックチャットが非表示になり、通知も届かなくなります。Kaspaはそのまま残ります。</string>
+    <string name="s57_unable_to_sign_in">このアカウントにサインインできません。</string>
+</resources>

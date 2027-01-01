@@ -182,7 +182,6 @@
     <string name="kpui_n_read">已读取 %1$d 条</string>
     <string name="kpui_new_thread">新串帖</string>
     <string name="kpui_no_followers_yet">还没有粉丝</string>
-    <string name="kpui_no_hidden_users_in">#%1$s 中没有隐藏的用户。长按一条消息即可隐藏其发送者。</string>
     <string name="kpui_nothing_from_following">你关注的人还没有内容</string>
     <string name="kpui_nothing_trending">暂无热门内容</string>
     <string name="kpui_notif_disliked">踩了你的帖子</string>

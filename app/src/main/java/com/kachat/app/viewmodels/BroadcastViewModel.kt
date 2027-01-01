@@ -849,7 +849,7 @@ class BroadcastViewModel @Inject constructor(
                 val result = translationService.translate(text, postId = null)
                 com.kachat.app.services.PostTranslationService.TranslationState.Translated(
                     text = result.text,
-                    sourceName = result.sourceLanguage?.let { translationService.displayName(it) } ?: "another language",
+                    sourceName = result.sourceLanguage?.let { translationService.displayName(it) } ?: com.kachat.app.util.tr(com.kachat.app.R.string.s57_another_language),
                 )
             } catch (e: com.kachat.app.services.PostTranslationService.TranslationException) {
                 if (e.terminal) com.kachat.app.services.PostTranslationService.TranslationState.Unavailable(e.readerMessage)

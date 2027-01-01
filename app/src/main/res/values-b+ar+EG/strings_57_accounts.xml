@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">كل المميزات</string>
+    <string name="s57_chat_only">شات بس</string>
+    <string name="s57_cant_open_chat">الحساب ده شات بس، فمايقدرش يفتح ده.</string>
+    <string name="s57_chat_only_summary">شات خاص وجروبات وشات عام. ابعت Kaspa وهدايا لأي حد بتكلمه.</string>
+    <string name="s57_change_later">تقدر تغيره بعدين من الإعدادات &gt; المظهر.</string>
+    <string name="s57_passphrase_note">كل واحد من دول بيتعمل بعبارة مرور إنت تختارها: سر زيادة فوق كلماتك. من غيرها كلماتك بتفتح حساب تاني.</string>
+    <string name="s57_import_chat_only_note">«شات بس» بيعرض عنوان الشات بتاعك لوحده. أي حاجة الكلمات دي ماسكاها على عناوين تانية، والـ kUSDT كمان، بتفضل في أمان: استوردها تاني بـ«كل المميزات» علشان تشوفها.</string>
+    <string name="s57_find_gift_profile">هتلاقيها تاني في الملف الشخصي &gt; هدايا Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">ابعت Kaspa أو هدية Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">ده العنوان اللي بتتكلم منه. رسايلك بتطلع منه، علشان كده الناس بتعرف إنه إنت.</string>
+    <string name="s57_chatting_address_4_chat">سيب هنا اللي محتاجه للشات والهدايا بس.</string>
+    <string name="s57_names_in_usernames">أساميك في أسماء المستخدم، تحت «أساميك».</string>
+    <string name="s57_account_type">نوع الحساب</string>
+    <string name="s57_account_type_footer">خلّي جزء بس من K على الحساب ده. مفيش حاجة بتتمسح: اقفله وكل المميزات ترجع.</string>
+    <string name="s57_switch_to">تحوّل لـ %1$s؟</string>
+    <string name="s57_switch">تبديل</string>
+    <string name="s57_kind_note_chat">البوستات وArcade والمواقع ومحفظتك وعناوينك التانية بتستخبى. والـ Kaspa اللي عليها بيفضل مكانه.</string>
+    <string name="s57_kind_note_wallet">المحادثات والبوستات والشاتات العامة بتستخبى ومش هتبعتلك إشعارات. والـ Kaspa بتاعك بيفضل مكانه.</string>
+    <string name="s57_unable_to_sign_in">مش قادرين نسجّل الدخول للحساب ده.</string>
+</resources>

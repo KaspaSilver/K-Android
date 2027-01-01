@@ -186,16 +186,16 @@ class KaPostsScheduledStore @Inject constructor(
         // posts cancelled and deleted too (iOS 5d9bb760).
         if (!sendsScheduled && _entries.value.isNotEmpty()) {
             purgeScope.launch { runCatching { purgeForPostsOff() } }
-        } else if (com.kachat.app.services.WalletOnly.isOn && _entries.value.any { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }) {
-            // nothing on a wallet-only account's screens sends them, so the store does (iOS 953af3a1, audit 2026-12-21 M5)
+        } else if (!com.kachat.app.services.AccountKind.isWhole && _entries.value.any { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }) {
+            // nothing on a wallet-only or chat-only account's screens sends them, so the store does (iOS 953af3a1, audit 2026-12-21 M5)
             purgeScope.launch { runCatching { sendDueLocally() } }
         }
     }
 
-    /** Whether scheduled posts go out: with Posts on, and on a wallet-only account, which has no Posts but whose
+    /** Whether scheduled posts go out: with Posts on, and on a wallet-only or chat-only account, which has no Posts but whose
      *  words' scheduled posts still go out (iOS 953af3a1, audit 2026-12-21 M5: they stayed held, their coins reserved, for good). */
     private val sendsScheduled: Boolean
-        get() = com.kachat.app.ui.KaPostsFeature.isEnabled || com.kachat.app.services.WalletOnly.isOn
+        get() = com.kachat.app.ui.KaPostsFeature.isEnabled || !com.kachat.app.services.AccountKind.isWhole
 
     private fun read(wallet: String): List<KaPostScheduledEntry> = readEntries(prefs, wallet)
 
@@ -712,7 +712,7 @@ class KaPostsScheduledStore @Inject constructor(
      */
     suspend fun purgeForPostsOff() {
         // a wallet-only account has no Posts, but what its words scheduled as a social one still goes out (iOS 5.6)
-        if (com.kachat.app.services.WalletOnly.isOn) return
+        if (!com.kachat.app.services.AccountKind.isWhole) return
         val wallet = loadedWallet ?: return
         if (!stillLoaded(wallet)) return
         val ids = synchronized(this) {

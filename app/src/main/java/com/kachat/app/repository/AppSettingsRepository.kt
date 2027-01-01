@@ -269,11 +269,6 @@ class AppSettingsRepository @Inject constructor(
         // (KasPriceRepository) - lowercase ISO 4217 code, doubling as the literal CoinGecko
         // `vs_currency` value (see CoinGeckoApi). Global, not per-account.
         val KEY_CURRENCY = stringPreferencesKey("currency")
-        // An onboarding wizard run (auto-presented after create/import) is in progress and hasn't
-        // reached Finish yet — killing the app mid-wizard re-presents the FULL guide at next
-        // launch. Set when the guide auto-presents, cleared ONLY by its Finish button. Mirrors
-        // iOS's "kachat_onboarding_wizard_pending" marker.
-        val KEY_ONBOARDING_WIZARD_PENDING = booleanPreferencesKey("onboarding_wizard_pending")
     }
 
     // -------------------------------------------------------------------------
@@ -496,8 +491,6 @@ class AppSettingsRepository @Inject constructor(
      *  [biometricSeedPhraseEnabled] since revealing one address's own derived key is lower-stakes
      *  than the wallet's whole seed phrase, but still sensitive enough to gate independently. */
     val biometricSpendingKeyEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_BIOMETRIC_SPENDING_KEY_ENABLED] ?: true }
-    /** True while an auto-presented onboarding wizard run hasn't reached Finish — see [KEY_ONBOARDING_WIZARD_PENDING]. */
-    val onboardingWizardPending: Flow<Boolean> = dataStore.data.map { it[KEY_ONBOARDING_WIZARD_PENDING] ?: false }
     /** Opt-in per-request HTTP logging, default OFF — see [KEY_VERBOSE_API_LOGGING]. */
     val verboseApiLogging: Flow<Boolean> = dataStore.data.map { it[KEY_VERBOSE_API_LOGGING] ?: false }
 
@@ -650,17 +643,6 @@ class AppSettingsRepository @Inject constructor(
         it[handshakeSyncCursorKey(address)]
     }
 
-    /**
-     * Per-account toggle for whether the "Setup Guide" re-entry points (the Profile screen's
-     * "Welcome Guide" row and the "Edit KNS Profile" screen's "Setup Guide" section) are shown.
-     * Keyed per-address like [paymentHistoryScanned] so switching accounts on the same device
-     * doesn't carry the choice over. Defaults to `true` (unset key) to match pre-existing
-     * behavior for anyone who had these guides visible before this toggle existed.
-     */
-    fun showSetupGuides(address: String): Flow<Boolean> = dataStore.data.map {
-        it[showSetupGuidesKey(address)] ?: true
-    }
-
     // -------------------------------------------------------------------------
     // Write helpers (suspend — call from coroutine / ViewModel)
     // -------------------------------------------------------------------------
@@ -790,10 +772,6 @@ class AppSettingsRepository @Inject constructor(
     suspend fun setBiometricSeedPhraseEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_SEED_PHRASE_ENABLED] = value }
     suspend fun setBiometricAccountLoginEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_ACCOUNT_LOGIN_ENABLED] = value }
     suspend fun setBiometricSpendingKeyEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_SPENDING_KEY_ENABLED] = value }
-    /** The onboarding wizard auto-presented — an unfinished run must re-present at next launch. */
-    suspend fun markOnboardingWizardPending() = dataStore.edit { it[KEY_ONBOARDING_WIZARD_PENDING] = true }
-    /** Only the wizard's Finish button clears this. */
-    suspend fun clearOnboardingWizardPending() = dataStore.edit { it[KEY_ONBOARDING_WIZARD_PENDING] = false }
     suspend fun setNotificationsEnabled(value: Boolean) = dataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = value }
     suspend fun setShowFeeEstimate(value: Boolean) = dataStore.edit { it[KEY_SHOW_FEE_ESTIMATE] = value }
     suspend fun setQuickReactionEmojis(value: List<String>) = dataStore.edit { it[KEY_QUICK_REACTION_EMOJIS] = Gson().toJson(value) }
@@ -833,7 +811,6 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setHandshakeOutSyncCursor(address: String, value: Long) = dataStore.edit { it[handshakeOutSyncCursorKey(address)] = value }
-    suspend fun setShowSetupGuides(address: String, value: Boolean) = dataStore.edit { it[showSetupGuidesKey(address)] = value }
 
     /** The rest of what's kept per account here: it's going off this device (iOS bfe9f022). */
     suspend fun removeWalletData(address: String) = dataStore.edit {
@@ -841,6 +818,8 @@ class AppSettingsRepository @Inject constructor(
         it.remove(groupPinsKey(address))
         it.remove(roomPinsKey(address))
         it.remove(heldPaymentsKey(address))
+        it.remove(heldPaymentsKey("$address|sent"))
+        it.remove(heldPaymentsKey("$address|waiting"))
         it.remove(showSetupGuidesKey(address))
     }
 

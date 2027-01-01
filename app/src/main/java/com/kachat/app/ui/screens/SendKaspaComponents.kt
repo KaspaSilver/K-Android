@@ -974,7 +974,11 @@ fun SendFeeSpeeds(tier: FeeTier, onTierChange: (FeeTier) -> Unit, modifier: Modi
 @Composable
 fun coinControlSummary(manualUtxos: List<UtxoEntry>?): String {
     val automatic = stringResource(R.string.automatic)
-    return manualUtxos?.let { "${it.size} UTXO${if (it.size == 1) "" else "s"} selected" } ?: automatic
+    return when (val count = manualUtxos?.size) {
+        null -> automatic
+        1 -> stringResource(R.string.s57_utxo_selected_one)
+        else -> stringResource(R.string.s57_utxos_selected, count)
+    }
 }
 
 /** A small glass capsule for one line of context (available balance, fee). Text inside takes the
@@ -1108,11 +1112,17 @@ fun OwnAddressList(
     val chattingBalance by walletViewModel.balanceSompi.collectAsState()
     // null until a fetch has answered: "--", never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
     val knownChattingBalance by walletViewModel.knownChattingSompi.collectAsState()
-    val allEntries by walletViewModel.manageAddresses.collectAsState()
+    // a chat-only account has only its Chatting Address (iOS 5.7)
+    val everyEntry by walletViewModel.manageAddresses.collectAsState()
+    val allEntries = if (com.kachat.app.services.ChatOnly.isOn) emptyList() else everyEntry
     var loaded by remember { mutableStateOf(false) }
     /** Retry under "Some addresses couldn't be checked" (iOS 47463893, audit 2026-12-17 M2): the nodes asked again. */
     var retry by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(retry) {
+        if (com.kachat.app.services.ChatOnly.isOn) {
+            loaded = true
+            return@LaunchedEffect
+        }
         if (retry == 0 && RecentAddressListLoad.isFresh(chattingAddress) && allEntries.isNotEmpty()) {
             loaded = true
             return@LaunchedEffect
@@ -1243,7 +1253,7 @@ fun OwnAddressList(
             )
         }
         // no heading over nothing, when none of them holds Kaspa (iOS bbb15042)
-        if (!isOneList && !walletOnly && (!onlyFunded || entries.isNotEmpty() || !loaded)) {
+        if (!isOneList && com.kachat.app.services.AccountKind.isWhole && (!onlyFunded || entries.isNotEmpty() || !loaded)) {
             OwnAddressListSectionTitle(stringResource(R.string.pr_spending_addresses), Modifier.padding(top = 8.dp))
         }
         if (entries.isEmpty() && !loaded) {

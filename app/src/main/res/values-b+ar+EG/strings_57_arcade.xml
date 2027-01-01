@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">اكسب خمس بوتات، من مستوى 1 لـ 5.</string>
+    <string name="s57_snake_blurb">كُل واكبر وماتخبطش في الحيطان.</string>
+    <string name="s57_g2048_blurb">ادمج المربعات لحد ما توصل 2048.</string>
+    <string name="s57_blocks_blurb">املا الصفوف عشان تختفي.</string>
+</resources>

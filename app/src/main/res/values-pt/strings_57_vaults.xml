@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Há Kaspa se movendo no seu cofre temporizado</string>
+    <string name="s57_moving_body">Isso não foi feito neste telefone. Não foi você? Use “Resgatar para o endereço seguro” com a sua frase de recuperação, em Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Não foi possível ler alguns Cofres temporizados</string>
+    <string name="s57_unread_body">O K encontrou o backup de mais Cofres temporizados do que conseguiu recuperar: falta uma parte na rede. Se outro celular ainda os tiver, use-os por lá.</string>
+    <string name="s57_limit_at_most">Um prazo tem no máximo 2 anos.</string>
+    <string name="s57_point_limit">Escolha um prazo, de 1 mês a 2 anos. Até ele acabar, o Kaspa não pode ser gasto.</string>
+</resources>

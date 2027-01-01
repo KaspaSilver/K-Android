@@ -133,7 +133,6 @@
     <string name="sending">جارٍ الإرسال</string>
     <string name="sent">مرسل</string>
     <string name="show_more">عرض المزيد</string>
-    <string name="skip">تخطي</string>
     <string name="start_a_new_chat_by_adding">ابدأ شات جديد بإضافة جهة اتصال</string>
     <string name="status">الحالة</string>
     <string name="tap_to_reveal_seed_phrase">اضغط لإظهار كلماتك الـ 12 أو 24</string>
@@ -218,13 +217,8 @@
     <string name="language">اللغة</string>
     <string name="system_default">النظام</string>
     <string name="how_kachat_uses_kaspa">كيف يستخدم K شبكة Kaspa</string>
-    <string name="finish">إنهاء</string>
-    <string name="choose_your_language">اختر لغتك</string>
-    <string name="select_the_language_youd_like_to">اختر اللغة التي ترغب في استخدامها في K.</string>
     <string name="receive_kaspa">استلام Kaspa</string>
     <string name="currency">العملة</string>
-    <string name="choose_your_currency">اختر عملتك</string>
-    <string name="select_the_currency_youd_like_prices">اختر العملة التي تريد عرض الأسعار بها.</string>
     <string name="default_label">افتراضي</string>
     <string name="continue_label">متابعة</string>
     <string name="change_chatting_address">تغيير عنوان الشات</string>
@@ -1043,7 +1037,6 @@
     <string name="sends_this_message_again">بيبعت الرسالة دي تاني.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d من حقبة الجهاز ده معندوش مفتاحها</string>
     <string name="recovered_older_epoch_key_s">استرجعنا %1$d من مفاتيح الحقب الأقدم</string>
-    <string name="could_not_set_group_photo">معرفناش نحط صورة الجروب</string>
     <string name="change_group_photo">غيّر صورة الجروب</string>
     <string name="could_not_remove_member_please_try_again">معرفناش نشيل العضو. جرّب تاني.</string>
     <string name="adding_of">بنضيف %1$d من %2$d</string>
@@ -1106,8 +1099,6 @@
     <string name="connected">متصل</string>
     <string name="degraded">ضعيف</string>
     <string name="disconnected">مش متصل</string>
-    <string name="healthy">سليم</string>
-    <string name="unhealthy">مش سليم</string>
     <string name="grpc_secure">gRPC (آمن)</string>
     <string name="grpc_plaintext">gRPC (نص عادي)</string>
     <string name="node_address_copied">عنوان العقدة اتنسخ.</string>
@@ -1283,7 +1274,6 @@
     <string name="clear_all_cache">مسح كل الكاش</string>
     <string name="fund_your_chatting_address_to_start">موّل عنوان الشات بتاعك علشان تبدأ الشات</string>
     <string name="copied_to_clipboard">اتنسخ في الحافظة</string>
-    <string name="welcome_guide">دليل الترحيب</string>
     <string name="chess_notif_invite">♟️ دعاك للعب شطرنج</string>
     <string name="chess_notif_accepted">♟️ وافق على لعبة الشطرنج بتاعتك</string>
     <string name="chess_notif_declined">♟️ رفض لعبة الشطرنج بتاعتك</string>

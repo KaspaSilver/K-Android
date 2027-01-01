@@ -763,7 +763,7 @@ class WalletManager @Inject constructor(
     private fun refreshActiveAddressFlow() {
         val address = computeActiveAddress()
         // its kind first: the tabs are built from it (iOS 5.6 `currentWallet willSet`)
-        WalletOnly.activate(address)
+        AccountKind.activate(address)
         _activeAddress.value = address
     }
 
@@ -771,10 +771,10 @@ class WalletManager @Inject constructor(
         // the display-name rule (addressDisplayName) reaches the active address through the
         // companion, from code Hilt does not inject
         instance = this
-        // wallet-only accounts (iOS 5.6 `WalletOnly`): the signed-in one's kind, before any tab is built
-        WalletOnly.init(context)
-        WalletOnly.signedOut = sharedPrefs.getBoolean(PREF_LOGGED_OUT, false)
-        WalletOnly.activate(_activeAddress.value)
+        // the signed-in account's kind (iOS `AccountKind`), before any tab is built
+        AccountKind.init(context)
+        AccountKind.signedOut = sharedPrefs.getBoolean(PREF_LOGGED_OUT, false)
+        AccountKind.activate(_activeAddress.value)
     }
 
     /**
@@ -1609,9 +1609,16 @@ class WalletManager @Inject constructor(
         // nobody has seen its Address #1, which starts hidden (iOS 5.6 `noteMadeHere`, `hideFirstAddressOnce`)
         noteMadeHere(address)
         hideFirstAddressOnce(address, tipSourceIndex = null, firstUsedOrFunded = false)
-        WalletOnly.set(kind, address)
+        AccountKind.set(kind, address)
         setActiveAccount(address)
+        createdThisLaunch = address
     }
+
+    /** The account made on this phone since K opened, never an imported one: Ask for a Gift takes it as new when the network
+     *  can't say (iOS 5.7 `createdThisLaunch`). In memory only. */
+    @Volatile
+    var createdThisLaunch: String? = null
+        private set
 
     /**
      * The name a new account gets, renameable later: "My Account", then "My Account 2" and on,
@@ -1635,7 +1642,7 @@ class WalletManager @Inject constructor(
             if (value) clearIdentityKeyCache()
             sharedPrefs.edit().putBoolean(PREF_LOGGED_OUT, value).apply()
             _loggedOut.value = value
-            WalletOnly.signedOut = value
+            AccountKind.signedOut = value
         }
 
     private val _loggedOut = MutableStateFlow(sharedPrefs.getBoolean(PREF_LOGGED_OUT, false))
@@ -1744,7 +1751,7 @@ class WalletManager @Inject constructor(
         stampAccountAddedAt(address)
         // its other addresses are looked for until a Discover gets through (iOS 5.6 `owesDiscover`)
         setOwesDiscover(address, true)
-        if (kind != null) WalletOnly.set(kind, address)
+        if (kind != null) AccountKind.set(kind, address)
         setActiveAccount(address)
     }
 
@@ -1794,7 +1801,7 @@ class WalletManager @Inject constructor(
         removeAccountState(address)
         refreshActiveAddressFlow()
         // only now: forgotten earlier, its tabs turned social under the delete (iOS 5.6, audit 2026-12-16 WO-7)
-        WalletOnly.forget(address)
+        AccountKind.forget(address)
     }
 
     /**

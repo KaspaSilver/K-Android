@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Crear hilo</string>
+    <string name="s57_edit_time_over">Una publicación se puede editar durante dos horas, y las de esta ya pasaron. Tu texto está en Borradores.</string>
+    <string name="s57_text_in_drafts">Tu texto está en Borradores.</string>
+</resources>

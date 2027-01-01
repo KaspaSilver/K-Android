@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">Lanjutan</string>
     <string name="wo56_create_with_passphrase">Buat dengan Frasa Sandi</string>
-    <string name="wo56_create_with_passphrase_hint">Rahasia tambahan di atas kata-katamu. Tanpanya, kata-kata itu membuka akun lain.</string>
-    <string name="wo56_create_wallet_only">Buat Akun Khusus Dompet</string>
     <string name="wo56_wallet_only_hint">Hanya Kaspa dan nama penggunamu. Tanpa obrolan, postingan, atau hal sosial lainnya.</string>
     <string name="wo56_what_kind">Jenis akun apa?</string>
-    <string name="wo56_what_kind_detail">Keduanya membuka Kaspa yang sama dengan kata-katamu. Untuk mengubahnya nanti, impor lagi.</string>
-    <string name="wo56_social_account">Akun Sosial</string>
     <string name="wo56_social_account_detail">Semua yang ada di K: obrolan, postingan, obrolan publik, gim, dan dompetmu.</string>
-    <string name="wo56_wallet_only_account">Akun Khusus Dompet</string>
     <string name="wo56_wallet_only_tag">Khusus Dompet</string>
     <string name="wo56_cant_open">Akun ini khusus dompet, jadi tidak bisa membukanya.</string>
     <string name="wo56_dock_usernames">Nama</string>

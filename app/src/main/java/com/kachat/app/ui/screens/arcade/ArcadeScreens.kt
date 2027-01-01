@@ -339,6 +339,16 @@ object ArcadeText {
         ArcadeGame.BLOCKS -> stringResource(R.string.s561_blocks_about)
     }
 
+    /** On its card (iOS 5.7 `blurb`). */
+    @Composable
+    fun blurb(game: ArcadeGame): String = stringResource(
+        when (game) {
+            ArcadeGame.SNAKE -> R.string.s57_snake_blurb
+            ArcadeGame.G2048 -> R.string.s57_g2048_blurb
+            ArcadeGame.BLOCKS -> R.string.s57_blocks_blurb
+        }
+    )
+
     /** A score as iOS's `formatted()`: grouped in the picked language ("1,240"). */
     fun number(value: Int): String = java.text.NumberFormat.getIntegerInstance(KaPlayText.locale).format(value)
 
@@ -1280,14 +1290,15 @@ private fun SnakePlay(
         if (!started) {
             Text(stringResource(R.string.arcade_snake_start_hint), color = colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // left is left in every language (iOS 5.7, audit 2026-12-31-2 M4)
+        com.kachat.app.ui.theme.LeftToRight { Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SnakeArrow(ArcadeDirection.UP) { ask(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(48.dp)) {
                 SnakeArrow(ArcadeDirection.LEFT) { ask(it) }
                 SnakeArrow(ArcadeDirection.RIGHT) { ask(it) }
             }
             SnakeArrow(ArcadeDirection.DOWN) { ask(it) }
-        }
+        } }
         Spacer(Modifier.weight(1f))
     }
 }
@@ -1458,7 +1469,8 @@ private fun Game2048Play(score: Array<() -> Int>, onOver: (score: Int, seed: Lon
                 ScoreBox(stringResource(R.string.arcade_best_tile), engine.bestTile, Modifier.weight(1f))
             }
         }
-        BoxWithConstraints(
+        // left is left in every language (iOS 5.7, audit 2026-12-31-2 M4)
+        com.kachat.app.ui.theme.LeftToRight { BoxWithConstraints(
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
@@ -1495,7 +1507,7 @@ private fun Game2048Play(score: Array<() -> Int>, onOver: (score: Int, seed: Lon
                     Game2048Tile(tile.value, tile.pops, tile.isNew, Modifier.offset(x = x, y = y).size(cell))
                 }
             }
-        }
+        } }
         Text(stringResource(R.string.arcade_2048_hint), color = colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.weight(1f))
     }

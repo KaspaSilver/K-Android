@@ -93,8 +93,7 @@ object StarterTipsRules {
 
     /** A look may start: nothing holds the tips (the Welcome Guide up or owed), the guide didn't run in this launch, and
      *  no look is already under way. */
-    fun mayStart(isHeld: Boolean, heldThisLaunch: Boolean, running: Boolean): Boolean =
-        !isHeld && !heldThisLaunch && !running
+    fun mayStart(heldThisLaunch: Boolean, running: Boolean): Boolean = !heldThisLaunch && !running
 
     /** Null while unknown: [ownsAny] counts only when a complete read was for [wallet] (it may still be the last
      *  account's, kept from before a switch). */
@@ -276,13 +275,12 @@ class StarterTipsViewModel @Inject constructor(
 
 /**
  * The starter tips in the app's panel when K opens (iOS 63daa3ed `StarterTipsPresenter`): Get a Username, then Find People
- * to Talk To. A look runs when the shell comes up, when [isHeld] lifts, and each time K comes back to the screen; each tip
+ * to Talk To. A look runs when the shell comes up, and each time K comes back to the screen; each tip
  * shows at most once a day. [screenIsFree]: nothing over the tabs, read live ([StarterTipsRules.screenIsFree]; K's own
  * panels are asked here).
  */
 @Composable
 fun StarterTipsHost(
-    isHeld: Boolean,
     screenIsFree: () -> Boolean,
     onClaimUsername: () -> Unit,
     onFindPublicChats: () -> Unit,
@@ -293,7 +291,6 @@ fun StarterTipsHost(
     val scope = rememberCoroutineScope()
     val task = remember { arrayOfNulls<Job>(1) }
     val isFree by rememberUpdatedState(screenIsFree)
-    val heldNow by rememberUpdatedState(isHeld)
     // iOS's `KACHAT_SHOW_TIPS` (debug builds): read from the launch once ([StarterTips.readLaunchSwitch])
     val launchContext = androidx.compose.ui.platform.LocalContext.current
     remember {
@@ -316,10 +313,10 @@ fun StarterTipsHost(
         }
     }
 
-    fun schedule(held: Boolean) {
+    fun schedule() {
         // none on a wallet-only account: they're about chats and posts (iOS 5.6)
         if (com.kachat.app.services.WalletOnly.isOn) return
-        if (!StarterTipsRules.mayStart(held, StarterTips.heldThisLaunch, task[0]?.isActive == true)) return
+        if (!StarterTipsRules.mayStart(StarterTips.heldThisLaunch, task[0]?.isActive == true)) return
         // neither tip can come (shown today, turned off or settled): no task at all (iOS 1c54aa68, B4). With no account
         // loaded yet the task looks again once it is.
         if (vm.wallet() != null && !vm.isDue(StarterTip.USERNAME) && !vm.isDue(StarterTip.PUBLIC_CHATS)) return
@@ -327,8 +324,8 @@ fun StarterTipsHost(
             delay(StarterTipsRules.SETTLE_MS)
             // the backup is asked for first (iOS f4e704f4 `BackupReminderPresenter.isAsking`)
             while (BackupReminder.isAsking) delay(StarterTipsRules.BACKUP_ASKED_GAP_MS)
-            // read live, never the value this started from (a guide owed meanwhile holds it)
-            if (!isActive || heldNow || StarterTips.heldThisLaunch || WelcomeGuideRun.isOnboardingRunPending) return@launch
+            // read live, never the value this started from
+            if (!isActive || StarterTips.heldThisLaunch) return@launch
             // K in front (iOS `applicationState == .active`)
             if (!lifecycleNow.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
             val wallet = vm.wallet() ?: return@launch
@@ -368,7 +365,7 @@ fun StarterTipsHost(
         }
     }
 
-    LaunchedEffect(isHeld) { schedule(isHeld) }
+    LaunchedEffect(Unit) { schedule() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // K went to the background since the tips were last looked at: only a real return asks again (iOS 1c54aa68, B4)
     val wentToBackground = remember { booleanArrayOf(false) }
@@ -377,7 +374,7 @@ fun StarterTipsHost(
             if (event == Lifecycle.Event.ON_STOP) wentToBackground[0] = true
             if (event == Lifecycle.Event.ON_RESUME && StarterTipsRules.asksOnResume(wentToBackground[0])) {
                 wentToBackground[0] = false
-                schedule(heldNow)
+                schedule()
             }
         }
         lifecycle.addObserver(observer)

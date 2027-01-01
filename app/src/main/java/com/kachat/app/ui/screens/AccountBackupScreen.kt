@@ -111,13 +111,12 @@ internal object BackupReminder {
 /**
  * Asks for the backup in a panel with two choices each time K opens (iOS f4e704f4 `BackupReminderPresenter`). Do Later puts
  * it off only until K is opened again, from closed or from the background; nothing turns it off but doing it. It waits for
- * the Welcome Guide ([isHeld]), a sheet or another panel to be out of the way ([screenIsFree], read live), and the starter
+ * a gift someone new came with, a sheet or another panel to be out of the way ([screenIsFree], read live), and the starter
  * tips wait for it. [onBackUp] runs behind the seed phrase's unlock, as from Settings.
  */
 @Composable
 internal fun BackupReminderHost(
     viewModel: WalletViewModel,
-    isHeld: Boolean,
     currentRoute: String?,
     screenIsFree: () -> Boolean,
     onBackUp: () -> Unit,
@@ -133,7 +132,6 @@ internal fun BackupReminderHost(
     val scope = rememberCoroutineScope()
     val task = remember { arrayOfNulls<Job>(1) }
     val isFree by rememberUpdatedState(screenIsFree)
-    val heldNow by rememberUpdatedState(isHeld)
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
 
     fun owedNow(): BackupReminder.Ask? = viewModel.address.value.let {
@@ -151,7 +149,7 @@ internal fun BackupReminderHost(
             delay(BackupReminder.SETTLE_MS)
             while (!answered()) {
                 val owed = owedNow() ?: break
-                if (!askBackup && !askCheck && !heldNow && !WelcomeGuideRun.isOnboardingRunPending &&
+                if (!askBackup && !askCheck &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                     !com.kachat.app.ui.components.PanelPresence.isAnyUp && isFree()
                 ) {
@@ -165,17 +163,7 @@ internal fun BackupReminderHost(
     }
 
     LaunchedEffect(currentRoute) { stepsOpen = BackupReminder.stepsStillOpen(stepsOpen, currentRoute) }
-    // the guide closing asks again, one replayed from Help after Do Later too (iOS `onChange(of: isHeld)`)
-    val wasHeld = remember { booleanArrayOf(false) }
-    LaunchedEffect(isHeld, address == null) {
-        if (isHeld) {
-            wasHeld[0] = true
-        } else {
-            if (wasHeld[0]) BackupReminder.answeredFor = null
-            wasHeld[0] = false
-            ask()
-        }
-    }
+    LaunchedEffect(address == null) { ask() }
     DisposableEffect(lifecycle) {
         var host: Context? = context
         while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
@@ -188,7 +176,7 @@ internal fun BackupReminderHost(
                 BackupReminder.backFromOwnScreen = false
                 if (reopened) {
                     BackupReminder.answeredFor = null
-                    if (!heldNow) ask()
+                    ask()
                 }
             }
         }

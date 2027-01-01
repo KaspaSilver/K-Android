@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">পাঁচটি বট হারান, লেভেল 1 থেকে 5।</string>
+    <string name="s57_snake_blurb">খান, বড় হোন, দেয়ালে ধাক্কা খাবেন না।</string>
+    <string name="s57_g2048_blurb">টাইল মিলিয়ে 2048-এ পৌঁছান।</string>
+    <string name="s57_blocks_blurb">সারি ভরে মুছে ফেলুন।</string>
+</resources>

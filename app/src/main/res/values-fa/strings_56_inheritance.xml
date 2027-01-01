@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">مهلت %1$s تمام شده و اکنون قابل دریافت است. بقیه پس از پایان مهلت قابل دریافت است، مگر اینکه صاحبش دوباره اعلام حضور کند.</string>
     <string name="inh56_left_to_you">برای شما گذاشته شده</string>
     <string name="inh56_limit_at_least">مهلت دست‌کم ۱ ماه است.</string>
-    <string name="inh56_limit_at_most">مهلت حداکثر ۱۰ سال است.</string>
     <string name="inh56_look_up">جستجو</string>
     <string name="inh56_look_up_explain">K از قبل آدرس‌های این حساب، ذخیره سرد و کیف پول‌های چندامضایی (multisig) آن را بررسی می‌کند. این برای آدرسی در کیف پول دیگر است. گاوصندوق پایان‌یافته را از هر K می‌توان فرستاد: فقط به آدرس مورد اعتماد خودش می‌رود.</string>
     <string name="inh56_look_up_trusted">جستجوی آدرس مورد اعتماد</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">برای هر گاوصندوق حدود 8 KAS به‌عنوان پشتیبان روی زنجیره می‌ماند و برای اولی حدود 3 KAS بیشتر. با حذف گاوصندوق یا بازنشانی برمی‌گردد.</string>
     <string name="inh56_point_check_in">هر زمان اعلام حضور کنید تا مهلت از نو شروع شود.</string>
     <string name="inh56_point_end_early">نظرتان عوض شد؟ پایان زودهنگام آن را به آدرس بازنشانی شما می‌فرستد.</string>
-    <string name="inh56_point_limit">مهلتی از ۱ ماه تا ۱۰ سال انتخاب کنید. تا پایان آن، Kaspa قابل خرج کردن نیست.</string>
     <string name="inh56_point_nothing_to_hand">چیزی برای تحویل دادن نیست. K گاوصندوق را فقط از آدرس مورد اعتماد در شبکهٔ Kaspa پیدا می‌کند و همان‌جا قابل دریافت است.</string>
     <string name="inh56_point_trusted">اگر دیگر اعلام حضور نکنید، می‌تواند به آدرس مورد اعتمادی که برای همان گاوصندوق انتخاب کرده‌اید برود و به هیچ جای دیگر.</string>
     <string name="inh56_ready_to_reset">آماده‌ی بازنشانی</string>

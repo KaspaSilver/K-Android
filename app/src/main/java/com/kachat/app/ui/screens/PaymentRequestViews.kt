@@ -164,14 +164,11 @@ object PaymentRequestPaste {
  * address locked and the amount and memo filled in - every send check as always, and nothing goes
  * out until slide to send.
  *
- * [isHeld]: the Welcome Guide is up, or still to come: the request waits for it, as a gift link
- * does (iOS 7d3fc478 `PaymentRequestSheetPresenter(isHeld:)`, audit 2026-12-08 L30).
  */
 @Composable
-fun PaymentRequestSheetHost(walletViewModel: WalletViewModel, chatViewModel: ChatViewModel, isHeld: Boolean = false) {
+fun PaymentRequestSheetHost(walletViewModel: WalletViewModel, chatViewModel: ChatViewModel) {
     val pending by PaymentRequestRouter.pending.collectAsState()
     val current = pending ?: return
-    if (isHeld) return
     key(current.id) {
         var isOwn by remember { mutableStateOf<Boolean?>(null) }
         LaunchedEffect(Unit) {

@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d개 읽음</string>
     <string name="kpui_new_thread">새 스레드</string>
     <string name="kpui_no_followers_yet">아직 팔로워가 없습니다</string>
-    <string name="kpui_no_hidden_users_in">#%1$s에 숨긴 사용자가 없습니다. 메시지를 길게 눌러 보낸 사람을 숨길 수 있습니다.</string>
     <string name="kpui_nothing_from_following">팔로우한 사람의 게시물이 없습니다</string>
     <string name="kpui_nothing_trending">아직 인기 게시물이 없습니다</string>
     <string name="kpui_notif_disliked">님이 내 게시물을 싫어합니다</string>

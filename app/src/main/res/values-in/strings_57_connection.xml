@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">Sehat</string>
+    <string name="s57_critical">Kritis</string>
+    <string name="s57_active">Aktif</string>
+    <string name="s57_candidate">Kandidat</string>
+    <string name="s57_suspect">Mencurigakan</string>
+    <string name="s57_quarantined">Dikarantina</string>
+    <string name="s57_seed">Awal</string>
+    <string name="s57_discovered">Ditemukan</string>
+    <string name="s57_manual">Manual</string>
+    <string name="s57_utxo_selected_one">1 UTXO dipilih</string>
+    <string name="s57_utxos_selected">%1$d UTXO dipilih</string>
+    <string name="s57_no_hidden_users">Tidak ada pengguna tersembunyi di #%1$s. Ketuk foto seseorang untuk menyembunyikannya.</string>
+    <string name="s57_photo_unreadable">Tidak dapat memuat foto itu. Silakan coba yang lain.</string>
+</resources>

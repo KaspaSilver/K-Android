@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Создать ветку</string>
+    <string name="s57_edit_time_over">Пост можно изменить в течение двух часов, и для этого они прошли. Ваш текст в черновиках.</string>
+    <string name="s57_text_in_drafts">Ваш текст в черновиках.</string>
+</resources>

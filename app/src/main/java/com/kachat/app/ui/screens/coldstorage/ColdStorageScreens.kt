@@ -1795,7 +1795,12 @@ private fun ColdSendFlow(
     // no amount, as iOS's amountSompi.
     val amountSompi = KaspaUnit.sompiFromUserText(amountText)?.takeIf { it > 0L }
     // Only an address of the network the app runs on (iOS ce20e87).
-    val isValidRecipient = remember(toAddress) { KaspaAddress.isValidOnActiveNetwork(toAddress.trim()) }
+    // an address in capitals, as some QR codes hold it, is the same address (iOS 5.7, audit 2026-12-31)
+    LaunchedEffect(toAddress) {
+        val address = KaspaAddress.normalizedCase(toAddress.trim())
+        if (address != toAddress && KaspaAddress.hasAddressPrefix(address) && KaspaAddress.isValidOnActiveNetwork(address)) toAddress = address
+    }
+    val isValidRecipient = remember(toAddress) { KaspaAddress.isValidOnActiveNetwork(KaspaAddress.normalizedCase(toAddress.trim())) }
 
     // Debounced live preview of what automatic selection would pick for the current amount/fee —
     // see the LaunchedEffect below. Non-null only while still fresh for the current amount/fee;

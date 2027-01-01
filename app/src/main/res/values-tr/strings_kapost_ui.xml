@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d okundu</string>
     <string name="kpui_new_thread">Yeni Zincir</string>
     <string name="kpui_no_followers_yet">Henüz takipçi yok</string>
-    <string name="kpui_no_hidden_users_in">#%1$s kanalında gizlenmiş kullanıcı yok. Göndereni gizlemek için bir mesaja uzun bas.</string>
     <string name="kpui_nothing_from_following">Takip ettiklerinden bir şey yok</string>
     <string name="kpui_nothing_trending">Henüz gündemde bir şey yok</string>
     <string name="kpui_notif_disliked">gönderini beğenmedi</string>

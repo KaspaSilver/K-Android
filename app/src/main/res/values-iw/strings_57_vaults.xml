@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa זז בכספת המתוזמנת שלכם</string>
+    <string name="s57_moving_body">זה לא נעשה בטלפון הזה. זה לא אתם? השתמשו ב״חילוץ לכתובת הבטוחה״ עם ביטוי השחזור, ב-Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">לא ניתן היה לקרוא חלק מכספות מתוזמנות</string>
+    <string name="s57_unread_body">K מצא גיבוי של יותר כספות מתוזמנות ממה שהצליח להחזיר: חלק ממנו חסר ברשת. אם הן עדיין בטלפון אחר, השתמשו בהן משם.</string>
+    <string name="s57_limit_at_most">התקופה היא שנתיים לכל היותר.</string>
+    <string name="s57_point_limit">בוחרים תקופה, מחודש אחד עד שנתיים. עד שהיא מסתיימת אי אפשר להוציא את ה-Kaspa.</string>
+</resources>

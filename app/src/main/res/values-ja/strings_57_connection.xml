@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">良好</string>
+    <string name="s57_critical">重大</string>
+    <string name="s57_active">アクティブ</string>
+    <string name="s57_candidate">候補</string>
+    <string name="s57_suspect">要注意</string>
+    <string name="s57_quarantined">隔離中</string>
+    <string name="s57_seed">シード</string>
+    <string name="s57_discovered">検出済み</string>
+    <string name="s57_manual">手動</string>
+    <string name="s57_utxo_selected_one">1件のUTXOを選択中</string>
+    <string name="s57_utxos_selected">%1$d件のUTXOを選択中</string>
+    <string name="s57_no_hidden_users">#%1$s に非表示のユーザーはいません。写真をタップすると、その人を非表示にできます。</string>
+    <string name="s57_photo_unreadable">その写真を読み込めませんでした。別の写真をお試しください。</string>
+</resources>

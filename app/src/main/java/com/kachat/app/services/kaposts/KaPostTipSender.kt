@@ -57,6 +57,7 @@ class KaPostTipSender @Inject constructor(
         isInstant: Boolean = false,
     ): Outcome {
         if (amountSompi <= 0) return Outcome.Failed("Enter a valid amount.")
+        val tapped = runCatching { walletManager.getAddress() }.getOrNull()
         KaspaAddress.otherNetworkMessageRes(address)?.let { return Outcome.Failed(context.getString(it)) }
         if (tip != null && !authorMatches(address, tip)) return Outcome.Failed(authorMismatchMessage())
         // A quantum-protected Tips From spends every coin, up to what one send takes; the rest would stay behind the key this tip puts
@@ -66,6 +67,8 @@ class KaPostTipSender @Inject constructor(
             if (left > 0) return Outcome.Failed(context.getString(com.kachat.app.R.string.coldq_coins_left_behind, left))
         }
         val own = runCatching { walletManager.getAddress() }.getOrNull()
+        // the reads took a while: never paid by another account than the one that tapped (iOS 5.7, audit 2026-12-31-2 L)
+        if (own == null || own != tapped) return Outcome.Failed(context.getString(com.kachat.app.R.string.something_went_wrong))
         if (!address.equals(own, ignoreCase = true)) {
             // Paying someone is reaching out to them, as writing to them is (iOS 1eb4708).
             chatRepository.acceptChat(address)

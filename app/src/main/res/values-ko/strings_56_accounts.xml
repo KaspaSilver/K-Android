@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">고급</string>
     <string name="wo56_create_with_passphrase">패스프레이즈로 만들기</string>
-    <string name="wo56_create_with_passphrase_hint">단어에 더하는 추가 비밀입니다. 없으면 다른 계정이 열립니다.</string>
-    <string name="wo56_create_wallet_only">지갑 전용 계정 만들기</string>
     <string name="wo56_wallet_only_hint">Kaspa와 사용자 이름만 있습니다. 채팅, 게시물 등 소셜 기능은 없습니다.</string>
     <string name="wo56_what_kind">어떤 종류의 계정인가요?</string>
-    <string name="wo56_what_kind_detail">어느 쪽이든 단어로 여는 Kaspa는 같습니다. 나중에 바꾸려면 다시 가져오세요.</string>
-    <string name="wo56_social_account">소셜 계정</string>
     <string name="wo56_social_account_detail">K의 모든 것: 채팅, 게시물, 공개 채팅, 게임, 지갑.</string>
-    <string name="wo56_wallet_only_account">지갑 전용 계정</string>
     <string name="wo56_wallet_only_tag">지갑 전용</string>
     <string name="wo56_cant_open">이 계정은 지갑 전용이라 열 수 없습니다.</string>
     <string name="wo56_dock_usernames">이름</string>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Toutes les fonctions</string>
+    <string name="s57_chat_only">Discussions seules</string>
+    <string name="s57_cant_open_chat">Ce compte est réservé aux discussions, il ne peut pas ouvrir cela.</string>
+    <string name="s57_chat_only_summary">Discussions privées, de groupe et publiques. Envoyez des Kaspa et des cadeaux à ceux avec qui vous discutez.</string>
+    <string name="s57_change_later">Vous pourrez le changer plus tard dans Réglages &gt; Apparence.</string>
+    <string name="s57_passphrase_note">Chacun de ces comptes est créé avec une phrase secrète que vous choisissez : un secret en plus de vos mots. Sans elle, vos mots ouvrent un autre compte.</string>
+    <string name="s57_import_chat_only_note">Discussions seules n\'affiche que votre adresse de discussion. Ce que ces mots détiennent sur d\'autres adresses, kUSDT compris, reste en sécurité : importez-les à nouveau avec Toutes les fonctions pour le voir.</string>
+    <string name="s57_find_gift_profile">Vous le retrouverez dans Profil &gt; Cadeaux Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">Envoyez des Kaspa ou un cadeau Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">C\'est l\'adresse depuis laquelle vous discutez. Vos messages en partent, donc les gens savent que c\'est vous.</string>
+    <string name="s57_chatting_address_4_chat">Gardez ici seulement ce qu\'il faut pour discuter et offrir des cadeaux.</string>
+    <string name="s57_names_in_usernames">Vos noms sont dans Noms d\'utilisateur, sous Vos noms.</string>
+    <string name="s57_account_type">Type de compte</string>
+    <string name="s57_account_type_footer">Ne gardez qu’une partie de K sur ce compte. Rien n’est supprimé : désactivez-le et toutes les fonctions reviennent.</string>
+    <string name="s57_switch_to">Passer à « %1$s » ?</string>
+    <string name="s57_switch">Changer</string>
+    <string name="s57_kind_note_chat">Les publications, Arcade, les sites web, votre portefeuille et vos autres adresses sont masqués. Le Kaspa qui s’y trouve reste où il est.</string>
+    <string name="s57_kind_note_wallet">Les discussions, les publications et les discussions publiques sont masquées et ne vous notifient plus. Votre Kaspa reste où il est.</string>
+    <string name="s57_unable_to_sign_in">Impossible de se connecter à ce compte.</string>
+</resources>

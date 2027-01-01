@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">كل الميزات</string>
+    <string name="s57_chat_only">دردشات فقط</string>
+    <string name="s57_cant_open_chat">هذا الحساب للدردشات فقط، لذا لا يمكنه فتح ذلك.</string>
+    <string name="s57_chat_only_summary">دردشات خاصة وجماعية وعامة. أرسل Kaspa والهدايا إلى أي شخص تدردش معه.</string>
+    <string name="s57_change_later">يمكنك تغييره لاحقًا من الإعدادات &gt; المظهر.</string>
+    <string name="s57_passphrase_note">يُنشأ كل من هذه بعبارة مرور تختارها: سر إضافي فوق كلماتك. من دونها تفتح كلماتك حسابًا مختلفًا.</string>
+    <string name="s57_import_chat_only_note">يعرض خيار «دردشات فقط» عنوان الدردشة وحده. وكل ما تملكه هذه الكلمات على عناوين أخرى، وكذلك kUSDT، يبقى آمنًا: استوردها مرة أخرى مع «كل الميزات» لرؤيته.</string>
+    <string name="s57_find_gift_profile">ستجدها مرة أخرى في الملف الشخصي &gt; هدايا Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">أرسل Kaspa أو هدية Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">إنه العنوان الذي تدردش منه. تصدر رسائلك منه، لذا يعرف الناس أنه أنت.</string>
+    <string name="s57_chatting_address_4_chat">احتفظ هنا بما تحتاجه للدردشة والهدايا فقط.</string>
+    <string name="s57_names_in_usernames">أسماؤك في أسماء المستخدم، تحت «أسماؤك».</string>
+    <string name="s57_account_type">نوع الحساب</string>
+    <string name="s57_account_type_footer">احتفظ بجزء من K فقط في هذا الحساب. لا يُحذف شيء: أوقفه لتعود كل الميزات.</string>
+    <string name="s57_switch_to">التبديل إلى %1$s؟</string>
+    <string name="s57_switch">تبديل</string>
+    <string name="s57_kind_note_chat">تُخفى المنشورات وArcade والمواقع ومحفظتك وعناوينك الأخرى. ويبقى Kaspa الموجود فيها في مكانه.</string>
+    <string name="s57_kind_note_wallet">تُخفى المحادثات والمنشورات والمحادثات العامة وتتوقف إشعاراتها. ويبقى Kaspa الخاص بك في مكانه.</string>
+    <string name="s57_unable_to_sign_in">تعذر تسجيل الدخول إلى هذا الحساب.</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">همهٔ امکانات</string>
+    <string name="s57_chat_only">فقط گفتگو</string>
+    <string name="s57_cant_open_chat">این حساب فقط برای گفتگو است و نمی‌تواند آن را باز کند.</string>
+    <string name="s57_chat_only_summary">گفتگوهای خصوصی، گروهی و عمومی. به هرکس که با او گفتگو می‌کنید Kaspa و هدیه بفرستید.</string>
+    <string name="s57_change_later">بعداً می‌توانید آن را در تنظیمات &gt; ظاهر تغییر دهید.</string>
+    <string name="s57_passphrase_note">هرکدام از این‌ها با عبارت عبوری که خودتان انتخاب می‌کنید ساخته می‌شود: رازی افزون بر کلمات شما. بدون آن، کلمات شما حساب دیگری را باز می‌کنند.</string>
+    <string name="s57_import_chat_only_note">«فقط گفتگو» تنها آدرس گفتگوی شما را نشان می‌دهد. هرچه این کلمات در آدرس‌های دیگر دارند، kUSDT هم، امن می‌ماند: برای دیدنش دوباره با «همهٔ امکانات» وارد کنید.</string>
+    <string name="s57_find_gift_profile">آن را دوباره در نمایه &gt; هدیه‌های Kaspa پیدا می‌کنید.</string>
+    <string name="s57_send_kaspa_or_gift">Kaspa یا یک هدیه Kaspa بفرستید.</string>
+    <string name="s57_chatting_address_1_chat">این آدرسی است که از آن گفتگو می‌کنید. پیام‌های شما از آن می‌آیند، پس دیگران می‌دانند شمایید.</string>
+    <string name="s57_chatting_address_4_chat">اینجا فقط به اندازهٔ نیاز گفتگو و هدیه نگه دارید.</string>
+    <string name="s57_names_in_usernames">نام‌های شما در نام‌های کاربری، زیر «نام‌های شما» هستند.</string>
+    <string name="s57_account_type">نوع حساب</string>
+    <string name="s57_account_type_footer">فقط بخشی از K را در این حساب نگه دارید. چیزی حذف نمی‌شود: خاموشش کنید تا همهٔ امکانات برگردد.</string>
+    <string name="s57_switch_to">به «%1$s» تغییر کند؟</string>
+    <string name="s57_switch">تغییر</string>
+    <string name="s57_kind_note_chat">پست‌ها، Arcade، وب‌سایت‌ها، کیف پول و آدرس‌های دیگرتان پنهان می‌شوند. Kaspa روی آن‌ها سر جایش می‌ماند.</string>
+    <string name="s57_kind_note_wallet">گفتگوها، پست‌ها و گفتگوهای عمومی پنهان می‌شوند و دیگر اعلان نمی‌دهند. Kaspa شما سر جایش می‌ماند.</string>
+    <string name="s57_unable_to_sign_in">ورود به این حساب ممکن نیست.</string>
+</resources>

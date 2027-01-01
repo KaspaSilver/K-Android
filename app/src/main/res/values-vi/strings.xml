@@ -133,7 +133,6 @@
     <string name="sending">Đang gửi</string>
     <string name="sent">Đã gửi</string>
     <string name="show_more">Hiện thêm</string>
-    <string name="skip">Bỏ qua</string>
     <string name="start_a_new_chat_by_adding">Bắt đầu cuộc trò chuyện mới bằng cách thêm liên hệ</string>
     <string name="status">Trạng thái</string>
     <string name="tap_to_reveal_seed_phrase">Chạm để hiện 12 hoặc 24 từ của bạn</string>
@@ -218,13 +217,8 @@
     <string name="language">Ngon ngu</string>
     <string name="system_default">Hệ thống</string>
     <string name="how_kachat_uses_kaspa">Cach K su dung Kaspa</string>
-    <string name="finish">Hoan tat</string>
-    <string name="choose_your_language">Chon ngon ngu cua ban</string>
-    <string name="select_the_language_youd_like_to">Chon ngon ngu ban muon su dung trong K.</string>
     <string name="receive_kaspa">Nhan Kaspa</string>
     <string name="currency">Loai tien te</string>
-    <string name="choose_your_currency">Chon loai tien te cua ban</string>
-    <string name="select_the_currency_youd_like_prices">Chon loai tien te ban muon hien thi gia.</string>
     <string name="default_label">Mac dinh</string>
     <string name="continue_label">Tiếp tục</string>
     <string name="change_chatting_address">Đổi địa chỉ trò chuyện</string>
@@ -1042,7 +1036,6 @@
     <string name="sends_this_message_again">Gửi lại tin nhắn này.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d từ một epoch mà thiết bị này không có khóa</string>
     <string name="recovered_older_epoch_key_s">Đã khôi phục %1$d khóa epoch cũ</string>
-    <string name="could_not_set_group_photo">Không thể đặt ảnh nhóm</string>
     <string name="change_group_photo">Đổi ảnh nhóm</string>
     <string name="could_not_remove_member_please_try_again">Không thể xóa thành viên. Vui lòng thử lại.</string>
     <string name="adding_of">Đang thêm %1$d trong %2$d</string>
@@ -1105,8 +1098,6 @@
     <string name="connected">Đã kết nối</string>
     <string name="degraded">Suy giảm</string>
     <string name="disconnected">Đã ngắt kết nối</string>
-    <string name="healthy">Tốt</string>
-    <string name="unhealthy">Không tốt</string>
     <string name="grpc_secure">gRPC (bảo mật)</string>
     <string name="grpc_plaintext">gRPC (văn bản thuần)</string>
     <string name="node_address_copied">Đã sao chép địa chỉ nút.</string>
@@ -1278,7 +1269,6 @@
     <string name="clear_all_cache">Xóa toàn bộ bộ nhớ đệm</string>
     <string name="fund_your_chatting_address_to_start">Nạp tiền vào địa chỉ trò chuyện để bắt đầu trò chuyện</string>
     <string name="copied_to_clipboard">Đã sao chép vào bộ nhớ tạm</string>
-    <string name="welcome_guide">Hướng dẫn chào mừng</string>
     <string name="chess_notif_invite">♟️ Đã mời bạn chơi một ván cờ vua</string>
     <string name="chess_notif_accepted">♟️ Đã chấp nhận ván cờ vua của bạn</string>
     <string name="chess_notif_declined">♟️ Đã từ chối ván cờ vua của bạn</string>

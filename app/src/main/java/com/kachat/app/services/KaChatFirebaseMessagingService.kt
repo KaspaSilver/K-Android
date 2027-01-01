@@ -64,6 +64,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
 
     /** A gift or invite this account gave was opened (`gift_opened`, iOS d866f750). */
     @Inject lateinit var giftLinkWatchLazy: dagger.Lazy<com.kachat.app.services.covenants.GiftLinkWatch>
+    /** Kaspa left a vault's address (`vault_spent`, iOS 2d31512f): read now. */
+    @Inject lateinit var waitingPeriodManagerLazy: dagger.Lazy<com.kachat.app.services.covenants.WaitingPeriodManager>
     /** Someone asked this account for a gift (`gift_request`, iOS b4ca4a7b): the list reads it while K is open. */
     @Inject lateinit var giftRequestManagerLazy: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>
     private val notificationHelper: NotificationHelper get() = notificationHelperLazy.get()
@@ -514,10 +516,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             if (note.m.isNotEmpty()) body = "“${note.m}”"
             asker = note.a
         }
-        if (privateKey == null && !mayRingUncheckedGiftRequest(payloadHex)) {
-            txId?.let { notificationHelper.claimWithoutNotifying(it) }
-            return
-        }
+        // kept quiet, unable to check it: K opens its note, and says so itself when it's real (iOS 5.7, owner 2026-12-30)
+        if (privateKey == null && !mayRingUncheckedGiftRequest(payloadHex)) return
         // dedupes on its transaction only (audit 2026-12-07 L8)
         notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, giftRequestKey(txId, pot, System.nanoTime()), asker, txId)
         // someone asked this account for a gift: the list reads it now (iOS b4ca4a7b PushNotificationManager)
@@ -787,14 +787,22 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     "gift_request" -> handleGiftRequestPush(data)
 
                     // Kaspa left one of this account's vaults (iOS 8004db51 NotificationService `vault_spent`; kachat-indexer
-                    // docs/VAULT_SPENT_PUSH.md): a withdrawal was started, here or anywhere. It can still be cancelled with the
-                    // Recovery Phrase, so it always rings; K opens on Covenants, as its own vault notices.
-                    "vault_spent" -> notificationHelper.showMoneyRules(
-                        id = "vault_spent:" + (data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-                            ?: data["address"]?.trim()?.lowercase() ?: System.currentTimeMillis().toString()),
-                        title = pushText(R.string.a56chats_vault_withdrawal_started),
-                        text = pushText(R.string.a56chats_vault_withdrawal_body),
-                    )
+                    // docs/VAULT_SPENT_PUSH.md): a withdrawal was started, or its Kaspa moved on. Done on this phone, it's quiet
+                    // ([VaultSpends]; owner, 2026-12-31: an alarm for your own sends is one nobody listens to); anything else
+                    // always rings. K opens on Covenants, as its own vault notices.
+                    "vault_spent" -> {
+                        val spentTx = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                        val spends = com.kachat.app.services.covenants.VaultSpends.prefs(applicationContext)
+                        if (spentTx == null || !com.kachat.app.services.covenants.VaultSpends.isKnown(spends, spentTx)) {
+                            notificationHelper.showMoneyRules(
+                                id = "vault_spent:" + (spentTx ?: data["address"]?.trim()?.lowercase() ?: System.currentTimeMillis().toString()),
+                                title = pushText(R.string.s57_moving_title),
+                                text = pushText(R.string.s57_moving_body),
+                            )
+                            // read now, for the bell and its card (iOS 2d31512f)
+                            kotlinx.coroutines.withTimeoutOrNull(HANDLER_BUDGET_MS / 2) { waitingPeriodManagerLazy.get().run() }
+                        }
+                    }
 
                     // a room push's collapse id is its message's txid (iOS 961fc05a)
                     "broadcast" -> handleRoomPush(data, body, message.collapseKey)

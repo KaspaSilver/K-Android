@@ -10,16 +10,163 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * What kind of account this phone has (iOS 5.6 `AccountKind`, owner 2026-12-16), picked when it's made or imported.
- * The words say nothing of it: the same ones imported again can be the other kind.
+ * What kind of account this phone has (iOS 5.6 `AccountKind`, owner 2026-12-16), picked when it's made or imported and
+ * changed in Settings > Appearance (iOS 5.7, owner 2026-12-31). The words say nothing of it: the same ones imported again
+ * can be another kind.
  */
 enum class AccountKind {
-    /** Everything: chats, posts, rooms, games. */
+    /** Everything: chats, posts, rooms, games, the whole wallet. Shown as All Features. */
     SOCIAL,
+
+    /** Chats alone (iOS 5.7 `chatOnly`, owner 2026-12-31): private, group and public chats and bots, on one Chatting
+     *  Address, with Kaspa and Kaspa Gifts to send. No Posts, Arcade, Websites, Wallet tab, kUSDT, other addresses or
+     *  notifications screen. */
+    CHAT_ONLY,
 
     /** The wallet alone: its own dock ([com.kachat.app.ui.AppTab.WALLET_ONLY_DOCK]), no Chatting Address, nothing
      *  social read, shown or pushed. */
-    WALLET_ONLY,
+    WALLET_ONLY;
+
+    /** Its name, as people see it. */
+    @get:StringRes
+    val titleRes: Int
+        get() = when (this) {
+            SOCIAL -> R.string.s57_all_features
+            CHAT_ONLY -> R.string.s57_chat_only
+            WALLET_ONLY -> R.string.wo56_wallet_only_tag
+        }
+
+    /** What it has, in a line. */
+    @get:StringRes
+    val summaryRes: Int
+        get() = when (this) {
+            SOCIAL -> R.string.wo56_social_account_detail
+            CHAT_ONLY -> R.string.s57_chat_only_summary
+            WALLET_ONLY -> R.string.wo56_wallet_only_hint
+        }
+
+    /** What Settings > Appearance says before switching to it. */
+    @get:StringRes
+    val switchNoteRes: Int
+        get() = when (this) {
+            SOCIAL -> R.string.wo56_social_account_detail
+            CHAT_ONLY -> R.string.s57_kind_note_chat
+            WALLET_ONLY -> R.string.s57_kind_note_wallet
+        }
+
+    /**
+     * Saved per account, by every network encoding of its address (`kachat_wallet_only_accounts`,
+     * `kachat_chat_only_accounts`). iOS keeps a second copy in the Keychain so a reinstall keeps it (audit 2026-12-17 R2);
+     * an Android uninstall takes the Keystore's keys and the saved accounts with it, so there is nothing to sign back in
+     * to and the one copy is enough.
+     */
+    companion object {
+        private const val PREFS = "kachat_account_kinds"
+        private const val WALLET_ONLY_KEY = "kachat_wallet_only_accounts"
+        private const val CHAT_ONLY_KEY = "kachat_chat_only_accounts"
+
+        @Volatile private var prefs: android.content.SharedPreferences? = null
+        @Volatile private var active: String? = null
+
+        private val _kind = MutableStateFlow(SOCIAL)
+
+        /** Observable [current], for the dock and screens that change with it. */
+        val flow: StateFlow<AccountKind> = _kind.asStateFlow()
+
+        /** The signed-in account's, from any thread. */
+        val current: AccountKind get() = _kind.value
+
+        /** Neither kind but All Features has Posts, Arcade, Websites and the rest of Kaspa Hub (iOS `isWhole`). */
+        val isWhole: Boolean get() = current == SOCIAL
+
+        /** Signed out (WalletManager's Log Out): a link waits for a sign-in as ever, never refused (iOS 5.6
+         *  `KaChatLinkRouter.open`, `currentWallet != nil`). */
+        @Volatile var signedOut: Boolean = false
+
+        /** An account that isn't All Features is signed in: what it doesn't have is refused now. */
+        val refuses: Boolean get() = !isWhole && !signedOut
+
+        /** Reads the saved kinds once (WalletManager's start calls it). */
+        @Synchronized
+        fun init(context: Context) {
+            if (prefs != null) return
+            prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        }
+
+        private fun names(address: String): Set<String> =
+            runCatching { KaspaNetwork.accountAddressVariants(address) }.getOrDefault(listOf(address)).map { it.lowercase() }.toSet()
+
+        private fun saved(key: String): Set<String> = prefs?.getStringSet(key, null)?.toSet() ?: emptySet()
+
+        fun of(address: String): AccountKind =
+            kindOf(names(address), walletOnly = saved(WALLET_ONLY_KEY), chatOnly = saved(CHAT_ONLY_KEY))
+
+        /** Pure: wallet only first, as iOS. */
+        internal fun kindOf(names: Set<String>, walletOnly: Set<String>, chatOnly: Set<String>): AccountKind = when {
+            names.any { it in walletOnly } -> WALLET_ONLY
+            names.any { it in chatOnly } -> CHAT_ONLY
+            else -> SOCIAL
+        }
+
+        /** Kept before the account goes live: its tabs are built from it. */
+        @Synchronized
+        fun set(kind: AccountKind, address: String) {
+            val names = names(address)
+            prefs?.edit()
+                ?.putStringSet(WALLET_ONLY_KEY, if (kind == WALLET_ONLY) saved(WALLET_ONLY_KEY) + names else saved(WALLET_ONLY_KEY) - names)
+                ?.putStringSet(CHAT_ONLY_KEY, if (kind == CHAT_ONLY) saved(CHAT_ONLY_KEY) + names else saved(CHAT_ONLY_KEY) - names)
+                ?.commit()
+            val current = active
+            if (current != null && KaspaNetwork.isSameAccount(current, address)) activate(current, again = true)
+        }
+
+        /** Every network encoding of [address] forgotten: the account was deleted. */
+        fun forget(address: String) = set(SOCIAL, address)
+
+        /**
+         * The signed-in account, as the active account changes (WalletManager). Signed out, the last one's stays: its
+         * screens are still on their way out.
+         */
+        @Synchronized
+        fun activate(address: String?, again: Boolean = false) {
+            if (address == null) return
+            if (address == active && !again) return
+            active = address
+            OutgoingEdits.shared.clear()
+            val now = of(address)
+            val changed = _kind.value != now
+            _kind.value = now
+            WalletOnly.follow(now)
+            ChatOnly.follow(now)
+            if (changed || again) com.kachat.app.ui.DockLayout.accountKindChanged()
+        }
+
+        /** What a link or a notification to something this kind doesn't have says (iOS `sayNotHere`). */
+        fun sayNotHere() {
+            val context = runCatching { com.kachat.app.util.AppText.context() }.getOrNull() ?: return
+            com.kachat.app.ui.screens.IosToasts.show(
+                context.getString(if (current == WALLET_ONLY) R.string.wo56_cant_open else R.string.s57_cant_open_chat),
+            )
+        }
+    }
+}
+
+/**
+ * Whether the signed-in account is chat only (iOS 5.7 `ChatOnly`). Anything about Posts, the wallet's other addresses,
+ * kUSDT or Kaspa Hub asks this.
+ */
+object ChatOnly {
+    private val _on = MutableStateFlow(false)
+
+    /** Observable [isOn]. */
+    val on: StateFlow<Boolean> = _on.asStateFlow()
+
+    /** From any thread. */
+    val isOn: Boolean get() = _on.value
+
+    internal fun follow(kind: AccountKind) {
+        _on.value = kind == AccountKind.CHAT_ONLY
+    }
 }
 
 /**
@@ -29,18 +176,8 @@ enum class AccountKind {
  * Its first address (the one other wallets open these words with, the Chatting Address of a social account) is just
  * its Main Address: [word] swaps the wording, for any string resource that names the Chatting Address
  * ([accountString] in Compose).
- *
- * Saved per account, by every network encoding of its address (`kachat_wallet_only_accounts`). iOS keeps a second copy
- * in the Keychain so a reinstall keeps it (audit 2026-12-17 R2); an Android uninstall takes the Keystore's keys and
- * the saved accounts with it, so there is nothing to sign back in to and the one copy is enough.
  */
 object WalletOnly {
-    private const val PREFS = "kachat_account_kinds"
-    private const val KEY = "kachat_wallet_only_accounts"
-
-    @Volatile private var prefs: android.content.SharedPreferences? = null
-    @Volatile private var active: String? = null
-
     private val _on = MutableStateFlow(false)
 
     /** Observable [isOn], for the dock and screens that change with it. */
@@ -49,63 +186,37 @@ object WalletOnly {
     /** From any thread. */
     val isOn: Boolean get() = _on.value
 
-    /** Signed out (WalletManager's Log Out): a link waits for a sign-in as ever, never refused (iOS 5.6
-     *  `KaChatLinkRouter.open`, `currentWallet != nil`). */
-    @Volatile var signedOut: Boolean = false
-
     /** A wallet-only account is signed in: what's social is refused now. */
-    val refusesSocial: Boolean get() = isOn && !signedOut
+    val refusesSocial: Boolean get() = isOn && !AccountKind.signedOut
 
-    /** Reads the saved kinds once (WalletManager's start calls it). */
-    @Synchronized
-    fun init(context: Context) {
-        if (prefs != null) return
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    internal fun follow(kind: AccountKind) {
+        _on.value = kind == AccountKind.WALLET_ONLY
     }
 
-    private fun names(address: String): Set<String> =
-        runCatching { KaspaNetwork.accountAddressVariants(address) }.getOrDefault(listOf(address)).map { it.lowercase() }.toSet()
-
-    private val saved: Set<String>
-        get() = prefs?.getStringSet(KEY, null)?.toSet() ?: emptySet()
-
-    fun contains(address: String): Boolean = saved.any { it in names(address) }
-
-    /** Kept before the account goes live: its tabs are built from it. */
-    @Synchronized
-    fun set(kind: AccountKind, address: String) {
-        val all = saved.toMutableSet()
-        if (kind == AccountKind.WALLET_ONLY) all.addAll(names(address)) else all.removeAll(names(address))
-        prefs?.edit()?.putStringSet(KEY, all)?.commit()
-        val current = active
-        if (current != null && KaspaNetwork.isSameAccount(current, address)) activate(current, again = true)
-    }
-
-    /** Every network encoding of [address] forgotten: the account was deleted. */
-    fun forget(address: String) = set(AccountKind.SOCIAL, address)
-
-    /**
-     * The signed-in account, as the active account changes (WalletManager). Signed out, the last one's stays: its
-     * screens are still on their way out.
-     */
-    @Synchronized
-    fun activate(address: String?, again: Boolean = false) {
-        if (address == null) return
-        if (address == active && !again) return
-        active = address
-        val now = contains(address)
-        val changed = _on.value != now
-        _on.value = now
-        if (changed || again) com.kachat.app.ui.DockLayout.accountKindChanged()
-    }
-
-    /** What a wallet-only account reads in place of a text about the Chatting Address (iOS `WalletOnly.word`). */
+    /** What a wallet-only account reads in place of a text about the Chatting Address, and a chat-only one in place of
+     *  a text naming a place it doesn't have (iOS `WalletOnly.word`). */
     @StringRes
-    fun word(@StringRes id: Int): Int = if (isOn) WORDS[id] ?: id else id
+    fun word(@StringRes id: Int): Int = wordFor(AccountKind.current, id)
+
+    /** Pure: what an account of [kind] reads for [id]. */
+    @StringRes
+    internal fun wordFor(kind: AccountKind, @StringRes id: Int): Int = when (kind) {
+        AccountKind.SOCIAL -> id
+        AccountKind.WALLET_ONLY -> WORDS[id] ?: id
+        AccountKind.CHAT_ONLY -> CHAT_WORDS[id] ?: id
+    }
 
     /** Pure: the pair a wallet-only account reads, or [id]. */
     @StringRes
     internal fun walletOnlyWord(@StringRes id: Int): Int = WORDS[id] ?: id
+
+    private val CHAT_WORDS: Map<Int, Int> = mapOf(
+        R.string.a7db734_find_gift_again to R.string.s57_find_gift_profile,
+        R.string.a7dchat_send_kaspa_kusdt_or_gift to R.string.s57_send_kaspa_or_gift,
+        R.string.s561_chatting_address_1 to R.string.s57_chatting_address_1_chat,
+        R.string.s561_chatting_address_4 to R.string.s57_chatting_address_4_chat,
+        R.string.kg_keep_body to R.string.s57_names_in_usernames,
+    )
 
     private val WORDS: Map<Int, Int> = mapOf(
         R.string.chatting_address to R.string.wo56_main_address,
@@ -156,42 +267,43 @@ object WalletOnly {
  *  when the account's kind changes. */
 @androidx.compose.runtime.Composable
 fun accountString(@StringRes id: Int, vararg args: Any): String {
-    val on = WalletOnly.on.collectAsState().value
-    val resolved = if (on) WalletOnly.walletOnlyWord(id) else id
+    val kind = AccountKind.flow.collectAsState().value
+    val resolved = WalletOnly.wordFor(kind, id)
     return if (args.isEmpty()) androidx.compose.ui.res.stringResource(resolved)
     else androidx.compose.ui.res.stringResource(resolved, *args)
 }
 
 /**
- * A link, notification, share or shortcut to something social on a wallet-only account (iOS 5.6 `MainTabView.show`,
- * `KaChatLinkRouter.refuseOnWalletOnly`): said in a toast, and whatever social waited for it is dropped. Only that: a
- * sign-out's [com.kachat.app.ui.PendingRoutes.clearForSignOut] also drops payment requests, the Explorer, vaults and
- * Manage Addresses, which a wallet-only account keeps (iOS audit 2026-12-17-2).
+ * A link, notification, share or shortcut to something the account's kind doesn't have (iOS 5.6 `MainTabView.show`):
+ * said in a toast, and whatever waited for it is dropped. Only that: a sign-out's
+ * [com.kachat.app.ui.PendingRoutes.clearForSignOut] also drops payment requests and the Explorer, which every kind keeps
+ * (iOS audit 2026-12-17-2).
  */
-object WalletOnlyRoutes {
-    /** "This account is wallet only, so it can't open that." */
-    fun sayCantOpen() {
-        val context = runCatching { com.kachat.app.util.AppText.context() }.getOrNull() ?: return
-        com.kachat.app.ui.screens.IosToasts.show(context.getString(R.string.wo56_cant_open))
-    }
-
-    /** [asked] is a tab a wallet-only account doesn't have. */
+object AccountRoutes {
+    /** [asked] is a tab this account doesn't have. */
     fun refuse(asked: com.kachat.app.ui.AppTab? = null) {
         com.kachat.app.ui.KaPostsFeature.clearPending()
         com.kachat.app.ui.screens.KaPostsDeepLink.pendingOpenNotifications.value = false
-        com.kachat.app.ui.screens.PublicChatJumpRoute.pending.value = null
-        com.kachat.app.ui.screens.MentionGroupRoute.pending.value = null
-        com.kachat.app.ui.screens.AddPublicChatRoute.pending.value = false
-        com.kachat.app.ui.screens.MessageRequestsDeepLink.consumePending()
-        com.kachat.app.ui.screens.ProfileDeepLink.consumePending()
-        com.kachat.app.ui.screens.BroadcastDeepLink.consumePending()
+        if (ChatOnly.isOn) {
+            // its chats, groups and public chats keep what waits for them (iOS 5.7 `show`)
+            com.kachat.app.ui.screens.covenants.VaultRoutes.vaults.value = false
+            com.kachat.app.ui.screens.covenants.VaultRoutes.inheritance.value = false
+            com.kachat.app.ui.screens.covenants.VaultRoutes.manageAddresses.value = false
+        } else {
+            com.kachat.app.ui.screens.PublicChatJumpRoute.pending.value = null
+            com.kachat.app.ui.screens.MentionGroupRoute.pending.value = null
+            com.kachat.app.ui.screens.AddPublicChatRoute.pending.value = false
+            com.kachat.app.ui.screens.MessageRequestsDeepLink.consumePending()
+            com.kachat.app.ui.screens.ProfileDeepLink.consumePending()
+            com.kachat.app.ui.screens.BroadcastDeepLink.consumePending()
+            com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
+            com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
+            com.kachat.app.services.covenants.InvitesRoute.pending.value = false
+        }
         com.kachat.app.services.arcade.ArcadeLinkRouter.challenge.value = null
         com.kachat.app.services.chess.ChessBotLinkRouter.challenge.value = null
-        com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
-        com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
-        com.kachat.app.services.covenants.InvitesRoute.pending.value = false
         if (asked == com.kachat.app.ui.AppTab.KASSHI) com.kachat.app.ui.KasshiRoute.clearForSignOut()
-        sayCantOpen()
+        AccountKind.sayNotHere()
     }
 }
 

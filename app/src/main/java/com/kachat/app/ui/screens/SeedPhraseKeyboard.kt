@@ -143,7 +143,8 @@ fun SeedPhraseKeyboard(
 
         // Custom QWERTY keyboard
         val keyRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        // English words on English keys: never mirrored (iOS 5.7, audit 2026-12-31)
+        com.kachat.app.ui.theme.LeftToRight { Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             keyRows.forEachIndexed { r, row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -184,7 +185,7 @@ fun SeedPhraseKeyboard(
                     }
                 }
             }
-        }
+        } }
     }
 }
 

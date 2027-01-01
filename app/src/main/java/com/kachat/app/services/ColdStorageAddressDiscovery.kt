@@ -166,10 +166,19 @@ class ColdStorageAddressDiscovery @Inject constructor(
         onProgress?.invoke(DiscoveryProgress(checkingIndex = startIndex, foundCount = 0))
 
         // remembered as Wallet's scan is, or two pull downs used up the server's allowance (iOS 38e3570e, audit 2026-12-28 M12)
-        val everyone = window.map { it.second }
-        val activity = if (window.isEmpty()) AskedAddresses.EverUsed(emptySet(), false) else addressActivity.everUsed(everyone, owner)
-        if (activity != null) {
-            var touched = window.filter { it.second in activity.used }
+        val first = if (window.isEmpty()) AskedAddresses.EverUsed(emptySet(), false) else addressActivity.everUsed(window.map { it.second }, owner)
+        if (first != null) {
+            // past the floor while its last addresses are used ones, as Wallet's scan (iOS 5.7, audit 2026-12-31)
+            val scan = ScanPastFloor.goOn(
+                window, first, gapLimit, step = 2 * BATCH_SIZE, max = MAX_SCAN_INDEX,
+                derive = { part ->
+                    part.mapNotNull { i -> runCatching { KaspaExtendedPublicKey.deriveChildAddress(rootKey, chain, i) }.getOrNull()?.let { i to it } }
+                },
+                ask = { addressActivity.everUsed(it, owner) },
+            )
+            val activity = scan.activity
+            val everyone = scan.window.map { it.second }
+            var touched = scan.window.filter { it.second in activity.used }
             val read: Map<String, Long>? = if (activity.isFromMemory) {
                 // "never used" remembered from an earlier look: a node says what has landed since
                 val coins = try {
@@ -184,15 +193,15 @@ class ColdStorageAddressDiscovery @Inject constructor(
                     everyone.associateWith { address ->
                         held[address.lowercase()].orEmpty()
                             .fold(0L) { sum, coin -> com.kachat.app.util.UtxoMath.addingSaturated(sum, coin.utxoEntry.amount) }
-                    }.also { funded -> touched = window.filter { one -> one.second in activity.used || (funded[one.second] ?: 0L) > 0L } }
+                    }.also { funded -> touched = scan.window.filter { one -> one.second in activity.used || (funded[one.second] ?: 0L) > 0L } }
                 }
             } else if (touched.isEmpty()) emptyMap() else fetchBalances(touched.map { it.second }, allOrNothing = true)
             // Not "nothing funded": with no matches the write-back hides nothing and raises
             // nothing, so what is revealed stays as it was (iOS f5def5c8).
             if (read == null) {
                 Log.w("ColdStorageAddressDiscovery", "Discovery: balances unavailable, stopping")
-                onBalancesUnavailable?.invoke()
             }
+            if (read == null || scan.stoppedEarly) onBalancesUnavailable?.invoke()
             val balances = read ?: emptyMap()
             onProgress?.invoke(DiscoveryProgress(checkingIndex = touched.lastOrNull()?.first ?: startIndex, foundCount = 0))
 
@@ -224,7 +233,7 @@ class ColdStorageAddressDiscovery @Inject constructor(
                     )
                 }
             }
-            index = startIndex + window.size
+            index = startIndex + scan.window.size
         } else {
             // The configured REST host does not serve addresses/active, or could not be reached.
             // Fall back to the batched sweep this replaced - slower, and it still pays for the
@@ -484,10 +493,10 @@ class ColdStorageAddressDiscovery @Inject constructor(
             }
             if (page.isEmpty()) break
 
-            // a block reward the chain never accepted paid nothing: not a ledger row (the page's
-            // full count still decides whether there is another page)
+            // a block reward the chain never accepted paid nothing, nor did a payment it didn't accept (iOS 5.7, audit
+            // 2026-12-31): not a ledger row (the page's full count still decides whether there is another page)
             all.addAll(
-                page.filter { it.belongsInHistory && seen.add(it.transactionId) }.filter { tx -> com.kachat.app.util.UtxoMath.restAmountsFit(tx.outputs.map { it.amount }, tx.inputs.map { it.previousOutpointAmount ?: 0L }) }.map { tx ->
+                page.filter { it.belongsInHistory && it.isAccepted != false && seen.add(it.transactionId) }.filter { tx -> com.kachat.app.util.UtxoMath.restAmountsFit(tx.outputs.map { it.amount }, tx.inputs.map { it.previousOutpointAmount ?: 0L }) }.map { tx ->
                     val sent = tx.inputs.any { it.previousOutpointAddress == address }
                     val amount = if (sent) {
                         tx.outputs.filter { it.scriptPublicKeyAddress != address }.sumOf { it.amount }

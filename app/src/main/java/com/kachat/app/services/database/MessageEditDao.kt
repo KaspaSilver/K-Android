@@ -44,11 +44,28 @@ interface MessageEditDao {
     @Query("SELECT * FROM message_edits WHERE walletAddress = :walletAddress")
     suspend fun getAllEditsOnce(walletAddress: String): List<MessageEditEntity>
 
+    /** One message's edit: with the message a person deletes, whose edited text stayed in the file (iOS 5.7, audit 2026-12-31). */
+    @Query("DELETE FROM message_edits WHERE targetTxId = :targetTxId AND walletAddress = :walletAddress")
+    suspend fun deleteEdit(targetTxId: String, walletAddress: String)
+
+    /** Puts an edit back to [previous] (null: none) after the user's own, made at [time], failed to send. Leaves it alone
+     *  when another edit took its place meanwhile (iOS 5.7 `restoreEdit`). */
+    @androidx.room.Transaction
+    suspend fun restoreEdit(targetTxId: String, walletAddress: String, time: Long, previous: MessageEditEntity?) {
+        val row = getEdit(targetTxId, walletAddress) ?: return
+        if (row.deliveryStatus != "pending" || row.blockTimestamp != time) return
+        if (previous != null) upsertEdit(previous) else deleteEdit(targetTxId, walletAddress)
+    }
+
     @Query("DELETE FROM message_edits WHERE walletAddress = :walletAddress AND contactId = :contactId")
     suspend fun deleteAllForContact(contactId: String, walletAddress: String)
 
     @Query("DELETE FROM message_edits WHERE walletAddress = :walletAddress AND groupId = :groupId")
     suspend fun deleteAllForGroup(groupId: String, walletAddress: String)
+
+    /** Message retention, for the private chats' own (iOS 5.7, audit 2026-12-31). */
+    @Query("DELETE FROM message_edits WHERE walletAddress = :walletAddress AND contactId IS NOT NULL AND blockTimestamp > 0 AND blockTimestamp < :cutoffMillis")
+    suspend fun deleteOlderThan(walletAddress: String, cutoffMillis: Long)
 
     @Query("DELETE FROM message_edits WHERE walletAddress = :walletAddress")
     suspend fun deleteAllForWallet(walletAddress: String)

@@ -305,7 +305,8 @@ class SlowSends @Inject constructor(
             if (item.isTold) return
             item
         }
-        scope.launch { tell(told.id, rings = false) }
+        // a quiet row in the bell; a chat-only account has none, so it's told (iOS 5.7, audit 2026-12-31-2 L)
+        scope.launch { tell(told.id, rings = ChatOnly.isOn) }
     }
 
     fun leaveAll() = synchronized(lock) { onScreen.toList() }.forEach(::leave)

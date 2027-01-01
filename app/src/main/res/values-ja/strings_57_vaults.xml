@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">時限金庫のKaspaが動いています</string>
+    <string name="s57_moving_body">このスマートフォンでの操作ではありません。心当たりがない場合は、Wallet &gt; Covenantsで、リカバリーフレーズを使って「安全なアドレスへ退避」を行ってください。</string>
+    <string name="s57_unread_title">一部の時限金庫を読み取れませんでした</string>
+    <string name="s57_unread_body">Kは、復元できた数より多い時限金庫のバックアップを見つけました。ネットワーク上で一部が見つかりません。別のスマートフォンにまだある場合は、そちらで使ってください。</string>
+    <string name="s57_limit_at_most">期限は2年までです。</string>
+    <string name="s57_point_limit">期限を1か月から2年の間で選びます。終わるまで、その Kaspa は使えません。</string>
+</resources>

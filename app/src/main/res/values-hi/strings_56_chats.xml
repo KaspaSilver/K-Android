@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a56chats_group_member_cap">किसी ग्रुप में 50 से ज़्यादा सदस्य नहीं हो सकते।</string>
-    <string name="a56chats_vault_withdrawal_started">तिजोरी से निकासी शुरू हुई</string>
-    <string name="a56chats_vault_withdrawal_body">Kaspa आपकी तिजोरी से निकल रहा है। यह आप नहीं? Wallet &gt; Covenants में रिकवरी फ़्रेज़ से रद्द करें।</string>
     <string name="a56chats_payment_from">%1$s से</string>
     <string name="a56chats_payment_to">%1$s को</string>
     <string name="a56chats_chat_actions">चैट कार्रवाइयाँ</string>

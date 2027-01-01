@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">Criar thread</string>
+    <string name="s57_edit_time_over">Uma publicação pode ser editada por duas horas, e as desta já acabaram. Seu texto está em Rascunhos.</string>
+    <string name="s57_text_in_drafts">Seu texto está em Rascunhos.</string>
+</resources>

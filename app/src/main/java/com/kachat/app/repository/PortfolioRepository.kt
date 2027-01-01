@@ -1168,6 +1168,7 @@ class PortfolioRepository @Inject constructor(
         if (parts.size != 2) return utcTimeZone
         val hours = parts[0].toIntOrNull() ?: return utcTimeZone
         val minutes = parts[1].toIntOrNull() ?: return utcTimeZone
+        if (hours !in -18..18 || minutes !in 0..59) return utcTimeZone
         val sign = if (offsetString.startsWith("-")) -1 else 1
         val offsetMillis = sign * (abs(hours) * 3600 + minutes * 60) * 1000
         return SimpleTimeZone(offsetMillis, "CMC-IMPORT")

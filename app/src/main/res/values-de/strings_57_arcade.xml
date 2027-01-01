@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_chess_blurb">Schlage fünf Bots, Stufe 1 bis 5.</string>
+    <string name="s57_snake_blurb">Friss, wachse, meide die Wände.</string>
+    <string name="s57_g2048_blurb">Verbinde Kacheln bis 2048.</string>
+    <string name="s57_blocks_blurb">Fülle Reihen, um sie zu löschen.</string>
+</resources>

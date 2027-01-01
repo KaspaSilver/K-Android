@@ -1203,7 +1203,7 @@ class KaPostsService @Inject constructor(
         // Owed cancels are the only scheduled-post calls made with Posts off (iOS 5d9bb760, audit
         // 2026-12-01 L13). A wallet-only account still hands over what its words scheduled, as it has no Posts screen
         // to send it from (iOS 953af3a1, audit 2026-12-21 review of M5).
-        if (!com.kachat.app.ui.KaPostsFeature.isEnabled && !com.kachat.app.services.WalletOnly.isOn) throw postsOff()
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled && com.kachat.app.services.AccountKind.isWhole) throw postsOff()
         val pubkey = requesterPubkey()
         val signature = sign(KaPostsProtocol.scheduleSigningString(txId, notBeforeMs))
         val client = api()
@@ -1233,7 +1233,7 @@ class KaPostsService @Inject constructor(
     /** What the indexer is holding for this wallet, and how each one went. */
     suspend fun fetchScheduledPosts(): List<KScheduledPost> {
         // a wallet-only account still sends what its words scheduled, so it reads what the indexer did with them (iOS 953af3a1, audit 2026-12-21 M5)
-        if (!com.kachat.app.ui.KaPostsFeature.isEnabled && !com.kachat.app.services.WalletOnly.isOn) throw postsOff()
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled && com.kachat.app.services.AccountKind.isWhole) throw postsOff()
         val requester = requesterPubkey()
         return get(KScheduledPostsResponse::class.java, "scheduled-posts", mapOf("pubkey" to requester)) {
             it.getScheduledPosts(requester)

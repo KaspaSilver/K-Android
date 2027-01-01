@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">詳細設定</string>
     <string name="wo56_create_with_passphrase">パスフレーズ付きで作成</string>
-    <string name="wo56_create_with_passphrase_hint">単語に加えるもう一つの秘密です。これがないと別のアカウントが開きます。</string>
-    <string name="wo56_create_wallet_only">ウォレット専用アカウントを作成</string>
     <string name="wo56_wallet_only_hint">Kaspaとユーザー名だけです。チャットや投稿などのソーシャル機能はありません。</string>
     <string name="wo56_what_kind">どの種類のアカウントですか？</string>
-    <string name="wo56_what_kind_detail">どちらでも、単語で開くKaspaは同じです。後で変えるには、もう一度インポートしてください。</string>
-    <string name="wo56_social_account">ソーシャルアカウント</string>
     <string name="wo56_social_account_detail">Kのすべて：チャット、投稿、パブリックチャット、ゲーム、ウォレット。</string>
-    <string name="wo56_wallet_only_account">ウォレット専用アカウント</string>
     <string name="wo56_wallet_only_tag">ウォレット専用</string>
     <string name="wo56_cant_open">このアカウントはウォレット専用なので開けません。</string>
     <string name="wo56_dock_usernames">ユーザー名</string>

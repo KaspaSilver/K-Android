@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s sudah berakhir dan bisa diklaim sekarang. Sisanya bisa diklaim setelah berakhir, kecuali pemiliknya lapor lagi.</string>
     <string name="inh56_left_to_you">Ditinggalkan untukmu</string>
     <string name="inh56_limit_at_least">Batas waktu paling sedikit 1 bulan.</string>
-    <string name="inh56_limit_at_most">Batas waktu paling lama 10 tahun.</string>
     <string name="inh56_look_up">Cari</string>
     <string name="inh56_look_up_explain">K sudah memeriksa alamat akun ini, Penyimpanan Dingin-nya, dan dompet multisig-nya. Ini untuk alamat di dompet lain. Brankas yang berakhir bisa dikirim dari K mana pun: hanya bisa ke Alamat Tepercayanya.</string>
     <string name="inh56_look_up_trusted">Cari Alamat Tepercaya</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Sekitar 8 KAS disimpan di chain sebagai cadangan tiap brankas, dan sekitar 3 KAS lagi untuk yang pertama. Kembali saat kamu menghapus brankas atau mengatur ulang.</string>
     <string name="inh56_point_check_in">Lapor kapan saja untuk memulai batas waktunya lagi.</string>
     <string name="inh56_point_end_early">Berubah pikiran? Akhiri lebih awal mengirimnya ke Alamat Atur Ulang-mu.</string>
-    <string name="inh56_point_limit">Pilih batas waktu, dari 1 bulan sampai 10 tahun. Sampai berakhir, Kaspa tidak bisa dibelanjakan.</string>
     <string name="inh56_point_nothing_to_hand">Tidak ada yang perlu diserahkan. K menemukan brankas hanya dari Alamat Tepercaya, di jaringan Kaspa, dan bisa diklaim di sana.</string>
     <string name="inh56_point_trusted">Jika kamu berhenti lapor, isinya bisa dikirim ke Alamat Tepercaya yang kamu pilih untuk brankas itu, dan tidak ke tempat lain.</string>
     <string name="inh56_ready_to_reset">Siap Diatur Ulang</string>

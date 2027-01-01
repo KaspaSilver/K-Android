@@ -37,7 +37,6 @@
     <string name="s561_move_where">Où doit aller ce Kaspa ?</string>
     <string name="s561_move_note">Quelqu\'un d\'autre a envoyé ceci ici. Ce n\'est pas un de vos retraits, et vous pouvez le déplacer.</string>
     <string name="s561_tap_to_view_profile">Touchez pour voir le profil</string>
-    <string name="s561_guide_help_note">Choisissez votre langue et votre devise.</string>
     <string name="s561_usernames_guide">Guide des noms d\'utilisateur</string>
     <string name="s561_usernames_guide_note">Réservez un nom d\'utilisateur, faites-en le vôtre et gardez-le.</string>
     <string name="s561_back_up_first">Pour la sauvegarder d\'abord, connecte-toi et touche Sauvegarder maintenant.</string>

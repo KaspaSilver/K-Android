@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">انتهت مدة %1$s ويمكن المطالبة بها الآن. ويمكن المطالبة بالباقي عند انتهائه، ما لم يؤكد المالك حضوره مجدداً.</string>
     <string name="inh56_left_to_you">متروك لك</string>
     <string name="inh56_limit_at_least">المدة شهر واحد على الأقل.</string>
-    <string name="inh56_limit_at_most">المدة 10 سنوات على الأكثر.</string>
     <string name="inh56_look_up">بحث</string>
     <string name="inh56_look_up_explain">يفحص K بالفعل عناوين هذا الحساب وتخزينه البارد ومحافظه متعددة التوقيع (multisig). هذا لعنوان في محفظة أخرى. يمكن إرسال الخزنة المنتهية من أي K: لا تذهب إلا إلى عنوانها الموثوق.</string>
     <string name="inh56_look_up_trusted">البحث بعنوان موثوق</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">يُحفظ نحو 8 KAS على السلسلة لكل خزنة كنسخة احتياطية، ونحو 3 KAS إضافية للخزنة الأولى. تعود عند حذف الخزنة أو إعادة التعيين.</string>
     <string name="inh56_point_check_in">أكّد حضورك في أي وقت لتبدأ المدة من جديد.</string>
     <string name="inh56_point_end_early">غيّرت رأيك؟ الإنهاء المبكر يرسله إلى عنوان إعادة التعيين.</string>
-    <string name="inh56_point_limit">اختر مدة من شهر إلى 10 سنوات. لا يمكن إنفاق Kaspa حتى تنتهي.</string>
     <string name="inh56_point_nothing_to_hand">لا شيء لتسليمه. يعثر K على الخزنة من العنوان الموثوق وحده، على شبكة Kaspa، ويمكن المطالبة بها هناك.</string>
     <string name="inh56_point_trusted">إذا توقفت عن تأكيد الحضور، يمكن أن يذهب إلى العنوان الموثوق الذي اخترته لتلك الخزنة ولا مكان آخر.</string>
     <string name="inh56_ready_to_reset">جاهز لإعادة التعيين</string>

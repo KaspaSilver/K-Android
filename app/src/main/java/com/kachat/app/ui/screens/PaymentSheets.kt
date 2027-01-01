@@ -191,7 +191,9 @@ fun SendKasSheet(
     }
     val dismissKeyboard = rememberDismissSystemKeyboard()
 
-    var step by remember { mutableStateOf(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.FROM) }
+    // a chat-only account has one address: straight to how much (iOS 5.7)
+    val hasFrom = !com.kachat.app.services.ChatOnly.isOn
+    var step by remember { mutableStateOf(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else if (hasFrom) SendKasStep.FROM else SendKasStep.AMOUNT) }
     /** The From step's Choose an Address is on (its list shows), before or after a pick. */
     var choosingFrom by remember { mutableStateOf(false) }
     /** The fee being typed on the fee editor, in KAS. */
@@ -216,7 +218,7 @@ fun SendKasSheet(
         BackHandler {
             when (step) {
                 SendKasStep.FROM -> if (!isSending) close()
-                SendKasStep.AMOUNT -> go(SendKasStep.FROM)
+                SendKasStep.AMOUNT -> if (hasFrom) go(SendKasStep.FROM) else if (!isSending) close()
                 SendKasStep.REVIEW -> if (!isSending) go(SendKasStep.AMOUNT)
                 SendKasStep.FEE -> go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW)
                 SendKasStep.FEE_OPTIONS -> close()
@@ -268,7 +270,7 @@ fun SendKasSheet(
                 // Step 2 - Amount
                 SendKasStep.AMOUNT -> SendStepScreen(
                     title = title,
-                    onBack = { go(SendKasStep.FROM) },
+                    onBack = if (hasFrom) ({ go(SendKasStep.FROM) }) else null,
                     onCancel = cancel,
                     continueTitle = stringResource(R.string.review),
                     canContinue = amountSompi > 0 && !exceedsBalance,
@@ -298,6 +300,8 @@ fun SendKasSheet(
                         SendStepChip(fromLabel, sourceName)
                     }
                     val footnote = if (exceedsBalance) stringResource(R.string.send_exceeds_balance)
+                    // the From step says it, with a retry, where there is one (iOS 5.7)
+                    else if (!hasFrom && sourceBalanceFailed) stringResource(R.string.a7dchat2_no_node_answered)
                     else sourceBalanceSompi?.let { KaspaUnit.label(stringResource(R.string.send_available, KaspaUnit.plain(it))) }
                     KaspaKeypadAmountEntry(
                         fiatAmountState = fiatAmountState,

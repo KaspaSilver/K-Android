@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$d件読み込み済み</string>
     <string name="kpui_new_thread">新しいスレッド</string>
     <string name="kpui_no_followers_yet">まだフォロワーはいません</string>
-    <string name="kpui_no_hidden_users_in">#%1$s に非表示のユーザーはいません。メッセージを長押しすると送信者を非表示にできます。</string>
     <string name="kpui_nothing_from_following">フォロー中の人の投稿はまだありません</string>
     <string name="kpui_nothing_trending">まだ話題の投稿はありません</string>
     <string name="kpui_notif_disliked">があなたの投稿によくないねしました</string>

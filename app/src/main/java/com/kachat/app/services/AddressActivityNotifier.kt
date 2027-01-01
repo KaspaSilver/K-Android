@@ -437,6 +437,9 @@ class AddressActivityNotifier @Inject constructor(
         if (!settingsRepository.addressActivityNotificationsEnabled.first()) return emptySet()
         if (walletManager.isLoggedOut) return emptySet()
         val walletAddress = walletAddressOrNull() ?: return emptySet()
+        // a chat-only account shows none of its words' other addresses, so nothing is said about them (iOS 5.7
+        // `othersAreQuiet`)
+        if (ChatOnly.isOn) return emptySet()
         refreshColdAddresses(walletAddress)
         val spending = walletManager.allSpendingAddresses().toSet()
         val set = HashSet<String>()
@@ -589,7 +592,9 @@ class AddressActivityNotifier @Inject constructor(
         // whose receives are announced are read here; the rest still count as ours (iOS 345a03c3).
         val multisig = multisigWalletOf
         val cold = coldLabelByAddress.keys.filterTo(HashSet()) { it !in multisig || it in coldNotifyAddresses } - spending - walletAddress
-        val watched = spending + walletAddress + cold
+        // a chat-only account shows none of its words' other addresses: they're not watched, and still count as its own
+        // (iOS 5.7 `othersAreQuiet`)
+        val watched = if (ChatOnly.isOn) setOf(walletAddress) else spending + walletAddress + cold
         liveWatched.value = watched
 
         // NOTIFIABLE = watched, the chatting address included (only its plain transfers count -
@@ -605,7 +610,7 @@ class AddressActivityNotifier @Inject constructor(
         // and each address's own switch (iOS b2d6775c): quiet, still in the bell
         val notifiable = withoutMuted(watched - spendingMuted - coldMutedAddresses, mutedForCurrentWallet())
         // "Ours" for the self-send input test includes the chatting address too.
-        val ownAll = watched + multisig.keys
+        val ownAll = watched + spending + cold + multisig.keys
 
         // Balances - one batch request per 100 addresses (spending and chatting first, then
         // cold), not one request per address (audit 2026-11-25 B7); any failure keeps every
@@ -614,7 +619,7 @@ class AddressActivityNotifier @Inject constructor(
         // read before the fetch: a pass that runs after skipped ones rings for nothing (its
         // receives still go in the bell)
         val silent = baselinesStale
-        for (chunk in ((spending + walletAddress).toList() + cold).chunked(100)) {
+        for (chunk in ((spending + walletAddress).toList() + cold).filter { it in watched }.chunked(100)) {
             val rows = try { api.getBalances(BalancesRequest(chunk)) } catch (e: Exception) { return@withLock }
             val byAddress = rows.associate { it.address to it.balance }
             // an address the answer left out: not read, so its baseline stays as it was
@@ -752,6 +757,7 @@ class AddressActivityNotifier @Inject constructor(
         // it's your own change can't be told yet, so it waits (not filed, not marked handled) and
         // the floor stays below it. Older than ten minutes it's judged on what is named, as before
         // (iOS f5def5c8).
+        transactions = transactions.filter { isPlausibleTime(it.blockTime, nowMs) }
         val undecided = undecidedTransactions(
             transactions, address, isChatting && !WalletOnly.isOn, floor, nowMs,
             isHandled = { isHandled(it, walletAddress) },
@@ -1066,9 +1072,9 @@ class AddressActivityNotifier @Inject constructor(
 
     /** Null until the address's first look (or its baseline being seeded) sets it. */
     private fun catchUpFloor(address: String, walletAddress: String): Long? {
-        if (address == walletAddress) return prefs.getLong(chattingFloorKey(walletAddress), 0L).takeIf { it > 0L }
+        if (address == walletAddress) return floorValue(prefs.getLong(chattingFloorKey(walletAddress), 0L))
         ensureFloorsLoaded(walletAddress)
-        return floors[address]?.takeIf { it > 0L }
+        return floors[address]?.let { floorValue(it) }
     }
 
     private fun setCatchUpFloor(ms: Long, address: String, walletAddress: String, persist: Boolean = true) {
@@ -1265,6 +1271,14 @@ class AddressActivityNotifier @Inject constructor(
          *  unknown block time is now. */
         internal fun isAtOrBelowFloor(blockTimeMs: Long?, floor: Long, nowMs: Long): Boolean =
             (blockTimeMs ?: nowMs) <= floor
+
+        /** A server's time over a day ahead is no time: nothing newer would ever count (iOS 5.7, audit 2026-12-31). */
+        internal fun isPlausibleTime(blockTimeMs: Long?, nowMs: Long): Boolean = (blockTimeMs ?: 0L) <= nowMs + 86_400_000L
+
+        /** One further ahead than a day was no time at all, from before such times were left out: as if never set, so it starts
+         *  again. */
+        internal fun floorValue(stored: Long, nowMs: Long = System.currentTimeMillis()): Long? =
+            stored.takeIf { it > 0L && isPlausibleTime(it, nowMs) }
 
         /** A sum of REST amounts (a user-set server) that stops at Long.MAX_VALUE instead of
          *  wrapping negative (iOS audit 2026-11-27 R6 `saturatingAdd`). */

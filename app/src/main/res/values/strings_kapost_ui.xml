@@ -49,7 +49,6 @@
     <string name="kpui_room_indexer_footer_follow">A public chat lives on the Kaspa blockDAG, so any indexer watching the same network serves the same room. Point this one wherever you like - your own, or someone else\'s - without changing the indexer every other room uses. Leave it blank to follow %1$s.</string>
     <string name="kpui_use_app_indexer">Use the app\'s indexer</string>
     <string name="kpui_hidden_users_title">Hidden Users - #%1$s</string>
-    <string name="kpui_no_hidden_users_in">No hidden users in #%1$s. Long-press a message to hide its sender.</string>
     <string name="kpui_notifications_off">Notifications off</string>
     <string name="kpui_notifications_on">Notifications on</string>
     <string name="kpui_room_notified_closed">You\'re notified of new messages here, even when the app is closed.</string>

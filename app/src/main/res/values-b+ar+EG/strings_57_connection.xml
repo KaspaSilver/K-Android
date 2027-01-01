@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">سليم</string>
+    <string name="s57_critical">حرج</string>
+    <string name="s57_active">نشط</string>
+    <string name="s57_candidate">مرشّح</string>
+    <string name="s57_suspect">مشكوك فيه</string>
+    <string name="s57_quarantined">معزول</string>
+    <string name="s57_seed">أساسي</string>
+    <string name="s57_discovered">متكتشف</string>
+    <string name="s57_manual">يدوي</string>
+    <string name="s57_utxo_selected_one">تم اختيار UTXO واحد</string>
+    <string name="s57_utxos_selected">تم اختيار %1$d من UTXO</string>
+    <string name="s57_no_hidden_users">مفيش مستخدمين مخفيين في #%1$s. دوس على صورة أي حد علشان تخفيه.</string>
+    <string name="s57_photo_unreadable">مقدرناش نحمّل الصورة دي. جرّب صورة تانية.</string>
+</resources>

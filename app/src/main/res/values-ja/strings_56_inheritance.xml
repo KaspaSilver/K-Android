@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s は期限が終わり、今すぐ受け取れます。残りは期限が終わると受け取れます。持ち主がまたチェックインした場合は延びます。</string>
     <string name="inh56_left_to_you">あなたに残されたもの</string>
     <string name="inh56_limit_at_least">期限は1か月以上です。</string>
-    <string name="inh56_limit_at_most">期限は10年までです。</string>
     <string name="inh56_look_up">検索</string>
     <string name="inh56_look_up_explain">Kはこのアカウントのアドレス、コールドストレージ、マルチシグウォレットをすでに確認しています。これは別のウォレットのアドレス用です。終了した金庫はどのKからでも送れますが、行き先はその信頼できるアドレスだけです。</string>
     <string name="inh56_look_up_trusted">信頼できるアドレスを検索</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">金庫ごとに約8 KAS、最初の金庫ではさらに約3 KASをバックアップとしてチェーンに置きます。金庫を削除するかリセットすると戻ります。</string>
     <string name="inh56_point_check_in">いつでもチェックインして、期限を最初からやり直せます。</string>
     <string name="inh56_point_end_early">気が変わったら、早く終了してリセットアドレスへ送れます。</string>
-    <string name="inh56_point_limit">期限を1か月から10年の間で選びます。終わるまで、その Kaspa は使えません。</string>
     <string name="inh56_point_nothing_to_hand">渡すものはありません。Kは信頼できるアドレスだけからKaspaネットワーク上で金庫を見つけ、そこで受け取れます。</string>
     <string name="inh56_point_trusted">チェックインをやめると、その金庫用に選んだ信頼できるアドレスへ送れるようになります。ほかへは送れません。</string>
     <string name="inh56_ready_to_reset">リセットできます</string>

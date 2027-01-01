@@ -66,7 +66,8 @@ fun AccountKpubSheet(walletManager: com.kachat.app.services.WalletManager, onDis
     // the sheet shows first; each key is a seed read and a few derivations
     LaunchedEffect(Unit) {
         val (found, made) = withContext(Dispatchers.Default) {
-            val keys = AccountKpubBranch.entries.mapNotNull { b -> walletManager.accountKpub(b)?.let { b to it } }.toMap()
+            // a chat-only account has no other addresses (iOS 5.7)
+            val keys = (if (com.kachat.app.services.ChatOnly.isOn) listOf(AccountKpubBranch.CHATTING) else AccountKpubBranch.entries).mapNotNull { b -> walletManager.accountKpub(b)?.let { b to it } }.toMap()
             // "L" correction, as Cold Storage's kpub QR: a kpub is long, and a lower level scans better on screen
             keys to keys.mapNotNull { (b, kpub) -> qrBitmap(kpub)?.let { b to it } }.toMap()
         }

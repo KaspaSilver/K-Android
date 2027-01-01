@@ -1,5 +1,6 @@
 package com.kachat.app.ui.screens.covenants
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
@@ -312,7 +313,8 @@ internal fun VaultPayerList(
     }
     if (payers.isEmpty()) {
         needs?.let { Text(it, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium) }
-        Box(
+        // a chat-only account has no Manage Addresses to go to (iOS 5.7)
+        if (!com.kachat.app.services.ChatOnly.isOn) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth().height(50.dp).background(KaspaTeal, CircleShape).clickable(role = Role.Button) {
                 haptic(IosHaptic.IMPACT_LIGHT)
@@ -365,6 +367,7 @@ internal fun WaitingPeriodReceive(vault: VaultID, manager: WaitingPeriodManager,
     val balances by manager.balancesFlow.collectAsState()
     val currents by manager.currentFlow.collectAsState()
     var deposit by remember(vault) { mutableStateOf<WaitingPeriodManager.Deposit?>(null) }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     var isAdding by remember { mutableStateOf(false) }
     val addScope = rememberCoroutineScope()
     val running = com.kachat.app.ui.screens.rememberScreenRunning(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -378,10 +381,17 @@ internal fun WaitingPeriodReceive(vault: VaultID, manager: WaitingPeriodManager,
         shownFor = key
     }
     LaunchedEffect(vault) {
-        // its backup may take a moment to land
-        while (deposit == null || deposit == WaitingPeriodManager.Deposit.BackingUp) {
-            workOut()
-            if (deposit == WaitingPeriodManager.Deposit.BackingUp) delay(3_000L)
+        // for as long as this is up: its backup may take a moment to land, the network may be back in one (iOS 4755b0a7, audit
+        // 2026-12-31-2 L)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                when (deposit) {
+                    null, WaitingPeriodManager.Deposit.BackingUp, WaitingPeriodManager.Deposit.Unreachable,
+                    WaitingPeriodManager.Deposit.NotBackedUp -> workOut()
+                    else -> Unit
+                }
+                delay(3_000L)
+            }
         }
     }
     val title = remember(vault) { WaitingPeriodText.title(vault.wait) }

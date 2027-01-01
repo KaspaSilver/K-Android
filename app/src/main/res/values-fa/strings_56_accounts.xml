@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">پیشرفته</string>
     <string name="wo56_create_with_passphrase">ساخت با عبارت عبور</string>
-    <string name="wo56_create_with_passphrase_hint">رازی افزون بر کلمات شما. بدون آن، کلمات حساب دیگری را باز می‌کنند.</string>
-    <string name="wo56_create_wallet_only">ساخت حساب فقط کیف پول</string>
     <string name="wo56_wallet_only_hint">فقط Kaspa و نام‌های کاربری شما. بدون گفتگو، پست یا هر چیز اجتماعی دیگر.</string>
     <string name="wo56_what_kind">چه نوع حسابی؟</string>
-    <string name="wo56_what_kind_detail">در هر صورت کلمات شما همان Kaspa را باز می‌کنند. برای تغییر بعدی، دوباره واردشان کنید.</string>
-    <string name="wo56_social_account">حساب اجتماعی</string>
     <string name="wo56_social_account_detail">همه چیز در K: گفتگوها، پست‌ها، گفتگوهای عمومی، بازی‌ها و کیف پول شما.</string>
-    <string name="wo56_wallet_only_account">حساب فقط کیف پول</string>
     <string name="wo56_wallet_only_tag">فقط کیف پول</string>
     <string name="wo56_cant_open">این حساب فقط کیف پول است و نمی‌تواند آن را باز کند.</string>
     <string name="wo56_dock_usernames">نام‌ها</string>

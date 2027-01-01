@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">Für %1$s ist die Frist abgelaufen, sie können jetzt abgeholt werden. Der Rest kann abgeholt werden, sobald seine Frist endet, außer der Besitzer meldet sich wieder.</string>
     <string name="inh56_left_to_you">Dir hinterlassen</string>
     <string name="inh56_limit_at_least">Eine Frist dauert mindestens 1 Monat.</string>
-    <string name="inh56_limit_at_most">Eine Frist dauert höchstens 10 Jahre.</string>
     <string name="inh56_look_up">Suchen</string>
     <string name="inh56_look_up_explain">K prüft bereits die Adressen dieses Kontos, seine Kaltlagerung und seine Multisig-Wallets. Das hier ist für eine Adresse in einer anderen Wallet. Ein abgelaufener Tresor kann von jedem K aus weitergeschickt werden: Er kann nur an seine vertrauenswürdige Adresse gehen.</string>
     <string name="inh56_look_up_trusted">Vertrauenswürdige Adresse suchen</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Für jeden Tresor bleiben etwa 8 KAS als Sicherung auf der Chain, für den ersten etwa 3 KAS mehr. Sie kommen zurück, wenn du den Tresor löschst oder zurücksetzt.</string>
     <string name="inh56_point_check_in">Melde dich jederzeit, um die Frist neu zu starten.</string>
     <string name="inh56_point_end_early">Anders überlegt? „Vorzeitig beenden“ sendet alles an deine Rücksetzadresse.</string>
-    <string name="inh56_point_limit">Wähle eine Frist von 1 Monat bis 10 Jahren. Bis sie endet, können die Kaspa nicht ausgegeben werden.</string>
     <string name="inh56_point_nothing_to_hand">Es gibt nichts zu übergeben. K findet den Tresor allein über die vertrauenswürdige Adresse im Kaspa-Netzwerk, und dort kann er eingelöst werden.</string>
     <string name="inh56_point_trusted">Wenn du dich nicht mehr meldest, kann alles an die vertrauenswürdige Adresse gehen, die du für diesen Tresor gewählt hast, und nirgendwo sonst hin.</string>
     <string name="inh56_ready_to_reset">Bereit zum Zurücksetzen</string>

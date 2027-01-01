@@ -363,14 +363,25 @@ class SpendingAddressDiscovery @Inject constructor(
         val ordered = windowIndices.mapNotNull { i -> window[i]?.let { i to it } }
         onProgress?.invoke(DiscoveryProgress(checkingIndex = 0, foundCount = 0))
 
-        val everyone = ordered.map { it.second }
-        val activity = if (ordered.isEmpty()) AskedAddresses.EverUsed(emptySet(), isFromMemory = false) else addressActivity.everUsed(everyone, account.owner)
-        if (activity != null) {
-            var touched = ordered.filter { it.second in activity.used }
+        val first = if (ordered.isEmpty()) AskedAddresses.EverUsed(emptySet(), isFromMemory = false) else addressActivity.everUsed(ordered.map { it.second }, account.owner)
+        if (first != null) {
+            // past the floor while its last addresses are used ones (iOS 5.7, audit 2026-12-31)
+            val scan = ScanPastFloor.goOn(
+                ordered, first, gapLimit, step = 2 * BATCH_SIZE, max = MAX_SCAN_INDEX,
+                derive = { part ->
+                    val more = if (!stillSaved()) emptyMap() else runCatching { walletManager.deriveSpendingAddresses(part, account) }.getOrDefault(emptyMap())
+                    part.mapNotNull { i -> more[i]?.let { i to it } }
+                },
+                ask = { addressActivity.everUsed(it, account.owner) },
+            )
+            if (!stillSaved()) return emptyList()
+            val activity = scan.activity
+            val everyone = scan.window.map { it.second }
+            var touched = scan.window.filter { it.second in activity.used }
             val read = when {
                 // "never used" remembered from an earlier look: a node says what has landed since, on all of them (iOS 9eb1c52b)
                 activity.isFromMemory -> nodeBalances(everyone)?.also { held ->
-                    touched = ordered.filter { it.second in activity.used || (held[it.second] ?: 0L) > 0L }
+                    touched = scan.window.filter { it.second in activity.used || (held[it.second] ?: 0L) > 0L }
                 }
                 touched.isEmpty() -> emptyMap()
                 else -> fetchBalances(touched.map { it.second })
@@ -379,8 +390,8 @@ class SpendingAddressDiscovery @Inject constructor(
             // nothing, so what is revealed stays as it was (iOS f5def5c8).
             if (read == null) {
                 Log.w("SpendingAddressDiscovery", "Spending discovery: balances unavailable, stopping")
-                onBalancesUnavailable?.invoke()
             }
+            if (read == null || scan.stoppedEarly) onBalancesUnavailable?.invoke()
             val balances = read ?: emptyMap()
             onProgress?.invoke(DiscoveryProgress(checkingIndex = touched.lastOrNull()?.first ?: 0, foundCount = 0))
 
@@ -399,7 +410,7 @@ class SpendingAddressDiscovery @Inject constructor(
             for ((i, address) in touched) {
                 if ((balances[address] ?: 0L) > 0L || address in domainOwners) matched.add(i)
             }
-            index = ordered.size
+            index = scan.window.size
         } else {
             // The configured REST host does not serve addresses/active, or could not be reached.
             // Fall back to the batched sweep this replaced.

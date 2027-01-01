@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s-এর মেয়াদ শেষ হয়েছে এবং এখনই নেওয়া যাবে। বাকিটা মেয়াদ শেষ হলে নেওয়া যাবে, যদি না মালিক আবার চেক ইন করেন।</string>
     <string name="inh56_left_to_you">আপনার জন্য রেখে যাওয়া</string>
     <string name="inh56_limit_at_least">মেয়াদ কমপক্ষে 1 মাস।</string>
-    <string name="inh56_limit_at_most">মেয়াদ সর্বোচ্চ 10 বছর।</string>
     <string name="inh56_look_up">খুঁজুন</string>
     <string name="inh56_look_up_explain">K আগে থেকেই এই অ্যাকাউন্টের ঠিকানা, এর কোল্ড স্টোরেজ এবং multisig ওয়ালেটগুলো দেখে। এটি অন্য ওয়ালেটের ঠিকানার জন্য। শেষ হওয়া ভল্ট যেকোনো K থেকে পাঠানো যায়: এটি শুধু তার বিশ্বস্ত ঠিকানাতেই যেতে পারে।</string>
     <string name="inh56_look_up_trusted">বিশ্বস্ত ঠিকানা দিয়ে খুঁজুন</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">প্রতিটি ভল্টের ব্যাকআপ হিসেবে প্রায় 8 KAS চেইনে রাখা হয়, প্রথমটির জন্য আরও প্রায় 3 KAS। ভল্ট মুছলে বা রিসেট করলে এটি ফেরে।</string>
     <string name="inh56_point_check_in">মেয়াদ আবার শুরু করতে যেকোনো সময় চেক ইন করুন।</string>
     <string name="inh56_point_end_early">মত বদলেছেন? আগে শেষ করলে এটি আপনার রিসেট ঠিকানায় যায়।</string>
-    <string name="inh56_point_limit">1 মাস থেকে 10 বছরের একটি মেয়াদ বেছে নিন। শেষ না হওয়া পর্যন্ত Kaspa খরচ করা যায় না।</string>
     <string name="inh56_point_nothing_to_hand">হস্তান্তরের কিছু নেই। K শুধু বিশ্বস্ত ঠিকানা থেকেই Kaspa নেটওয়ার্কে ভল্ট খুঁজে পায়, আর সেখানেই তা দাবি করা যায়।</string>
     <string name="inh56_point_trusted">চেক ইন বন্ধ করলে এটি ওই ভল্টের জন্য বেছে নেওয়া বিশ্বস্ত ঠিকানায় যেতে পারে, অন্য কোথাও নয়।</string>
     <string name="inh56_ready_to_reset">রিসেটের জন্য প্রস্তুত</string>

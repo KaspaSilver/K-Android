@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_create_thread">थ्रेड बनाएँ</string>
+    <string name="s57_edit_time_over">पोस्ट को दो घंटे तक संपादित किया जा सकता है, और इसके दो घंटे पूरे हो गए हैं। आपका टेक्स्ट ड्राफ़्ट में है।</string>
+    <string name="s57_text_in_drafts">आपका टेक्स्ट ड्राफ़्ट में है।</string>
+</resources>

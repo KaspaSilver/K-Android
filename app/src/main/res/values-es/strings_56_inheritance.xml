@@ -72,7 +72,6 @@
     <string name="inh56_left_claim_part">%1$s ya ha terminado y se puede reclamar ahora. El resto se puede reclamar cuando termine, salvo que su dueño vuelva a confirmar.</string>
     <string name="inh56_left_to_you">Para ti</string>
     <string name="inh56_limit_at_least">El plazo es de al menos 1 mes.</string>
-    <string name="inh56_limit_at_most">El plazo es de 10 años como máximo.</string>
     <string name="inh56_look_up">Buscar</string>
     <string name="inh56_look_up_explain">K ya revisa las direcciones de esta cuenta, su almacenamiento en frío y sus billeteras multisig. Esto es para una dirección de otra billetera. Una bóveda terminada puede enviarse desde cualquier K: solo puede ir a su dirección de confianza.</string>
     <string name="inh56_look_up_trusted">Buscar una dirección de confianza</string>
@@ -100,7 +99,6 @@
     <string name="inh56_point_backup">Unos 8 KAS quedan en la cadena por cada bóveda como copia de seguridad, y unos 3 KAS más por la primera. Vuelven cuando eliminas la bóveda o restableces.</string>
     <string name="inh56_point_check_in">Confirma cuando quieras para empezar el plazo de nuevo.</string>
     <string name="inh56_point_end_early">¿Cambiaste de idea? Terminar antes lo envía a tu dirección de restablecimiento.</string>
-    <string name="inh56_point_limit">Elige un plazo, de 1 mes a 10 años. Hasta que termine, el Kaspa no se puede gastar.</string>
     <string name="inh56_point_nothing_to_hand">No hay nada que entregar. K encuentra la bóveda solo con la dirección de confianza, en la red Kaspa, y allí se puede reclamar.</string>
     <string name="inh56_point_trusted">Si dejas de confirmar, puede ir a la dirección de confianza que elegiste para esa bóveda y a ningún otro sitio.</string>
     <string name="inh56_ready_to_reset">Listo para restablecer</string>

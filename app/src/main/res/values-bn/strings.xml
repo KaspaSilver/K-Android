@@ -133,7 +133,6 @@
     <string name="sending">পাঠানো হচ্ছে</string>
     <string name="sent">পাঠানো হয়েছে</string>
     <string name="show_more">আরও দেখান</string>
-    <string name="skip">এড়িয়ে যান</string>
     <string name="start_a_new_chat_by_adding">নতুন চ্যাট শুরু করতে একটি কন্টাক্ট যোগ করুন</string>
     <string name="status">স্থিতি</string>
     <string name="tap_to_reveal_seed_phrase">আপনার ১২ বা ২৪টি শব্দ দেখতে ট্যাপ করুন</string>
@@ -218,13 +217,8 @@
     <string name="language">ভাষা</string>
     <string name="system_default">সিস্টেম</string>
     <string name="how_kachat_uses_kaspa">K কীভাবে Kaspa ব্যবহার করে</string>
-    <string name="finish">সম্পন্ন</string>
-    <string name="choose_your_language">আপনার ভাষা নির্বাচন করুন</string>
-    <string name="select_the_language_youd_like_to">K-এ আপনি যে ভাষা ব্যবহার করতে চান তা নির্বাচন করুন।</string>
     <string name="receive_kaspa">Kaspa গ্রহণ করুন</string>
     <string name="currency">মুদ্রা</string>
-    <string name="choose_your_currency">আপনার মুদ্রা নির্বাচন করুন</string>
-    <string name="select_the_currency_youd_like_prices">যে মুদ্রায় আপনি মূল্য দেখতে চান তা নির্বাচন করুন।</string>
     <string name="default_label">ডিফল্ট</string>
     <string name="continue_label">চালিয়ে যান</string>
     <string name="change_chatting_address">চ্যাট ঠিকানা পরিবর্তন করুন</string>
@@ -1040,7 +1034,6 @@
     <string name="sends_this_message_again">এই বার্তাটি আবার পাঠায়।</string>
     <string name="from_an_epoch_this_device_holds_no">%1$dটি এমন এপক থেকে, যার কী এই ডিভাইসে নেই</string>
     <string name="recovered_older_epoch_key_s">%1$dটি পুরোনো এপক কী উদ্ধার হয়েছে</string>
-    <string name="could_not_set_group_photo">গ্রুপের ছবি সেট করা যায়নি</string>
     <string name="change_group_photo">গ্রুপের ছবি বদলান</string>
     <string name="could_not_remove_member_please_try_again">সদস্যকে সরানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।</string>
     <string name="adding_of">%2$dজনের মধ্যে %1$dজনকে যোগ করা হচ্ছে</string>
@@ -1103,8 +1096,6 @@
     <string name="connected">সংযুক্ত</string>
     <string name="degraded">দুর্বল</string>
     <string name="disconnected">সংযোগ বিচ্ছিন্ন</string>
-    <string name="healthy">ভালো</string>
-    <string name="unhealthy">সমস্যাযুক্ত</string>
     <string name="grpc_secure">gRPC (নিরাপদ)</string>
     <string name="grpc_plaintext">gRPC (প্লেইনটেক্সট)</string>
     <string name="node_address_copied">নোডের ঠিকানা কপি হয়েছে।</string>
@@ -1279,7 +1270,6 @@
     <string name="clear_all_cache">সব ক্যাশ মুছুন</string>
     <string name="fund_your_chatting_address_to_start">চ্যাট শুরু করতে আপনার চ্যাট ঠিকানায় ফান্ড জমা করুন</string>
     <string name="copied_to_clipboard">ক্লিপবোর্ডে কপি করা হয়েছে</string>
-    <string name="welcome_guide">স্বাগত গাইড</string>
     <string name="chess_notif_invite">♟️ আপনাকে দাবা খেলার আমন্ত্রণ জানিয়েছেন</string>
     <string name="chess_notif_accepted">♟️ আপনার দাবা খেলা গ্রহণ করেছেন</string>
     <string name="chess_notif_declined">♟️ আপনার দাবা খেলা প্রত্যাখ্যান করেছেন</string>

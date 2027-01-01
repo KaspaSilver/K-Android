@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 5.6 accounts: wallet-only accounts, sign-in, SeedQR, Extended Public Key (iOS 95e4fc40..0c5a227d) -->
 <resources>
-    <string name="wo56_advanced_sign_in">高级</string>
     <string name="wo56_create_with_passphrase">使用密码短语创建</string>
-    <string name="wo56_create_with_passphrase_hint">在助记词之外再加一个秘密。没有它，助记词会打开另一个账户。</string>
-    <string name="wo56_create_wallet_only">创建仅钱包账户</string>
     <string name="wo56_wallet_only_hint">只有你的 Kaspa 和用户名。没有聊天、帖子或其他社交功能。</string>
     <string name="wo56_what_kind">哪种类型的账户？</string>
-    <string name="wo56_what_kind_detail">无论哪种，你的助记词打开的都是同样的 Kaspa。以后想更改，重新导入即可。</string>
-    <string name="wo56_social_account">社交账户</string>
     <string name="wo56_social_account_detail">K 的全部功能：聊天、帖子、公共聊天、游戏和你的钱包。</string>
-    <string name="wo56_wallet_only_account">仅钱包账户</string>
     <string name="wo56_wallet_only_tag">仅钱包</string>
     <string name="wo56_cant_open">此账户仅为钱包，无法打开该内容。</string>
     <string name="wo56_dock_usernames">用户名</string>

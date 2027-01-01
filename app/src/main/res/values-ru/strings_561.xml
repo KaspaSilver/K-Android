@@ -37,7 +37,6 @@
     <string name="s561_move_where">Куда отправить эти Kaspa?</string>
     <string name="s561_move_note">Это прислал сюда кто-то другой. Это не ваш вывод, и вы можете это переместить.</string>
     <string name="s561_tap_to_view_profile">Нажмите, чтобы открыть профиль</string>
-    <string name="s561_guide_help_note">Выберите язык и валюту.</string>
     <string name="s561_usernames_guide">Руководство по именам пользователей</string>
     <string name="s561_usernames_guide_note">Займите имя пользователя, сделайте его своим и сохраните.</string>
     <string name="s561_back_up_first">Чтобы сначала сделать резервную копию, войдите в него и нажмите «Сделать сейчас».</string>

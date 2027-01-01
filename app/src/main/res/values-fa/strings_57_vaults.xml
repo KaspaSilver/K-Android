@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa در گاوصندوق زمان‌دار شما جابه‌جا می‌شود</string>
+    <string name="s57_moving_body">این کار با این گوشی انجام نشده است. شما نبودید؟ در Wallet &gt; Covenants از «انتقال امن به آدرس امن» با عبارت بازیابی استفاده کنید.</string>
+    <string name="s57_unread_title">برخی از گاوصندوق‌های زمان‌دار خوانده نشدند</string>
+    <string name="s57_unread_body">K نسخهٔ پشتیبان تعداد بیشتری از گاوصندوق‌های زمان‌دار را پیدا کرد تا آنچه توانست بازگرداند: بخشی از آن در شبکه نیست. اگر گوشی دیگری هنوز آن‌ها را دارد، از همان گوشی استفاده کنید.</string>
+    <string name="s57_limit_at_most">مهلت حداکثر ۲ سال است.</string>
+    <string name="s57_point_limit">مهلتی از ۱ ماه تا ۲ سال انتخاب کنید. تا پایان آن، Kaspa قابل خرج کردن نیست.</string>
+</resources>

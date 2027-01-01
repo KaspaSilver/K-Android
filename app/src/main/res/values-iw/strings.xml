@@ -133,7 +133,6 @@
     <string name="sending">שולח</string>
     <string name="sent">נשלח</string>
     <string name="show_more">הצג עוד</string>
-    <string name="skip">דלג</string>
     <string name="start_a_new_chat_by_adding">התחל צ\'אט חדש על ידי הוספת איש קשר</string>
     <string name="status">מצב</string>
     <string name="tap_to_reveal_seed_phrase">הקישו כדי להציג את 12 או 24 המילים</string>
@@ -218,13 +217,8 @@
     <string name="language">שפה</string>
     <string name="system_default">מערכת</string>
     <string name="how_kachat_uses_kaspa">כיצד K משתמש ב-Kaspa</string>
-    <string name="finish">סיום</string>
-    <string name="choose_your_language">בחר את שפתך</string>
-    <string name="select_the_language_youd_like_to">בחר את השפה שבה תרצה להשתמש ב-K.</string>
     <string name="receive_kaspa">קבל Kaspa</string>
     <string name="currency">מטבע</string>
-    <string name="choose_your_currency">בחר את המטבע שלך</string>
-    <string name="select_the_currency_youd_like_prices">בחר את המטבע שבו תרצה שהמחירים יוצגו.</string>
     <string name="default_label">ברירת מחדל</string>
     <string name="continue_label">המשך</string>
     <string name="change_chatting_address">שינוי כתובת הצ\'אט</string>
@@ -1043,7 +1037,6 @@
     <string name="sends_this_message_again">שולח את ההודעה הזו שוב.</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d מתקופת מפתח שאין למכשיר הזה מפתח עבורה</string>
     <string name="recovered_older_epoch_key_s">שוחזרו מפתחות מתקופות קודמות: %1$d</string>
-    <string name="could_not_set_group_photo">לא ניתן היה להגדיר את תמונת הקבוצה</string>
     <string name="change_group_photo">החלפת תמונת הקבוצה</string>
     <string name="could_not_remove_member_please_try_again">לא ניתן היה להסיר את החבר. נסו שוב.</string>
     <string name="adding_of">מוסיף %1$d מתוך %2$d</string>
@@ -1106,8 +1099,6 @@
     <string name="connected">מחובר</string>
     <string name="degraded">פועל חלקית</string>
     <string name="disconnected">מנותק</string>
-    <string name="healthy">תקין</string>
-    <string name="unhealthy">לא תקין</string>
     <string name="grpc_secure">gRPC (מאובטח)</string>
     <string name="grpc_plaintext">gRPC (טקסט גלוי)</string>
     <string name="node_address_copied">כתובת הצומת הועתקה.</string>
@@ -1281,7 +1272,6 @@
     <string name="clear_all_cache">ניקוי כל המטמון</string>
     <string name="fund_your_chatting_address_to_start">הטעינו כספים בכתובת הצ\'אט שלכם כדי להתחיל לשוחח</string>
     <string name="copied_to_clipboard">הועתק ללוח</string>
-    <string name="welcome_guide">מדריך ברוכים הבאים</string>
     <string name="chess_notif_invite">♟️ הזמנה למשחק שחמט</string>
     <string name="chess_notif_accepted">♟️ קיבל את משחק השחמט שלך</string>
     <string name="chess_notif_declined">♟️ דחה את משחק השחמט שלך</string>

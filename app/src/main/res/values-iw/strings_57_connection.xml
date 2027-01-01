@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_healthy">תקין</string>
+    <string name="s57_critical">קריטי</string>
+    <string name="s57_active">פעיל</string>
+    <string name="s57_candidate">מועמד</string>
+    <string name="s57_suspect">חשוד</string>
+    <string name="s57_quarantined">בהסגר</string>
+    <string name="s57_seed">התחלתי</string>
+    <string name="s57_discovered">התגלה</string>
+    <string name="s57_manual">ידני</string>
+    <string name="s57_utxo_selected_one">נבחר UTXO אחד</string>
+    <string name="s57_utxos_selected">נבחרו %1$d UTXO</string>
+    <string name="s57_no_hidden_users">אין משתמשים מוסתרים ב-#%1$s. הקשה על תמונה של מישהו מאפשרת להסתיר אותו.</string>
+    <string name="s57_photo_unreadable">לא ניתן לטעון את התמונה. נסה תמונה אחרת.</string>
+</resources>

@@ -1301,19 +1301,7 @@ class NodePoolManager @Inject constructor(
             return null
         }
         return try {
-            getBroadcastConnection().getUtxosByAddresses(listOf(address)).map { entry ->
-                UtxoEntry(
-                    address = entry.address.ifEmpty { address },
-                    outpoint = Outpoint(transactionId = entry.outpoint.transactionId, index = entry.outpoint.index),
-                    utxoEntry = UtxoData(
-                        amount = entry.utxoEntry.amount,
-                        scriptPublicKey = ScriptPublicKey(entry.utxoEntry.scriptPublicKey.scriptPublicKey),
-                        blockDaaScore = entry.utxoEntry.blockDaaScore,
-                        isCoinbase = entry.utxoEntry.isCoinbase,
-                        covenantId = entry.utxoEntry.covenantId.ifEmpty { null }
-                    )
-                )
-            }
+            getBroadcastConnection().getUtxosByAddresses(listOf(address)).toCoins(listOf(address))
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             // The node's own request timeout: a failed node, so REST is asked instead.
             Log.w("NodePoolManager", "Node UTXO fetch timed out, falling back to REST: ${e.message}")
@@ -1327,14 +1315,10 @@ class NodePoolManager @Inject constructor(
         }
     }
 
-    /**
-     * The UTXOs at [addresses] from a node, never REST (iOS `getUtxosByAddresses(_:allowRestFallback:
-     * false)`): only a node's answer carries each coin's covenant id, which is what tells a kUSDT
-     * coin from a look-alike. Throws when the node can't answer.
-     */
-    suspend fun getUtxosByAddressesFromNode(addresses: List<String>): List<UtxoEntry> {
-        if (addresses.isEmpty()) return emptyList()
-        return getBroadcastConnection().getUtxosByAddresses(addresses).map { entry ->
+    /** A node's coins. A node can leave a coin's address off: filled in from its script, for every reader; and none from a
+     *  block millions of years ahead, so sums over coins' ages stay in range (iOS 5.7, audit 2026-12-31-2 L). */
+    private fun List<protowire.Rpc.RpcUtxosByAddressesEntry>.toCoins(asked: List<String>): List<UtxoEntry> {
+        val coins = map { entry ->
             UtxoEntry(
                 address = entry.address,
                 outpoint = Outpoint(transactionId = entry.outpoint.transactionId, index = entry.outpoint.index),
@@ -1347,6 +1331,20 @@ class NodePoolManager @Inject constructor(
                 )
             )
         }
+        if (coins.any { !com.kachat.app.util.UtxoMath.isPlausibleDaaScore(it.utxoEntry.blockDaaScore) }) {
+            throw IllegalStateException("Invalid UTXO data: block score out of range")
+        }
+        return com.kachat.app.services.covenants.UtxosByAddress.filled(coins, asked)
+    }
+
+    /**
+     * The UTXOs at [addresses] from a node, never REST (iOS `getUtxosByAddresses(_:allowRestFallback:
+     * false)`): only a node's answer carries each coin's covenant id, which is what tells a kUSDT
+     * coin from a look-alike. Throws when the node can't answer.
+     */
+    suspend fun getUtxosByAddressesFromNode(addresses: List<String>): List<UtxoEntry> {
+        if (addresses.isEmpty()) return emptyList()
+        return getBroadcastConnection().getUtxosByAddresses(addresses).toCoins(addresses)
     }
 
     /**
@@ -1372,19 +1370,7 @@ class NodePoolManager @Inject constructor(
             a.await() to b.await()
         }
         val agreed = other.mapTo(HashSet()) { key(it) }
-        return first.filter { key(it) in agreed }.map { entry ->
-            UtxoEntry(
-                address = entry.address,
-                outpoint = Outpoint(transactionId = entry.outpoint.transactionId, index = entry.outpoint.index),
-                utxoEntry = UtxoData(
-                    amount = entry.utxoEntry.amount,
-                    scriptPublicKey = ScriptPublicKey(entry.utxoEntry.scriptPublicKey.scriptPublicKey),
-                    blockDaaScore = entry.utxoEntry.blockDaaScore,
-                    isCoinbase = entry.utxoEntry.isCoinbase,
-                    covenantId = entry.utxoEntry.covenantId.ifEmpty { null }
-                )
-            )
-        }
+        return first.filter { key(it) in agreed }.toCoins(addresses)
     }
 
     /**
@@ -1793,19 +1779,7 @@ class NodePoolManager @Inject constructor(
             isConnected = { connections[it]?.isConnected == true },
             nowMs = System::currentTimeMillis,
         ) { address, timeoutMs ->
-            connectionFor(address).getUtxosByAddresses(addresses, timeoutMs).map { entry ->
-                UtxoEntry(
-                    address = entry.address,
-                    outpoint = Outpoint(transactionId = entry.outpoint.transactionId, index = entry.outpoint.index),
-                    utxoEntry = UtxoData(
-                        amount = entry.utxoEntry.amount,
-                        scriptPublicKey = ScriptPublicKey(entry.utxoEntry.scriptPublicKey.scriptPublicKey),
-                        blockDaaScore = entry.utxoEntry.blockDaaScore,
-                        isCoinbase = entry.utxoEntry.isCoinbase,
-                        covenantId = entry.utxoEntry.covenantId.ifEmpty { null }
-                    )
-                )
-            }
+            connectionFor(address).getUtxosByAddresses(addresses, timeoutMs).toCoins(addresses)
         }
         // a node answered, empty or not (iOS `NodeAnswerWatch`)
         if (read != null) NodeAnswerWatch.noted(nodeAnswered = true)

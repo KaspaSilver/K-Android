@@ -182,7 +182,6 @@
     <string name="kpui_n_read">%1$dটি পড়া হয়েছে</string>
     <string name="kpui_new_thread">নতুন থ্রেড</string>
     <string name="kpui_no_followers_yet">এখনও কোনো ফলোয়ার নেই</string>
-    <string name="kpui_no_hidden_users_in">#%1$s-এ কোনো লুকানো ব্যবহারকারী নেই। প্রেরককে লুকাতে কোনো বার্তায় দীর্ঘ চাপ দিন।</string>
     <string name="kpui_nothing_from_following">আপনি যাদের ফলো করেন তাদের কিছু নেই</string>
     <string name="kpui_nothing_trending">এখনও কিছু ট্রেন্ডিং নেই</string>
     <string name="kpui_notif_disliked">আপনার পোস্টে ডিসলাইক দিয়েছেন</string>

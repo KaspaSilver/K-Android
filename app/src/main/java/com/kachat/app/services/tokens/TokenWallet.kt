@@ -959,13 +959,15 @@ class TokenWallet @Inject constructor(
      *  minutes, so the bell still gets Received kUSDT (iOS 01f71184, owner 2026-11-27); the
      *  screens refresh themselves either way. Started on foreground by KaChatApplication. */
     fun startPolling() {
+        // a chat-only account has no kUSDT to show (iOS 5.7)
+        if (com.kachat.app.services.ChatOnly.isOn) return
         if (pollJob?.isActive == true) return
         pollJob = scope.launch {
             while (isActive) {
                 com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 1_500L)
                 // Signed out: the loop ends rather than waking every beat for nothing; the next
                 // foreground starts it again (iOS 961fc05a, audit 2026-11-25 B19).
-                if (currentAccount() == null) {
+                if (currentAccount() == null || com.kachat.app.services.ChatOnly.isOn) {
                     pollJob = null
                     return@launch
                 }
@@ -1411,7 +1413,8 @@ class TokenWallet @Inject constructor(
         // starts it again, as iOS's MainTabView does.
         scope.launch {
             walletManager.signedInAddressFlow.collect { address ->
-                if (address != null && notificationHelper.isAppInForeground) startPolling()
+                // signed out it stops now: the account may come back as chat only (iOS 5.7 `changeKind`)
+                if (address == null) stopPolling() else if (notificationHelper.isAppInForeground) startPolling()
             }
         }
     }

@@ -4,6 +4,5 @@
 <resources>
     <string name="appreview_swap_agreement_intro_one">تستخدم المبادلة خدمة لا يديرها K. اقرأ ووافق قبل المتابعة.</string>
     <string name="appreview_trestly_blurb">موقع Trestly لـ kUSDT.</string>
-    <string name="appreview_trestly_section_text">موقع Trestly الخاص، لـ kUSDT على Kaspa. اختر أيّ عنوان من عناوينك تريد ربطه: لا يرى الموقع سواه، ويسألك K قبل إرسال أي شيء منه.</string>
     <string name="appreview_buying_not_offered">الشراء غير متاح في بلدك.</string>
 </resources>

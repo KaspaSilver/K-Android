@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">Semua Fitur</string>
+    <string name="s57_chat_only">Khusus Obrolan</string>
+    <string name="s57_cant_open_chat">Akun ini khusus obrolan, jadi tidak bisa membukanya.</string>
+    <string name="s57_chat_only_summary">Obrolan pribadi, grup, dan publik. Kirim Kaspa dan hadiah ke siapa pun yang kamu ajak mengobrol.</string>
+    <string name="s57_change_later">Kamu bisa mengubahnya nanti di Pengaturan &gt; Tampilan.</string>
+    <string name="s57_passphrase_note">Masing-masing dibuat dengan frasa sandi pilihanmu: rahasia tambahan di atas kata-katamu. Tanpanya, kata-katamu membuka akun lain.</string>
+    <string name="s57_import_chat_only_note">Khusus Obrolan hanya menampilkan Alamat Obrolanmu. Apa pun yang dimiliki kata-kata ini di alamat lain, termasuk kUSDT, tetap aman: impor lagi dengan Semua Fitur untuk melihatnya.</string>
+    <string name="s57_find_gift_profile">Temukan lagi di Profil &gt; Hadiah Kaspa.</string>
+    <string name="s57_send_kaspa_or_gift">Kirim Kaspa atau Hadiah Kaspa.</string>
+    <string name="s57_chatting_address_1_chat">Ini alamat yang Anda pakai untuk mengobrol. Pesan Anda berasal dari sini, jadi orang tahu itu Anda.</string>
+    <string name="s57_chatting_address_4_chat">Simpan di sini hanya yang Anda perlukan untuk mengobrol dan memberi hadiah.</string>
+    <string name="s57_names_in_usernames">Nama-namamu ada di Nama Pengguna, di bawah Nama Kamu.</string>
+    <string name="s57_account_type">Jenis Akun</string>
+    <string name="s57_account_type_footer">Simpan hanya sebagian K di akun ini. Tidak ada yang dihapus: matikan dan Semua Fitur kembali.</string>
+    <string name="s57_switch_to">Ganti ke %1$s?</string>
+    <string name="s57_switch">Ganti</string>
+    <string name="s57_kind_note_chat">Postingan, Arcade, Situs Web, Dompet, dan alamatmu yang lain disembunyikan. Kaspa di dalamnya tetap di tempatnya.</string>
+    <string name="s57_kind_note_wallet">Obrolan, postingan, dan obrolan publik disembunyikan dan berhenti memberi notifikasi. Kaspa-mu tetap di tempatnya.</string>
+    <string name="s57_unable_to_sign_in">Tidak dapat masuk ke akun ini.</string>
+</resources>

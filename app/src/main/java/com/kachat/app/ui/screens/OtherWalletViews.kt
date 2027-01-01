@@ -148,7 +148,7 @@ internal fun OtherWalletMoveSheet(viewModel: WalletViewModel, onDone: () -> Unit
  * `OtherWalletPresenter`). [screenIsFree]: nothing over the tabs, read live. [currentRoute]: a route elsewhere closes the move.
  */
 @Composable
-internal fun OtherWalletHost(viewModel: WalletViewModel, isHeld: Boolean, currentRoute: String?, screenIsFree: () -> Boolean) {
+internal fun OtherWalletHost(viewModel: WalletViewModel, currentRoute: String?, screenIsFree: () -> Boolean) {
     val finder = viewModel.otherWallet
     val context = LocalContext.current
     val wanted by finder.shouldAsk.collectAsState()
@@ -160,11 +160,12 @@ internal fun OtherWalletHost(viewModel: WalletViewModel, isHeld: Boolean, curren
     val isFree by rememberUpdatedState(screenIsFree)
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
 
-    LaunchedEffect(Unit) { finder.resumeOwedLook() }
-    LaunchedEffect(isHeld, wanted) {
-        while (!isHeld && finder.shouldAsk.value) {
+    // nowhere to move it on a chat-only account: asked once the words are another kind (iOS 5.7)
+    LaunchedEffect(Unit) { if (!com.kachat.app.services.ChatOnly.isOn) finder.resumeOwedLook() }
+    LaunchedEffect(wanted) {
+        while (!com.kachat.app.services.ChatOnly.isOn && finder.shouldAsk.value) {
             val funds = finder.found.value
-            if (funds != null && !WelcomeGuideRun.isOnboardingRunPending && !BackupReminder.isAsking && !asksToMove && ecdsaNote == null &&
+            if (funds != null && !BackupReminder.isAsking && !asksToMove && ecdsaNote == null &&
                 moveOver == null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !PanelPresence.isAnyUp && isFree()
             ) {
                 if (funds.movable.isEmpty()) {

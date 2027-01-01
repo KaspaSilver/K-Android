@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_moving_title">Kaspa Bergerak di Brankas Berwaktumu</string>
+    <string name="s57_moving_body">Ini tidak dilakukan di ponsel ini. Bukan kamu? Gunakan “Selamatkan ke Alamat Aman” dengan frasa pemulihanmu, di Wallet &gt; Covenants.</string>
+    <string name="s57_unread_title">Beberapa Brankas Berwaktu Tidak Bisa Dibaca</string>
+    <string name="s57_unread_body">K menemukan cadangan lebih banyak Brankas Berwaktu daripada yang bisa dikembalikan: sebagian hilang di jaringan. Jika ponsel lain masih memilikinya, gunakan dari sana.</string>
+    <string name="s57_limit_at_most">Batas waktu paling lama 2 tahun.</string>
+    <string name="s57_point_limit">Pilih batas waktu, dari 1 bulan sampai 2 tahun. Sampai berakhir, Kaspa tidak bisa dibelanjakan.</string>
+</resources>

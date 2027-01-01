@@ -133,7 +133,6 @@
     <string name="sending">送信中</string>
     <string name="sent">送信済み</string>
     <string name="show_more">もっと見る</string>
-    <string name="skip">スキップ</string>
     <string name="start_a_new_chat_by_adding">連絡先を追加して新しいチャットを始めましょう</string>
     <string name="status">ステータス</string>
     <string name="tap_to_reveal_seed_phrase">タップして12語または24語を表示</string>
@@ -218,13 +217,8 @@
     <string name="language">言語</string>
     <string name="system_default">システム</string>
     <string name="how_kachat_uses_kaspa">KがKaspaを利用する仕組み</string>
-    <string name="finish">完了</string>
-    <string name="choose_your_language">言語を選択してください</string>
-    <string name="select_the_language_youd_like_to">Kで使用したい言語を選択してください。</string>
     <string name="receive_kaspa">Kaspaを受け取る</string>
     <string name="currency">通貨</string>
-    <string name="choose_your_currency">通貨を選択してください</string>
-    <string name="select_the_currency_youd_like_prices">価格を表示する通貨を選択してください。</string>
     <string name="default_label">デフォルト</string>
     <string name="continue_label">続ける</string>
     <string name="change_chatting_address">チャットアドレスを変更</string>
@@ -1040,7 +1034,6 @@
     <string name="sends_this_message_again">このメッセージをもう一度送信します。</string>
     <string name="from_an_epoch_this_device_holds_no">%1$d件はこのデバイスに鍵がないエポックのものです</string>
     <string name="recovered_older_epoch_key_s">古いエポック鍵を%1$d個復元しました</string>
-    <string name="could_not_set_group_photo">グループの写真を設定できませんでした</string>
     <string name="change_group_photo">グループの写真を変更</string>
     <string name="could_not_remove_member_please_try_again">メンバーを削除できませんでした。もう一度お試しください。</string>
     <string name="adding_of">%2$d人中%1$d人目を追加中</string>
@@ -1103,8 +1096,6 @@
     <string name="connected">接続済み</string>
     <string name="degraded">低下</string>
     <string name="disconnected">切断</string>
-    <string name="healthy">正常</string>
-    <string name="unhealthy">異常</string>
     <string name="grpc_secure">gRPC（セキュア）</string>
     <string name="grpc_plaintext">gRPC（平文）</string>
     <string name="node_address_copied">ノードアドレスをコピーしました。</string>
@@ -1278,7 +1269,6 @@
     <string name="clear_all_cache">すべてのキャッシュをクリア</string>
     <string name="fund_your_chatting_address_to_start">チャットを始めるには、チャットアドレスに入金してください</string>
     <string name="copied_to_clipboard">クリップボードにコピーしました</string>
-    <string name="welcome_guide">ようこそガイド</string>
     <string name="chess_notif_invite">♟️ チェスの対局に招待されました</string>
     <string name="chess_notif_accepted">♟️ チェスの対局を承認しました</string>
     <string name="chess_notif_declined">♟️ チェスの対局を拒否しました</string>

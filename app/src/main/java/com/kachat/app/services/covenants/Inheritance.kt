@@ -90,6 +90,10 @@ data class InheritanceID(val raw: Long) : Comparable<InheritanceID> {
         const val NONCES = 16
         /** Years and months, up to ten years. */
         const val MAXIMUM_MONTHS = 120
+
+        /** The longest a new one gets, two years (owner, 2026-12-30): a check-in starts it again whenever its owner likes, and whoever
+         *  it's left to never waits longer. It can go up later; a vault keeps the limit it was made with. */
+        const val LONGEST_NEW_MONTHS = 24
         /** In place of the months: one day, to try a claim out (owner, 2026-12-16). Testnet only; still read, not made. */
         const val TEST_DAY = 127
         /** And five minutes, to go through everything (owner, 2026-12-16). Testnet only too. */

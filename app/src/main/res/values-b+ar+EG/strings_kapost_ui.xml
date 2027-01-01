@@ -182,7 +182,6 @@
     <string name="kpui_n_read">اتقرى %1$d</string>
     <string name="kpui_new_thread">سلسلة جديدة</string>
     <string name="kpui_no_followers_yet">لسه مفيش متابعين</string>
-    <string name="kpui_no_hidden_users_in">مفيش مستخدمين مخفيين في #%1$s. دوس مطوّل على رسالة علشان تخفي اللي باعتها.</string>
     <string name="kpui_nothing_from_following">مفيش حاجة من الناس اللي بتتابعهم</string>
     <string name="kpui_nothing_trending">لسه مفيش حاجة رائجة</string>
     <string name="kpui_notif_disliked">عمل عدم إعجاب لبوستك</string>

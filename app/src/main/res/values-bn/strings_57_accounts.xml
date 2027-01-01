@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_all_features">সব ফিচার</string>
+    <string name="s57_chat_only">শুধু চ্যাট</string>
+    <string name="s57_cant_open_chat">এই অ্যাকাউন্টটি শুধু চ্যাটের জন্য, তাই এটি খুলতে পারে না।</string>
+    <string name="s57_chat_only_summary">প্রাইভেট, গ্রুপ ও পাবলিক চ্যাট। যার সঙ্গে চ্যাট করেন তাকে Kaspa ও উপহার পাঠান।</string>
+    <string name="s57_change_later">পরে সেটিংস &gt; চেহারা থেকে এটি বদলাতে পারবেন।</string>
+    <string name="s57_passphrase_note">এগুলোর প্রতিটি আপনার বেছে নেওয়া একটি পাসফ্রেজ দিয়ে তৈরি হয়: আপনার শব্দের ওপর একটি বাড়তি গোপন কথা। এটি ছাড়া আপনার শব্দগুলো অন্য একটি অ্যাকাউন্ট খোলে।</string>
+    <string name="s57_import_chat_only_note">শুধু চ্যাট কেবল আপনার চ্যাট ঠিকানা দেখায়। এই শব্দগুলোর অন্য ঠিকানায় যা আছে, kUSDT সহ, তা নিরাপদ থাকে: দেখতে সব ফিচার দিয়ে আবার ইমপোর্ট করুন।</string>
+    <string name="s57_find_gift_profile">প্রোফাইল &gt; Kaspa উপহার এ এটি আবার পাবেন।</string>
+    <string name="s57_send_kaspa_or_gift">Kaspa বা একটি Kaspa উপহার পাঠান।</string>
+    <string name="s57_chatting_address_1_chat">এই ঠিকানা থেকেই আপনি চ্যাট করেন। আপনার মেসেজ এখান থেকেই যায়, তাই সবাই বোঝে এটা আপনি।</string>
+    <string name="s57_chatting_address_4_chat">এখানে শুধু চ্যাট ও উপহারের জন্য যতটুকু দরকার ততটুকুই রাখুন।</string>
+    <string name="s57_names_in_usernames">আপনার নামগুলো ব্যবহারকারীর নাম-এ, আপনার নামগুলো-র নিচে আছে।</string>
+    <string name="s57_account_type">অ্যাকাউন্টের ধরন</string>
+    <string name="s57_account_type_footer">এই অ্যাকাউন্টে K-এর শুধু একটি অংশ রাখুন। কিছুই মোছা হয় না: এটি বন্ধ করলে সব ফিচার ফিরে আসে।</string>
+    <string name="s57_switch_to">%1$s-এ বদলাবেন?</string>
+    <string name="s57_switch">বদলান</string>
+    <string name="s57_kind_note_chat">পোস্ট, Arcade, ওয়েবসাইট, আপনার ওয়ালেট ও অন্য ঠিকানাগুলো লুকানো থাকবে। সেগুলোর Kaspa যেখানে আছে সেখানেই থাকবে।</string>
+    <string name="s57_kind_note_wallet">চ্যাট, পোস্ট ও পাবলিক চ্যাট লুকানো থাকবে এবং আর নোটিফিকেশন দেবে না। আপনার Kaspa যেখানে আছে সেখানেই থাকবে।</string>
+    <string name="s57_unable_to_sign_in">এই অ্যাকাউন্টে সাইন ইন করা যাচ্ছে না।</string>
+</resources>

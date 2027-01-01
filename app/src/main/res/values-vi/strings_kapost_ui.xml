@@ -182,7 +182,6 @@
     <string name="kpui_n_read">Đã đọc %1$d</string>
     <string name="kpui_new_thread">Chuỗi bài mới</string>
     <string name="kpui_no_followers_yet">Chưa có người theo dõi</string>
-    <string name="kpui_no_hidden_users_in">Không có người dùng bị ẩn trong #%1$s. Nhấn giữ một tin nhắn để ẩn người gửi.</string>
     <string name="kpui_nothing_from_following">Chưa có gì từ những người bạn theo dõi</string>
     <string name="kpui_nothing_trending">Chưa có gì thịnh hành</string>
     <string name="kpui_notif_disliked">đã không thích bài đăng của bạn</string>
