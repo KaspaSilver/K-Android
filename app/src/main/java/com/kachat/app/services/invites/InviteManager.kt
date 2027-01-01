@@ -203,11 +203,6 @@ class InviteManager @Inject constructor(
     /** The signed-in account's data was just deleted: nothing of it is written back while it leaves. */
     @Volatile private var isDeleted = false
 
-    init {
-        // Log Out, a switch and Delete Account: nothing of the account left stays in memory (iOS `InviteManager.reset`)
-        scope.launch { walletManager.signedInAddressFlow.collect { loadNow() } }
-    }
-
     /** Ready to give: the ones saved, and what usernames have earned since. */
     val readyCount: Int get() = _savedCount.value + _earners.value.sumOf { it.count }
 
@@ -1270,6 +1265,12 @@ class InviteManager @Inject constructor(
      *  minute is up, so a change [noteNames] marked seen is never left unlooked at (iOS 1c54aa68, audit 2026-12-10-5 L1). */
     private var discoveryOwed: String? = null
     private var owedLook: kotlinx.coroutines.Job? = null
+
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        // Log Out, a switch and Delete Account: nothing of the account left stays in memory (iOS `InviteManager.reset`)
+        scope.launch { walletManager.signedInAddressFlow.collect { loadNow() } }
+    }
 
     private fun oweDiscovery(owner: String) {
         discoveryOwed = owner

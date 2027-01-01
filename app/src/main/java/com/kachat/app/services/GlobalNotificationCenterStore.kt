@@ -84,16 +84,6 @@ class GlobalNotificationCenterStore @Inject constructor(
      *  encoding and writing the list for each one was the cost (iOS audit 2026-11-27 P9). */
     private var pendingSave: kotlinx.coroutines.Job? = null
 
-    init {
-        // Log Out, sign-in, import and account switches all change the signed-in account.
-        // Reloading only when a screen asked left the last account's rows in the bell, and the
-        // next account's first notification saved them under its own key for good (iOS 428a797b,
-        // as KaPostsUnseenStore).
-        scope.launch {
-            walletManager.signedInAddressFlow.collect { address -> load(address) }
-        }
-    }
-
     private fun walletAddressOrNull(): String? =
         try { walletManager.getAddress() } catch (_: Exception) { null }
 
@@ -115,6 +105,17 @@ class GlobalNotificationCenterStore @Inject constructor(
      *  one back. */
     private var removedIdList: List<String> = emptyList()
     private var removedIds: Set<String> = emptySet()
+
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        // Log Out, sign-in, import and account switches all change the signed-in account.
+        // Reloading only when a screen asked left the last account's rows in the bell, and the
+        // next account's first notification saved them under its own key for good (iOS 428a797b,
+        // as KaPostsUnseenStore).
+        scope.launch {
+            walletManager.signedInAddressFlow.collect { address -> load(address) }
+        }
+    }
 
     /** Loads the signed-in wallet's feed (account switches reload by themselves, see init). */
     @Synchronized

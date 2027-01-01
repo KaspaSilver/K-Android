@@ -36,15 +36,6 @@ class KaPostsUnseenStore @Inject constructor(
      *  another's key (iOS 369794e). */
     private var loadedWallet: String? = null
 
-    init {
-        // Log Out, sign-in, import and account switches all change the active address; none of
-        // them reloaded the count, so the last account's count stayed on the dock and the next
-        // poll added to it and saved it under the new account (iOS 369794e).
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
-            walletManager.activeAddressFlow.collect { address -> load(address) }
-        }
-    }
-
     @Synchronized
     private fun load(address: String?) {
         if (address == loadedWallet) return
@@ -67,6 +58,16 @@ class KaPostsUnseenStore @Inject constructor(
     private var dismissedIdList: List<String> = emptyList()
     @Volatile var dismissedIds: Set<String> = emptySet()
         private set
+
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        // Log Out, sign-in, import and account switches all change the active address; none of
+        // them reloaded the count, so the last account's count stayed on the dock and the next
+        // poll added to it and saved it under the new account (iOS 369794e).
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            walletManager.activeAddressFlow.collect { address -> load(address) }
+        }
+    }
     /** Clear All: everything up to this time (ms, the newest row it cleared) stays out. */
     @Volatile var clearedThrough: Long = 0L
         private set

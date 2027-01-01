@@ -102,7 +102,7 @@ class PostTranslationService @Inject constructor(
     /** The reader's language, as the bare subtag the server expects ("en", not "en-GB"). Public
      *  because callers cache per-post "worth offering?" answers and have to throw them away when
      *  the reader changes language. */
-    fun targetLanguage(): String? = readerLocale().language.takeIf { it.isNotBlank() }
+    fun targetLanguage(): String? = serverLanguage(readerLocale().language)
 
     /**
      * The post's language, or null when it cannot be identified confidently.
@@ -171,7 +171,7 @@ class PostTranslationService @Inject constructor(
 
     /** ML Kit returns BCP-47 with a region for some languages ("zh-Hans"); the server takes the
      *  bare subtag. */
-    private fun bareTag(tag: String): String? = tag.substringBefore('-').takeIf { it.isNotBlank() }
+    private fun bareTag(tag: String): String? = serverLanguage(tag)
 
     /**
      * The ISO 15924 script a language is normally written in, from ICU's likely-subtags data
@@ -475,4 +475,14 @@ class PostTranslationService @Inject constructor(
             else -> null
         }
     }
+}
+
+/** [tag]'s language as the translation server and iPhone name it: Android before 15 still says "in", "iw" and "ji" for
+ *  Indonesian, Hebrew and Yiddish. */
+internal fun serverLanguage(tag: String): String? = when (val bare = tag.substringBefore('-').substringBefore('_').lowercase()) {
+    "" -> null
+    "in" -> "id"
+    "iw" -> "he"
+    "ji" -> "yi"
+    else -> bare
 }

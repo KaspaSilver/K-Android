@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_unread_n">읽지 않음 %1$d개</string>
+    <string name="s57_newest_message">최신 메시지로 이동</string>
+</resources>

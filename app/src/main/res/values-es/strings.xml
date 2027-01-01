@@ -123,7 +123,6 @@
     <string name="save">Guardar</string>
     <string name="saved_accounts">Cuentas guardadas</string>
     <string name="scan_qr_code">Escanear codigo QR</string>
-    <string name="scroll_to_latest">Desplazarse a lo ultimo</string>
     <string name="search_chats">Buscar chats</string>
     <string name="security_warning">Advertencia de seguridad</string>
     <string name="seed_phrase">12 o 24 palabras</string>

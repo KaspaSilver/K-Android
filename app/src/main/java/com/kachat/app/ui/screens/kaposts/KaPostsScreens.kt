@@ -2277,12 +2277,17 @@ private fun KaPostsFeedScreen(
 
     // Deleted while someone's profile was open over it: it closes once that does, never that instead (iOS 5.7
     // `deletedUnderneath`, audit 2026-12-31).
-    var closesUnderneath by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(posterProfile == null, closesUnderneath) {
-        val gone = closesUnderneath ?: return@LaunchedEffect
-        if (posterProfile != null) return@LaunchedEffect
-        closesUnderneath = null
-        if (threadStack.lastOrNull() == gone) closeTopThread()
+    var deletedUnderneath by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(posterProfile == null, deletedUnderneath, threadStack) {
+        // it waits for its own turn: another post may be opened from that profile first
+        val kept = deletedUnderneath.filterTo(mutableSetOf()) { it in threadStack }
+        val shown = threadStack.lastOrNull()
+        if (posterProfile == null && shown != null && kept.remove(shown)) {
+            deletedUnderneath = kept
+            closeTopThread()
+        } else if (kept != deletedUnderneath) {
+            deletedUnderneath = kept
+        }
     }
 
     threadStack.lastOrNull()?.let { topId ->
@@ -2308,7 +2313,7 @@ private fun KaPostsFeedScreen(
             ancestors = ancestors,
             onJumpToAncestor = { ancestor -> jumpToAncestor(ancestor) },
             onReplyToComment = { target -> replyComposerTarget = target },
-            onClose = { if (posterProfile != null) closesUnderneath = topId else closeTopThread() },
+            onClose = { if (posterProfile != null) deletedUnderneath = deletedUnderneath + topId else closeTopThread() },
             onOpenNested = { nested -> openThread(nested) },
             onOpenProfile = { address, pubkey -> viewModel.openPosterProfile(address, pubkey) },
             onOpenShared = { txId -> openShared(txId) },
@@ -6191,7 +6196,8 @@ private fun ThreadReplyComposer(
     textState: androidx.compose.runtime.MutableState<TextFieldValue>,
     fundingGateActive: Boolean,
     onShowFundingGate: () -> Unit,
-    onSubmit: (String) -> Unit,
+    /** False: refused, and the words stay. */
+    onSubmit: (String) -> Boolean,
 ) {
     val colors = LocalAppColors.current
     val text = textState.value
@@ -6291,9 +6297,10 @@ private fun ThreadReplyComposer(
                         ) {
                             hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                             val trimmed = replyText.trim()
-                            onTextChange(TextFieldValue(""))
-                            focusManager.clearFocus()
-                            onSubmit(trimmed)
+                            if (onSubmit(trimmed)) {
+                                onTextChange(TextFieldValue(""))
+                                focusManager.clearFocus()
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {

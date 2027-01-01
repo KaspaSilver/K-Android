@@ -1706,10 +1706,16 @@ class WalletViewModel @Inject constructor(
     /** Transaction history for a single spending address - see `SpendingAddressTxHistoryScreen`.
      *  Uses [AddressHistoryService]'s address-string-keyed REST fetch. */
     fun loadSpendingAddressTxHistory(address: String) {
-        spendingAddressTxHistoryOf = address
+        if (spendingAddressTxHistoryOf != address) {
+            spendingAddressTxHistoryOf = address
+            // never the last address's under this one's name
+            _spendingAddressTxHistory.value = emptyList()
+            _spendingAddressTxHistoryFailed.value = false
+        }
         viewModelScope.launch {
             _loadingSpendingAddressTxHistory.value = true
             val result = addressHistoryService.getTransactionHistoryResult(address, limit = AddressHistoryService.HISTORY_PAGE_SIZE)
+            if (spendingAddressTxHistoryOf != address) return@launch
             _spendingAddressTxHistory.value = result.transactions
             _spendingAddressTxHistoryFailed.value = !result.complete
             _loadingSpendingAddressTxHistory.value = false
@@ -1763,27 +1769,37 @@ class WalletViewModel @Inject constructor(
                 }
                 _spendingAddressTxHistoryFailed.value = !result.complete
             } finally {
-                _loadingSpendingAddressTxHistory.value = false
+                if (spendingAddressTxHistoryOf == address) _loadingSpendingAddressTxHistory.value = false
             }
         }
     }
 
     /** Live UTXOs for a single spending address - see `SpendingAddressTxHistoryScreen`. */
     fun loadSpendingAddressUtxos(address: String) {
+        if (spendingAddressUtxosOf != address) {
+            spendingAddressUtxosOf = address
+            _spendingAddressUtxos.value = emptyList()
+        }
         viewModelScope.launch {
             _loadingSpendingAddressUtxos.value = true
             _spendingAddressUtxosError.value = null
             try {
-                _spendingAddressUtxos.value = addressHistoryService.getUtxosOrThrow(address)
+                val coins = addressHistoryService.getUtxosOrThrow(address)
+                if (spendingAddressUtxosOf != address) return@launch
+                _spendingAddressUtxos.value = coins
                 _spendingAddressUtxosError.value = null
             } catch (e: Exception) {
+                if (spendingAddressUtxosOf != address) return@launch
                 // The list keeps what it had; an outage is not an empty address.
                 _spendingAddressUtxosError.value = UserFacingError.message(e, appContext.getString(R.string.couldnt_load_the_coins))
             } finally {
-                _loadingSpendingAddressUtxos.value = false
+                if (spendingAddressUtxosOf == address) _loadingSpendingAddressUtxos.value = false
             }
         }
     }
+
+    /** The address [spendingAddressUtxos] holds the coins of. */
+    private var spendingAddressUtxosOf: String? = null
 
     private val _discoveringAddresses = MutableStateFlow(false)
     val discoveringAddresses: StateFlow<Boolean> = _discoveringAddresses.asStateFlow()
@@ -2188,6 +2204,9 @@ class WalletViewModel @Inject constructor(
         if (walletManager.hasWallet()) {
             walletManager.isLoggedOut = false
             _isLoggedIn.value = true
+            // the same account again on another kind (Chat Only before): activeAddressFlow says nothing, and the Discover it's owed
+            // starts here (iOS `loadWallet`). Only one runs at a time.
+            walletManager.getActiveAccount()?.address?.let { owner -> viewModelScope.launch { firstAddressAndOwedDiscover(owner) } }
             // Logging back into the SAME account re-registers push explicitly — logout()
             // unregistered, and activeAddressFlow won't re-emit for an unchanged address, so the
             // observer inside PushRegistrationManager can't see this transition on its own.
@@ -2671,7 +2690,7 @@ class WalletViewModel @Inject constructor(
 
     /** Imports the prepared wallet with the chosen passphrase ("" = none), then logs in. */
     fun commitImport(passphrase: String) {
-        if (_importWalletState.value.status == ImportWalletStatus.IMPORTING) return
+        if (_importWalletState.value.status == ImportWalletStatus.IMPORTING || accountActionRunning()) return
         viewModelScope.launch {
             _importWalletState.value = ImportWalletUiState(status = ImportWalletStatus.IMPORTING)
             try {

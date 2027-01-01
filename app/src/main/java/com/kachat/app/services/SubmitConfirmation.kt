@@ -115,7 +115,9 @@ object SubmitConfirmation {
      * reached hasn't caught up yet - a reaction or message sent right after the previous one. Then
      * the parent gets [delayMs] to propagate and the submit runs once more; if that is refused too,
      * the node is asked to hold it as an orphan until the parent arrives ([onHeldAsOrphan] is told
-     * the id). When neither goes through, the first rejection is what is thrown, as before. Any
+     * the id). When neither goes through, the first rejection is what is thrown, as before - unless
+     * a later try's answer was lost: that one may have gone out, so its error is thrown and the send
+     * is looked for, never called failed (iOS `answerLost`). Any
      * other error, or a submit that already allowed orphans, is thrown at once. A cancelled send
      * stays cancelled (a timeout is not a cancellation of the send). [escalateOrphan] false never
      * asks the node to hold it: for sends that move money and must not sit in a node's orphan pool
@@ -134,23 +136,25 @@ object SubmitConfirmation {
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             if (allowOrphan || !isOrphanRejection(e)) throw e
             delay(delayMs)
-            attempt { submit(false) }?.let { return it }
+            var lost: Exception? = null
+            attempt({ lost = it }) { submit(false) }?.let { return it }
             if (escalateOrphan) {
-                attempt { submit(true) }?.let { id ->
+                attempt({ lost = it }) { submit(true) }?.let { id ->
                     onHeldAsOrphan(id)
                     return id
                 }
             }
-            throw e
+            throw lost ?: e
         }
     }
 
-    /** [block]'s id, or null when it failed (iOS `try?`); a cancelled send stays cancelled. */
-    private suspend fun attempt(block: suspend () -> String): String? = try {
+    /** [block]'s id, or null when it failed, [onLost] told when that was a lost answer; a cancelled send stays cancelled. */
+    private suspend fun attempt(onLost: (Exception) -> Unit, block: suspend () -> String): String? = try {
         block()
     } catch (e: Exception) {
         if (e is CancellationException && e !is TimeoutCancellationException) throw e
         currentCoroutineContext().ensureActive()
+        if (isLostAnswer(e)) onLost(e)
         null
     }
 

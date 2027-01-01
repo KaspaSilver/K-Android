@@ -2038,7 +2038,9 @@ fun PortfolioValueChartScreen(
     val ytdDays = viewModel.yearToDateDays()
     // The holdings priced in the flipped unit: the same KAS, valued point by point against the
     // alternate series rather than the app currency's.
-    val shownValueHistory = if (!flipped) valueHistory else {
+    // off mainnet nothing is drawn at mainnet's price (iOS audit 2026-12-10-5 L4)
+    val onMainnet = portfolioValuesOnMainnet()
+    val shownValueHistory = if (!onMainnet) emptyList() else if (!flipped) valueHistory else {
         val byTime = alternateHistory.toMap()
         valueHistory.mapNotNull { (time, value) ->
             val ownPrice = priceHistoryForValue.lastOrNull { it.first <= time }?.second ?: return@mapNotNull null
@@ -2112,7 +2114,7 @@ fun PortfolioValueChartScreen(
                 // live price fails (iOS bf7867f7 `chartCurrentValue`).
                 val shownValue = scrubbed?.second
                     ?: (if (flipped) PortfolioViewModel.alternatePriceOrNewestPoint(alternatePrice, alternateHistory)?.let { summary.holdingsKas * it }
-                    else summary.currentValue.takeIf { currentPrice != null })
+                    else summary.currentValue.takeIf { currentPrice != null })?.takeIf { onMainnet }
                 // The chip keeps its own width; the number shrinks to fit beside it (as the KAS Price page's).
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     com.kachat.app.ui.screens.KachatFitText(
@@ -2209,7 +2211,7 @@ fun PortfolioValueChartScreen(
 
             // The stats stay in the app currency whatever the chart is counting in - they are
             // what was paid and what it is worth, not a comparison (iOS keeps them put too).
-            PortfolioValueStatsCard(summary = summary, currencyCode = currencyCode, hasPrice = currentPrice != null)
+            PortfolioValueStatsCard(summary = summary, currencyCode = currencyCode, hasPrice = currentPrice != null && onMainnet)
         }
             PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
             com.kachat.app.ui.components.PanelMenuOverlay(compareMenu)
@@ -2718,9 +2720,11 @@ private fun DateTimePickerFlow(
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit
 ) {
+    // the day it is here, as the picker counts days: in UTC
+    val initialDay = remember(initialMillis) { com.kachat.app.ui.screens.covenants.CovenantTime.utcDay(initialMillis, TimeZone.getDefault()) }
     var pickingTime by remember { mutableStateOf(false) }
-    var pickedDateMillis by remember { mutableStateOf(initialMillis) }
-    val dateState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    var pickedDateMillis by remember { mutableStateOf(initialDay) }
+    val dateState = rememberDatePickerState(initialSelectedDateMillis = initialDay)
     val initialCal = remember(initialMillis) { Calendar.getInstance().apply { timeInMillis = initialMillis } }
     val timeState = rememberTimePickerState(
         initialHour = initialCal.get(Calendar.HOUR_OF_DAY),
@@ -2732,7 +2736,7 @@ private fun DateTimePickerFlow(
             onDismissRequest = onDismiss,
             confirmButton = {
                 TextButton(onClick = {
-                    pickedDateMillis = dateState.selectedDateMillis ?: initialMillis
+                    pickedDateMillis = dateState.selectedDateMillis ?: initialDay
                     pickingTime = true
                 }) { Text(stringResource(R.string.next)) }
             },

@@ -1265,19 +1265,20 @@ class TokenWallet @Inject constructor(
 
     /** The account's saved history, read once per account. */
     private fun loadActivityIfNeeded(account: String) {
+        // whose it is and what it is change together: a row recorded in between would go on the last account's list
         synchronized(lock) {
             if (activityAccount == account) return
+            val loaded = HashMap<String, List<TokenActivity>>()
+            val unreadable = HashMap<String, List<com.google.gson.JsonElement>>()
+            for (token in tokens) {
+                val read = readActivity(activityKey(account, token))
+                if (read.items.isNotEmpty()) loaded[token.id] = read.items
+                if (read.unreadable.isNotEmpty()) unreadable[token.id] = read.unreadable
+            }
             activityAccount = account
+            activityUnreadable = unreadable
+            _activity.value = loaded
         }
-        val loaded = HashMap<String, List<TokenActivity>>()
-        val unreadable = HashMap<String, List<com.google.gson.JsonElement>>()
-        for (token in tokens) {
-            val read = readActivity(activityKey(account, token))
-            if (read.items.isNotEmpty()) loaded[token.id] = read.items
-            if (read.unreadable.isNotEmpty()) unreadable[token.id] = read.unreadable
-        }
-        activityUnreadable = unreadable
-        _activity.value = loaded
     }
 
     private fun record(row: TokenActivity, token: WalletToken, account: String) {

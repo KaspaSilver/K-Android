@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Yêu cầu quà</string>
+    <string name="grcoreb4_ex_gift_requests">Yêu cầu quà</string>
+    <string name="grcoreb4_ex_gift_request_about">Một người mới đã xin quà qua quỹ yêu cầu, quỹ đã trả phí mạng. Ghi chú được niêm phong cho chủ quỹ; phần còn lại của quỹ vẫn ở trong đó.</string>
+    <string name="grcoreb4_ex_taken_out">Đã rút khỏi một quỹ yêu cầu</string>
+    <string name="grcoreb4_ex_taken_out_plural">Đã rút khỏi quỹ yêu cầu</string>
+    <string name="grcoreb4_ex_taken_out_about">Chủ của một quỹ yêu cầu đã rút Kaspa của nó. Chỉ họ mới làm được.</string>
+</resources>

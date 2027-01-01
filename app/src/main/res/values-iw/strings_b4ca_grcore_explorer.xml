@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">בקשת מתנה</string>
+    <string name="grcoreb4_ex_gift_requests">בקשות מתנה</string>
+    <string name="grcoreb4_ex_gift_request_about">מישהו חדש ביקש מתנה דרך קופת בקשות ששילמה את עמלת הרשת. ההערה חתומה לבעלי הקופה; שאר הקופה נשאר בה.</string>
+    <string name="grcoreb4_ex_taken_out">הוצא מקופת בקשות</string>
+    <string name="grcoreb4_ex_taken_out_plural">הוצא מקופות בקשות</string>
+    <string name="grcoreb4_ex_taken_out_about">הבעלים של קופת הבקשות הוציא ממנה את ה-Kaspa. רק הוא יכול.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">उपहार अनुरोध</string>
+    <string name="grcoreb4_ex_gift_requests">उपहार अनुरोध</string>
+    <string name="grcoreb4_ex_gift_request_about">किसी नए व्यक्ति ने अनुरोध पॉट के ज़रिए उपहार माँगा, जिसने नेटवर्क शुल्क भरा। नोट पॉट के मालिक के लिए सील है; पॉट का बाकी हिस्सा उसी में रहता है।</string>
+    <string name="grcoreb4_ex_taken_out">अनुरोध पॉट से निकाला गया</string>
+    <string name="grcoreb4_ex_taken_out_plural">अनुरोध पॉट से निकाला गया</string>
+    <string name="grcoreb4_ex_taken_out_about">अनुरोध पॉट के मालिक ने उसका Kaspa निकाल लिया। केवल वही निकाल सकते हैं।</string>
+</resources>

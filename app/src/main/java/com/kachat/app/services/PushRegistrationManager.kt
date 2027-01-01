@@ -639,7 +639,7 @@ class PushRegistrationManager @Inject constructor(
         ) return@withLock
 
         val api = pushApiOrNull() ?: return@withLock
-        val token = try {
+        var token = try {
             (tokenOverride ?: FirebaseMessaging.getInstance().token.await()).trim()
         } catch (e: Exception) {
             // No google-services.json / no Play services / Firebase not initialized.
@@ -691,7 +691,9 @@ class PushRegistrationManager @Inject constructor(
         // Skip the network round-trip entirely when the server-accepted snapshot is unchanged —
         // this is what collapses the startup trigger + init-observer + foreground triggers into
         // one actual registration.
-        val fingerprint = registrationFingerprint(token, walletAddress + if (walletOnly) "|wallet-only" else "", watchedAddresses, aliases, watchedGroupIds, features)
+        fun fingerprintOf(token: String) =
+            registrationFingerprint(token, walletAddress + if (walletOnly) "|wallet-only" else "", watchedAddresses, aliases, watchedGroupIds, features)
+        var fingerprint = fingerprintOf(token)
         if (!force && fingerprint == lastRegisteredFingerprint) return@withLock
         // The same registration an earlier process sent, under a day ago with this build: a cold
         // start (a push or a periodic job waking K included) no longer sends it again (N3).
@@ -715,7 +717,18 @@ class PushRegistrationManager @Inject constructor(
             if (!isWalletBindingConflict(e)) throw e
             Log.i(TAG, "push register hit wallet-binding conflict, attempting recovery unregister")
             unregisterForRecovery(api, token, privateKey, walletAddress)
-            submitRegistration(api, token, privateKey, walletAddress, watchedAddresses, aliases, watchedGroupIds, features)
+            try {
+                submitRegistration(api, token, privateKey, walletAddress, watchedAddresses, aliases, watchedGroupIds, features)
+            } catch (again: HttpException) {
+                // Only the account it belongs to can let go of it (its own unregister never got through: no connection at the
+                // switch). This phone asks for a new token then; the old one reaches nobody any more.
+                if (!isWalletBindingConflict(again) || isStale()) throw again
+                FirebaseMessaging.getInstance().deleteToken().await()
+                token = FirebaseMessaging.getInstance().token.await().trim()
+                if (token.isEmpty()) throw again
+                fingerprint = fingerprintOf(token)
+                submitRegistration(api, token, privateKey, walletAddress, watchedAddresses, aliases, watchedGroupIds, features)
+            }
         }
 
         if (isStale()) {
@@ -842,7 +855,7 @@ class PushRegistrationManager @Inject constructor(
     /** HTTP failures with status + server error body when available; else the exception message. */
     private fun describeError(e: Exception): String = when (e) {
         is HttpException -> {
-            val body = runCatching { e.response()?.errorBody()?.string()?.take(200) }.getOrNull()
+            val body = errorText(e)?.take(200)
             "HTTP ${e.code()}${if (body.isNullOrBlank()) "" else ": $body"}"
         }
         else -> e.message ?: e.javaClass.simpleName
@@ -850,10 +863,11 @@ class PushRegistrationManager @Inject constructor(
 
     /** Server contract (iOS parity): 401 + "bound to another wallet" in the error body. */
     private fun isWalletBindingConflict(e: HttpException): Boolean {
-        if (e.code() != 401) return false
-        val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull() ?: return false
-        return body.lowercase().contains("bound to another wallet")
+        return isWalletBindingConflict(e.code(), errorText(e))
     }
+
+    /** The answer's text, left in place: `string()` empties it for whoever asks next. */
+    private fun errorText(e: HttpException): String? = pushErrorText(e)
 
     /** Signed unregister (unsigned fallback) used only inside the binding-conflict recovery path — deliberately does NOT touch pushState/fingerprint like [unregisterInternal] does, since the caller immediately re-registers. */
     private suspend fun unregisterForRecovery(
@@ -1238,3 +1252,11 @@ class PushRegistrationManager @Inject constructor(
         internal const val TAG = "KaChatPush"
     }
 }
+
+/** An HTTP failure's body, readable again and again. */
+internal fun pushErrorText(e: HttpException): String? =
+    runCatching { e.response()?.errorBody()?.source()?.peek()?.readUtf8() }.getOrNull()
+
+/** The push service's "this token is bound to another wallet". */
+internal fun isWalletBindingConflict(code: Int, body: String?): Boolean =
+    code == 401 && body != null && body.lowercase().contains("bound to another wallet")

@@ -123,7 +123,6 @@
     <string name="save">Enregistrer</string>
     <string name="saved_accounts">Comptes enregistrés</string>
     <string name="scan_qr_code">Scanner le code QR</string>
-    <string name="scroll_to_latest">Defiler jusqu\'au plus recent</string>
     <string name="search_chats">Rechercher dans les discussions</string>
     <string name="security_warning">Avertissement de sécurité</string>
     <string name="seed_phrase">12 ou 24 mots</string>

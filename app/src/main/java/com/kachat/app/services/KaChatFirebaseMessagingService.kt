@@ -141,7 +141,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             // 5f571d4d NotificationService, owner 2026-12-25).
             val posts = isMessage && !shown && !giftOpened && !giftRequest && !received &&
                 runCatching { intent.extras?.let { showedPostsPushWhileAway(RemoteMessage(it)) } ?: false }.getOrDefault(false)
-            if (!shown && !giftOpened && !giftRequest && !received && !posts) super.handleIntent(intent)
+            // Kaspa leaving a vault, and a .kachat name's news: K's own, so Show in Notifications is kept to and what this phone
+            // did itself stays quiet (iOS NotificationService `vault_spent`, `name_event`).
+            val ownNotice = isMessage && !shown && !giftOpened && !giftRequest && !received && !posts &&
+                runCatching { intent.extras?.let { showedVaultOrNamePushWhileAway(RemoteMessage(it)) } ?: false }.getOrDefault(false)
+            if (!shown && !giftOpened && !giftRequest && !received && !posts && !ownNotice) super.handleIntent(intent)
             // A KaPost tip push the system just drew (app away) after the tip's payment notice.
             runCatching { intent.extras?.let { afterSystemDrawnKaPostTip(RemoteMessage(it)) } }
             // A room push that @'s you from a room you haven't joined, now shown: its bell row.
@@ -234,6 +238,50 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
         return finished == true
+    }
+
+    /**
+     * A `vault_spent` or `name_event` push with a `notification` block while the app is away, drawn by K as it is with the app
+     * open. [dropsBeforeTheSystemDraws] has answered whether it's wanted. False (the system draws it as before) for the other
+     * network's push, unreadable stores, or no answer in time.
+     */
+    private fun showedVaultOrNamePushWhileAway(message: RemoteMessage): Boolean {
+        val notification = message.notification ?: return false
+        val data = message.data
+        if (data["type"] != "vault_spent" && data["type"] != "name_event") return false
+        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return false
+        if (notificationHelper.isAppInForeground) return false
+        if (com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) return false
+        val finished = runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
+                if (walletManager.isLoggedOut || walletManager.getActiveAccount() == null) return@withTimeoutOrNull false
+                if (data["type"] == "vault_spent") {
+                    showVaultSpent(data)
+                } else {
+                    notificationHelper.showNameEvent(
+                        title = notification.title?.takeIf { it.isNotBlank() } ?: data["title"].orEmpty(),
+                        text = notification.body?.takeIf { it.isNotBlank() } ?: data["body"].orEmpty(),
+                        name = data["name"],
+                        dedupeKey = data["tx_id"]?.takeIf { it.isNotBlank() } ?: data["dedup"]?.takeIf { it.isNotBlank() },
+                    )
+                }
+                true
+            }
+        }
+        return finished == true
+    }
+
+    /** "Kaspa Is Moving in Your Timed Vault", unless this phone did it. True when it rang. */
+    private suspend fun showVaultSpent(data: Map<String, String>): Boolean {
+        val spentTx = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val spends = com.kachat.app.services.covenants.VaultSpends.prefs(applicationContext)
+        if (spentTx != null && com.kachat.app.services.covenants.VaultSpends.isKnown(spends, spentTx)) return false
+        notificationHelper.showMoneyRules(
+            id = "vault_spent:" + (spentTx ?: data["address"]?.trim()?.lowercase() ?: System.currentTimeMillis().toString()),
+            title = pushText(R.string.s57_moving_title),
+            text = pushText(R.string.s57_moving_body),
+        )
+        return true
     }
 
     /**
@@ -791,14 +839,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     // ([VaultSpends]; owner, 2026-12-31: an alarm for your own sends is one nobody listens to); anything else
                     // always rings. K opens on Covenants, as its own vault notices.
                     "vault_spent" -> {
-                        val spentTx = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-                        val spends = com.kachat.app.services.covenants.VaultSpends.prefs(applicationContext)
-                        if (spentTx == null || !com.kachat.app.services.covenants.VaultSpends.isKnown(spends, spentTx)) {
-                            notificationHelper.showMoneyRules(
-                                id = "vault_spent:" + (spentTx ?: data["address"]?.trim()?.lowercase() ?: System.currentTimeMillis().toString()),
-                                title = pushText(R.string.s57_moving_title),
-                                text = pushText(R.string.s57_moving_body),
-                            )
+                        if (showVaultSpent(data)) {
                             // read now, for the bell and its card (iOS 2d31512f)
                             kotlinx.coroutines.withTimeoutOrNull(HANDLER_BUDGET_MS / 2) { waitingPeriodManagerLazy.get().run() }
                         }

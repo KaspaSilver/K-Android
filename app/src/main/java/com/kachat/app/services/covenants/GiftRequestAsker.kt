@@ -413,6 +413,7 @@ class GiftRequestAsker @Inject constructor(
                 Pending(
                     account = me, owner = request.link.address, message = request.message, since = since, sentId = id,
                     tried = ours.map { it.lowercase() }.distinct(),
+                    potVersion = pot.version,
                 ),
                 me,
             )

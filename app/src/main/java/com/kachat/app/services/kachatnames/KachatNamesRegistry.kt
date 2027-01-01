@@ -229,50 +229,6 @@ class KachatNamesRegistry @Inject constructor(
 
     private fun bump() = _revision.update { it + 1 }
 
-    init {
-        // the display rules (ContactEntity.displayName, ContactAvatar) reach the cache through
-        // the companion, from code Hilt does not inject (built at startup on testnet, see
-        // KaChatApplication)
-        instance = this
-        // the other network's manifest dropped by the service: what was read from it goes too
-        // (iOS ef6b21e)
-        service.onNetworkSwitched = { reset() }
-        // The identities cached on the last run, off the main thread. None of them was asked in
-        // this run, so each is shown at once and re-fetched on first use (iOS 5e408f7).
-        // Filed under whatever was looked up meanwhile (those are newer); a clear before they land keeps them out, and a
-        // save asked for before then is made once they have (iOS 1c54aa68 `loadSavedIdentities`, audit 2026-12-10-4 L7).
-        identitiesReadJob = scope.launch {
-            val stored = loadIdentities()
-            val persistNow = synchronized(identityLock) {
-                if (identitiesLoaded) return@launch
-                identitiesLoaded = true
-                if (stored.isNotEmpty()) {
-                    stored.forEach { (k, v) -> identityStoredAt.putIfAbsent(k, v.second) }
-                    identities = stored.mapValues { it.value.first } + identities
-                    trimIdentitiesInMemory()
-                }
-                identitiesPersistWanted.also { identitiesPersistWanted = false }
-            }
-            if (persistNow) {
-                persistIdentities()
-            } else if (stored.isNotEmpty()) {
-                com.kachat.app.services.KnownKachatNames.write(context, knownIdentityNames(com.kachat.app.services.KnownKachatNames.LIMIT))
-            }
-        }
-        // The connection is back: what failed without it is asked again now, and an indexer
-        // dropped for the chain while offline is checked again on the next prepare.
-        scope.launch {
-            var seen = com.kachat.app.services.NetworkReturn.returns.value
-            com.kachat.app.services.NetworkReturn.returns.collect { n ->
-                if (n == seen) return@collect
-                seen = n
-                indexerRetryNotBefore = null
-                identityRetryJob?.cancel()
-                retryFailedIdentities()
-            }
-        }
-    }
-
     // Setup
 
     /** The verified manifest, with the source picked and the walker's cache loaded. */
@@ -1865,6 +1821,51 @@ class KachatNamesRegistry @Inject constructor(
     private var identityBatchScheduled = false
     private val identityBatchLock = Any()
 
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        // the display rules (ContactEntity.displayName, ContactAvatar) reach the cache through
+        // the companion, from code Hilt does not inject (built at startup on testnet, see
+        // KaChatApplication)
+        instance = this
+        // the other network's manifest dropped by the service: what was read from it goes too
+        // (iOS ef6b21e)
+        service.onNetworkSwitched = { reset() }
+        // The identities cached on the last run, off the main thread. None of them was asked in
+        // this run, so each is shown at once and re-fetched on first use (iOS 5e408f7).
+        // Filed under whatever was looked up meanwhile (those are newer); a clear before they land keeps them out, and a
+        // save asked for before then is made once they have (iOS 1c54aa68 `loadSavedIdentities`, audit 2026-12-10-4 L7).
+        identitiesReadJob = scope.launch {
+            val stored = loadIdentities()
+            val persistNow = synchronized(identityLock) {
+                if (identitiesLoaded) return@launch
+                identitiesLoaded = true
+                if (stored.isNotEmpty()) {
+                    stored.forEach { (k, v) -> identityStoredAt.putIfAbsent(k, v.second) }
+                    identities = stored.mapValues { it.value.first } + identities
+                    trimIdentitiesInMemory()
+                }
+                identitiesPersistWanted.also { identitiesPersistWanted = false }
+            }
+            if (persistNow) {
+                persistIdentities()
+            } else if (stored.isNotEmpty()) {
+                com.kachat.app.services.KnownKachatNames.write(context, knownIdentityNames(com.kachat.app.services.KnownKachatNames.LIMIT))
+            }
+        }
+        // The connection is back: what failed without it is asked again now, and an indexer
+        // dropped for the chain while offline is checked again on the next prepare.
+        scope.launch {
+            var seen = com.kachat.app.services.NetworkReturn.returns.value
+            com.kachat.app.services.NetworkReturn.returns.collect { n ->
+                if (n == seen) return@collect
+                seen = n
+                indexerRetryNotBefore = null
+                identityRetryJob?.cancel()
+                retryFailedIdentities()
+            }
+        }
+    }
+
     /**
      * Looks up everyone [cachedIdentity] queued in the last moment: one `/identity/batch` request
      * (200 a call), or, where there's no batch (the chain walker, an older indexer), eight at a
@@ -2595,26 +2596,6 @@ class KachatSocialImageResolver @Inject constructor(
      *  that starts lets its avatar show. */
     private var chatAddresses by androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
 
-    init {
-        scope.launch {
-            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-            walletManager.activeAddressFlow
-                .flatMapLatest { wallet ->
-                    if (wallet == null) kotlinx.coroutines.flow.flowOf(emptySet())
-                    else database.get().contactDao().getContacts(wallet).map { rows -> rows.mapTo(HashSet()) { it.id.trim().lowercase() } }
-                }
-                .distinctUntilChanged()
-                .collect { chatAddresses = it }
-        }
-        // Log Out and every switch: the profiles one account opened don't open lookups for the next (iOS 1c54aa68
-        // `forgetOpenedProfiles`, audit 2026-12-10-5 L3)
-        scope.launch {
-            kotlinx.coroutines.flow.combine(walletManager.activeAddressFlow, walletManager.loggedOutFlow) { address, out ->
-                if (out) null else address?.trim()?.lowercase()
-            }.distinctUntilChanged().drop(1).collect { forgetOpenedProfiles() }
-        }
-    }
-
     /** The cache keys of the profile links of everyone whose lookups are allowed ([mayLookUp]): their answers are kept. */
     private fun keptLinks(): Set<String> {
         val addresses = HashSet<String>()
@@ -2689,6 +2670,27 @@ class KachatSocialImageResolver @Inject constructor(
     private val unreachableSources = ConcurrentHashMap<String, SocialSource>()
     private val unreachableCount = ConcurrentHashMap<String, Int>()
     @Volatile private var unreachableRetryJob: kotlinx.coroutines.Job? = null
+
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        scope.launch {
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            walletManager.activeAddressFlow
+                .flatMapLatest { wallet ->
+                    if (wallet == null) kotlinx.coroutines.flow.flowOf(emptySet())
+                    else database.get().contactDao().getContacts(wallet).map { rows -> rows.mapTo(HashSet()) { it.id.trim().lowercase() } }
+                }
+                .distinctUntilChanged()
+                .collect { chatAddresses = it }
+        }
+        // Log Out and every switch: the profiles one account opened don't open lookups for the next (iOS 1c54aa68
+        // `forgetOpenedProfiles`, audit 2026-12-10-5 L3)
+        scope.launch {
+            kotlinx.coroutines.flow.combine(walletManager.activeAddressFlow, walletManager.loggedOutFlow) { address, out ->
+                if (out) null else address?.trim()?.lowercase()
+            }.distinctUntilChanged().drop(1).collect { forgetOpenedProfiles() }
+        }
+    }
 
     init {
         scope.launch {

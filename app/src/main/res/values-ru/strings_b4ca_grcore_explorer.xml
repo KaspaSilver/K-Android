@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Запрос подарка</string>
+    <string name="grcoreb4_ex_gift_requests">Запросы подарков</string>
+    <string name="grcoreb4_ex_gift_request_about">Новичок попросил подарок через фонд запросов, который оплатил комиссию сети. Заметка запечатана для владельца фонда; остальное в фонде остаётся.</string>
+    <string name="grcoreb4_ex_taken_out">Забрано из фонда запросов</string>
+    <string name="grcoreb4_ex_taken_out_plural">Забрано из фондов запросов</string>
+    <string name="grcoreb4_ex_taken_out_about">Владелец фонда запросов забрал из него Kaspa. Это может сделать только он.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Permintaan Hadiah</string>
+    <string name="grcoreb4_ex_gift_requests">Permintaan Hadiah</string>
+    <string name="grcoreb4_ex_gift_request_about">Orang baru meminta hadiah lewat kantong permintaan, yang membayar biaya jaringan. Catatannya disegel untuk pemilik kantong; sisa kantong tetap di dalamnya.</string>
+    <string name="grcoreb4_ex_taken_out">Diambil dari Kantong Permintaan</string>
+    <string name="grcoreb4_ex_taken_out_plural">Diambil dari Kantong Permintaan</string>
+    <string name="grcoreb4_ex_taken_out_about">Pemilik kantong permintaan mengambil Kaspa-nya. Hanya mereka yang bisa.</string>
+</resources>

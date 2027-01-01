@@ -2761,9 +2761,7 @@ fun ColdStorageTxHistoryScreen(
     val addressRow = remember(addresses, address, resolvedRow) {
         addresses.firstOrNull { it.address == address } ?: resolvedRow?.takeIf { it.address == address }
     }
-    val displayName = addressRow?.label?.takeIf { it.isNotBlank() }
-        ?: addressRow?.let { tr(R.string.kp_address_lld_64ab3, it.index) }
-        ?: address
+    val displayName = addressRow?.displayLabel ?: address
     // Live balance for this address: the UTXO set when this screen has one, the account row's
     // balance otherwise.
     //

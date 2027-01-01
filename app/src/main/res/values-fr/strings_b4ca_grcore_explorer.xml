@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Demande de cadeau</string>
+    <string name="grcoreb4_ex_gift_requests">Demandes de cadeau</string>
+    <string name="grcoreb4_ex_gift_request_about">Un nouveau a demandé un cadeau via une cagnotte de demandes, qui a payé les frais de réseau. La note est scellée pour le propriétaire de la cagnotte ; le reste de la cagnotte y reste.</string>
+    <string name="grcoreb4_ex_taken_out">Retiré d\'une cagnotte de demandes</string>
+    <string name="grcoreb4_ex_taken_out_plural">Retiré des cagnottes de demandes</string>
+    <string name="grcoreb4_ex_taken_out_about">Le propriétaire d\'une cagnotte de demandes a retiré son Kaspa. Lui seul peut le faire.</string>
+</resources>

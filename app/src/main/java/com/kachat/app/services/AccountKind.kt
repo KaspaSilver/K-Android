@@ -167,6 +167,14 @@ object ChatOnly {
     internal fun follow(kind: AccountKind) {
         _on.value = kind == AccountKind.CHAT_ONLY
     }
+
+    /** What a chat's + can send: the Chatting Address and every spending address, or the Chatting Address alone when that's all
+     *  the account has (iOS `lookUpKaspaTotal`). Null while what counts isn't read yet. */
+    fun sendable(chatting: Long?, spending: Long?, chatOnly: Boolean = isOn): Long? = when {
+        chatting == null -> null
+        chatOnly -> chatting
+        else -> spending?.let { chatting + it }
+    }
 }
 
 /**

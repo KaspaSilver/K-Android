@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_unread_n">%1$d non letti</string>
+    <string name="s57_newest_message">Vai al messaggio più recente</string>
+</resources>

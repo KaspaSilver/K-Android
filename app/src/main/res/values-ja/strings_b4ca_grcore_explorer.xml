@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">ギフトリクエスト</string>
+    <string name="grcoreb4_ex_gift_requests">ギフトリクエスト</string>
+    <string name="grcoreb4_ex_gift_request_about">新しい人がリクエストポット経由でギフトをリクエストし、ポットがネットワーク手数料を支払いました。メモはポットの所有者宛てに封印されており、ポットの残りはそのまま残ります。</string>
+    <string name="grcoreb4_ex_taken_out">リクエストポットから取り出し済み</string>
+    <string name="grcoreb4_ex_taken_out_plural">リクエストポットから取り出し済み</string>
+    <string name="grcoreb4_ex_taken_out_about">リクエストポットの所有者がKaspaを取り出しました。取り出せるのは所有者だけです。</string>
+</resources>

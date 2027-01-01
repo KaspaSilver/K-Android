@@ -2410,7 +2410,8 @@ class InheritanceManager @Inject constructor(
         val others = ArrayList<Reminder>()
         // not read yet, or no node answered: theirs stay as they are (audit 2026-12-16 I11)
         val unread = ArrayList<String>()
-        for (id in vaults) {
+        // as read for [account]: [vaults] looks again at who is signed in
+        for (id in saved.vaults.map { InheritanceID(it) }.filter { it.isValid }.sorted()) {
             val now = _held.value[id]
             if (now == null) {
                 unread.add("${id.raw}-")
@@ -2461,6 +2462,8 @@ class InheritanceManager @Inject constructor(
         // theirs never push out the owner's own: anyone can leave somebody vaults (audit 2026-12-17 I3)
         fun nearest(some: List<Reminder>, most: Int) = some.filter { it.at > soon }.sortedBy { it.at }.take(most)
         val next = if (isOn) nearest(all, 12) + nearest(others, 4) else emptyList()
+        // another account since: theirs to stay as they are
+        if (this.account != account) return
         val name = accountName()
         val signature = (listOf(name.orEmpty()) + next.map { "${it.id}@${it.at / 1000}${it.body}" } + (if (isOn) unread else emptyList())).joinToString("|")
         if (signature == remindedFor) return

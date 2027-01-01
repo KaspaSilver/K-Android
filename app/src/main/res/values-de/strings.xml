@@ -123,7 +123,6 @@
     <string name="save">Speichern</string>
     <string name="saved_accounts">Gespeicherte Konten</string>
     <string name="scan_qr_code">QR-Code scannen</string>
-    <string name="scroll_to_latest">Zum neuesten scrollen</string>
     <string name="search_chats">Chats durchsuchen</string>
     <string name="security_warning">Sicherheitswarnung</string>
     <string name="seed_phrase">12 oder 24 Wörter</string>

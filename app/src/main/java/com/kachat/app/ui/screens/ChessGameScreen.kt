@@ -274,7 +274,8 @@ fun ChessGameScreen(
 
     // While my clock runs: saves the thinking time every 5 s and stops at zero, sleeping until
     // then rather than ticking. Untimed games never have one running.
-    val clockRunning = isTimed && isMyTurn && isResumed && myClockPositive
+    // Not before this turn's saved time is read: it would start over from none used.
+    val clockRunning = isTimed && isMyTurn && isResumed && myClockPositive && thinkingBanked.first == moveCount
     LaunchedEffect(clockRunning, moveCount, gameId) {
         if (!clockRunning) return@LaunchedEffect
         val turn = moveCount

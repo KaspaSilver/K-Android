@@ -3510,7 +3510,7 @@ class ChatViewModel @Inject constructor(
                 if (_groupPendingPhotoUri.value != uri) return@launch
                 _groupPendingPhotoUri.value = null
                 _groupPendingGifUri.value = null
-                groupPhotoTierPrep.clear()
+                groupPhotoTierPrep.clear(uri)
                 val reply = takeGroupReply(groupId)
                 try {
                     groupRepository.sendGroupImage(
@@ -3531,7 +3531,7 @@ class ChatViewModel @Inject constructor(
                 // The chosen tier's photo; bigger than one transaction, it goes as a multi-part
                 // photo (GroupRepository.sendGroupImage).
                 val bytes = groupPhotoTierPrep.dataFor(uri, tier)
-                groupPhotoTierPrep.clear()
+                groupPhotoTierPrep.clear(uri)
                 groupRepository.sendGroupImage(bytes, groupId, fileName = "photo.jpg", mimeType = "image/jpeg", owner = owner, feeRateOverride = photoFeeRate) { groupMediaPayload(it, reply, bytes) }
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error sending group photo message", e)
@@ -3571,7 +3571,7 @@ class ChatViewModel @Inject constructor(
                 if (_pendingPhotoUri.value != uri) return@launch
                 _pendingPhotoUri.value = null
                 _pendingGifUri.value = null
-                photoTierPrep.clear()
+                photoTierPrep.clear(uri)
                 sendImageAwait(contactId, bytes, sendFailureAlert(contactId), gif = true, replyTo = takeReply(contactId), owner = owner, feeRate = photoFeeRate)
             }
             return
@@ -3582,7 +3582,7 @@ class ChatViewModel @Inject constructor(
             try {
                 // On chain, the chosen tier's photo: compressed already for the sheet, else now.
                 val bytes = photoTierPrep.dataFor(uri, tier)
-                photoTierPrep.clear()
+                photoTierPrep.clear(uri)
                 sendImageAwait(contactId, bytes, sendFailureAlert(contactId), replyTo = reply, owner = owner, feeRate = photoFeeRate)
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error preparing photo message", e)

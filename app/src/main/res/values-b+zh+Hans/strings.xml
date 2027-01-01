@@ -123,7 +123,6 @@
     <string name="save">保存</string>
     <string name="saved_accounts">已保存账户</string>
     <string name="scan_qr_code">扫描 QR 码</string>
-    <string name="scroll_to_latest">滚动到最新</string>
     <string name="search_chats">搜索聊天</string>
     <string name="security_warning">安全警告</string>
     <string name="seed_phrase">12 或 24 个单词</string>

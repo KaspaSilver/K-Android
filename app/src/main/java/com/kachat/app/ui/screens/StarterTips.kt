@@ -77,6 +77,17 @@ object StarterTipsRules {
      *  must not use up the day (iOS 1c54aa68 `markShownOnceUp`, audit 2026-12-10 L1). */
     const val SHOWN_CHECK_MS: Long = 400L
 
+    const val PREFS = "kachat_starter_tips"
+
+    /** Delete Account: nothing of [wallet]'s tips stays (iOS `WalletManager.deleteWallet`). */
+    fun removeAllFor(context: Context, wallet: String) {
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (tip in StarterTip.entries) {
+            editor.remove(neverKey(tip, wallet)).remove(shownKey(tip, wallet)).remove(settledKey(tip, wallet))
+        }
+        editor.apply()
+    }
+
     fun neverKey(tip: StarterTip, wallet: String) = "kachat_tip_never_${tip.raw}_${wallet.lowercase()}"
     fun shownKey(tip: StarterTip, wallet: String) = "kachat_tip_shown_${tip.raw}_${wallet.lowercase()}"
     /** The account has what the tip is for (a username, a public chat): it never shows again (iOS 1c54aa68, audit
@@ -193,7 +204,7 @@ class StarterTipsViewModel @Inject constructor(
     private val names: KachatExpiredNamesModel,
     private val rooms: BroadcastRepository,
 ) : ViewModel() {
-    private val prefs get() = context.getSharedPreferences("kachat_starter_tips", Context.MODE_PRIVATE)
+    private val prefs get() = context.getSharedPreferences(StarterTipsRules.PREFS, Context.MODE_PRIVATE)
 
     /** The signed-in account, lowercased; none while logged out. */
     fun wallet(): String? =

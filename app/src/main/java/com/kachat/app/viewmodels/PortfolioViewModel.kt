@@ -127,14 +127,14 @@ class PortfolioViewModel @Inject constructor(
     private fun alternateUnitCode(): String {
         val pair = _chartPair.value
         return if (pair == com.kachat.app.services.ChartPair.BITCOIN) {
-            if (currency.value == "btc") "usd" else "btc"
+            if (currencyNow == "btc") "usd" else "btc"
         } else {
             pair.code
         }
     }
 
     /** The unit the chart is counting in right now - the app currency unless it is flipped. */
-    fun chartUnitCode(): String = if (_chartFlipped.value) alternateUnitCode() else currency.value
+    fun chartUnitCode(): String = if (_chartFlipped.value) alternateUnitCode() else currencyNow
 
     fun flipChart() {
         if (_chartFlipped.value) {
@@ -220,10 +220,10 @@ class PortfolioViewModel @Inject constructor(
             val haveSeries = alternateHistoryCache[key] != null && AlternateChartCache.isFresh(key)
             val kas = async {
                 if (haveSeries) null
-                else priceHistoryCache[base]?.takeIf { currency.value == "usd" } ?: repository.getPriceHistory(base, "usd")
+                else priceHistoryCache[base]?.takeIf { currencyNow == "usd" } ?: repository.getPriceHistory(base, "usd")
             }
             val pairHistory = async { marketPairs.history(pair, base) }
-            val spot = async { if (currency.value == "usd") currentPriceUsd.value else repository.getCurrentPriceUsd("usd")?.price }
+            val spot = async { if (currencyNow == "usd") currentPriceUsd.value else repository.getCurrentPriceUsd("usd")?.price }
             val pairAnswer = pairHistory.await()
             val spotNow = spot.await()
             coroutineContext.ensureActive()
@@ -462,6 +462,11 @@ class PortfolioViewModel @Inject constructor(
     val currency: StateFlow<String> = settings.currency
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "usd")
 
+    /** The currency as the settings last gave it: [currency]'s own value is "usd" until a screen reads it, and a price fetched as
+     *  dollars would then stand under another currency's symbol. */
+    @Volatile private var latestCurrency: String? = null
+    private val currencyNow: String get() = latestCurrency ?: currency.value
+
     /** A 7-day price history kept independent of [priceHistory]'s user-selected chart range
      *  (1/7/30d) — the portfolio picker header's "today's change" per-card figures need a stable
      *  window that doesn't shift just because the user toggled the visible chart. Declared before
@@ -527,6 +532,7 @@ class PortfolioViewModel @Inject constructor(
         // numbers on screen mislabeled with a new currency's symbol.
         viewModelScope.launch {
             settings.currency.distinctUntilChanged().collect { code ->
+                latestCurrency = code
                 if (code != lastFetchedCurrency) {
                     // the old currency's 7-day series goes with it (iOS 1e8a5e22, audit 2026-12-06 M1)
                     _sevenDayPriceHistory.value = SevenDaySeries(null, emptyList())
@@ -559,7 +565,7 @@ class PortfolioViewModel @Inject constructor(
      * CoinGecko's keyless tier throttles. A fresh one is left alone.
      */
     fun refreshSpotPriceIfStale() {
-        val currencyCode = currency.value
+        val currencyCode = currencyNow
         val persisted = repository.readPersistedPrice(currencyCode)
         val fresh = persisted != null && _currentPriceUsd.value != null &&
             System.currentTimeMillis() - persisted.fetchedAtMillis < SPOT_PRICE_STALE_MILLIS
@@ -567,7 +573,7 @@ class PortfolioViewModel @Inject constructor(
         viewModelScope.launch {
             val result = repository.getCurrentPriceUsd(currencyCode)
             // A fetch started before a currency switch answers in the old currency (iOS 5848fb0).
-            if (currencyCode != currency.value) return@launch
+            if (currencyCode != currencyNow) return@launch
             if (result != null) {
                 _currentPriceUsd.value = result.price
                 _priceChange24h.value = result.change24hPercent
@@ -614,7 +620,7 @@ class PortfolioViewModel @Inject constructor(
      */
     fun refreshPrice(force: Boolean = true) {
         retryJob?.cancel()
-        val currencyCode = currency.value
+        val currencyCode = currencyNow
         lastFetchedCurrency = currencyCode
         // Paint the last-known price immediately — it's the latest successful fetch for this
         // currency, so it's never worse than what's on screen (and clears a stale currency's
@@ -640,7 +646,7 @@ class PortfolioViewModel @Inject constructor(
             if (!force && priceIsFresh) return@launch
             val result = repository.getCurrentPriceUsd(currencyCode)
             // A fetch started before a currency switch answers in the old currency (iOS 5848fb0).
-            if (currencyCode != currency.value) return@launch
+            if (currencyCode != currencyNow) return@launch
             if (result != null) {
                 _currentPriceUsd.value = result.price
                 _priceChange24h.value = result.change24hPercent
@@ -652,7 +658,7 @@ class PortfolioViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            repository.getMarketStats(currencyCode)?.takeIf { currencyCode == currency.value }?.let { (cap, rank) ->
+            repository.getMarketStats(currencyCode)?.takeIf { currencyCode == currencyNow }?.let { (cap, rank) ->
                 _marketCap.value = cap
                 _marketCapRank.value = rank
             }
@@ -716,7 +722,7 @@ class PortfolioViewModel @Inject constructor(
      * [force] (pull-to-refresh) skips the TTL early-out but still paints the stale copy first.
      */
     private fun fetchSevenDayPriceHistoryForCards(force: Boolean = false) {
-        val currencyCode = currency.value
+        val currencyCode = currencyNow
         // The cards' week comes out of the 90-day base when that is already on hand - one fewer
         // request against a tier that throttles bursts (iOS 39adefe).
         if (!force) {
@@ -755,7 +761,7 @@ class PortfolioViewModel @Inject constructor(
                 if (sevenDayHistoryEpoch != epoch || result.isEmpty()) return@launch
                 repository.persistPriceHistory(result, 7, currencyCode)
                 // a fetch started before a currency switch answers in the old one (iOS 1e8a5e22, audit 2026-12-06 M1)
-                if (currencyCode != currency.value) return@launch
+                if (currencyCode != currencyNow) return@launch
                 _sevenDayPriceHistory.value = SevenDaySeries(currencyCode, result)
             } finally {
                 if (sevenDayHistoryEpoch == epoch) sevenDayHistoryJob = null
@@ -846,7 +852,7 @@ class PortfolioViewModel @Inject constructor(
      * was cached.
      */
     private fun fetchPriceHistory(days: Int, force: Boolean = false) {
-        val currencyCode = currency.value
+        val currencyCode = currencyNow
         val baseDays = baseDaysFor(days)
         if (!force) {
             priceHistoryCache[baseDays]?.let { cached ->
@@ -879,7 +885,7 @@ class PortfolioViewModel @Inject constructor(
                 result = repository.getPriceHistory(baseDays, currencyCode, spotHint = currentPriceUsd.value)
             }
             // A fetch started before a currency switch answers in the old currency (iOS 5848fb0).
-            if (currencyCode != currency.value) return@launch
+            if (currencyCode != currencyNow) return@launch
             val networkFailed = result.isEmpty()
             if (result.isNotEmpty()) {
                 repository.persistPriceHistory(result, baseDays, currencyCode)
@@ -958,7 +964,7 @@ class PortfolioViewModel @Inject constructor(
      * it, so the sheet asks for the price ON THAT DAY.
      */
     suspend fun historicalPrice(timestampMillis: Long): Double? =
-        repository.getHistoricalPrice(timestampMillis, currency.value)
+        repository.getHistoricalPrice(timestampMillis, currencyNow)
 
     fun updateTransaction(
         id: String, type: String, amountKas: Double, fiatValue: Double, timestampMillis: Long, notes: String? = null,
@@ -1002,7 +1008,7 @@ class PortfolioViewModel @Inject constructor(
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
                     repository.exportCsv(
                         rows, PortfolioRepository.exportBaseName(name), portfolioName = name.orEmpty(),
-                        appCurrencyCode = currency.value,
+                        appCurrencyCode = currencyNow,
                     )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1041,7 +1047,7 @@ class PortfolioViewModel @Inject constructor(
             // off the main thread: a long history is thousands of rows (audit 2026-12-04 L18)
             Result.success(
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    repository.importAddress(address, currency.value, onProgress)
+                    repository.importAddress(address, currencyNow, onProgress)
                 }
             )
         } catch (e: Exception) {

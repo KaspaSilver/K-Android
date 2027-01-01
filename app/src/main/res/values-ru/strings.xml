@@ -123,7 +123,6 @@
     <string name="save">Сохранить</string>
     <string name="saved_accounts">Сохраненные аккаунты</string>
     <string name="scan_qr_code">Сканировать QR-код</string>
-    <string name="scroll_to_latest">Прокрутить к последнему</string>
     <string name="search_chats">Поиск чатов</string>
     <string name="security_warning">Предупреждение безопасности</string>
     <string name="seed_phrase">12 или 24 слова</string>

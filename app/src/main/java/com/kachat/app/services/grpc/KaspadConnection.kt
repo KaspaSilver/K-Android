@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -500,7 +501,8 @@ class KaspadConnection internal constructor(
         val stub = this.stub ?: return
         streamJob = scope.launch {
             try {
-                stub.messageStream(outbound.receiveAsFlow()).collect { response -> handleIncoming(response) }
+                // Only what somebody still waits for, as iOS writes to the stream of the moment.
+                stub.messageStream(outbound.receiveAsFlow().filter { pending.containsKey(it.id) }).collect { response -> handleIncoming(response) }
                 // The node ended the stream cleanly (an OK status): no answer can come on it any
                 // more, so the requests on it fail now, as on an error, rather than wait out their
                 // timeouts and count as node failures (iOS 5d9bb760, audit 2026-12-01 L22). An

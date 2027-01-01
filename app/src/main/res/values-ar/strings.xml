@@ -123,7 +123,6 @@
     <string name="save">حفظ</string>
     <string name="saved_accounts">الحسابات المحفوظة</string>
     <string name="scan_qr_code">مسح رمز QR</string>
-    <string name="scroll_to_latest">التمرير إلى الأحدث</string>
     <string name="search_chats">البحث في المحادثات</string>
     <string name="security_warning">تحذير أمني</string>
     <string name="seed_phrase">12 أو 24 كلمة</string>

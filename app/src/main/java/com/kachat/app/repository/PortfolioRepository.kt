@@ -1228,6 +1228,8 @@ class PortfolioRepository @Inject constructor(
      * unrelated ledgers share a timestamp.
      */
     suspend fun importCsv(uri: Uri): CsvImportResult {
+        // whose ledger this is, throughout: a switch meanwhile changes nothing of it
+        val walletAddress = walletManager.getAddress()
         // With every portfolio deleted, an import still makes one: an untouched "Portfolio 1" a
         // named CSV then renames (iOS 5213b7a2 `ensureActivePortfolio`).
         val activePortfolioId = currentPortfolioId() ?: portfolioManager.seedDefaultPortfolioIfEmpty()
@@ -1236,6 +1238,7 @@ class PortfolioRepository @Inject constructor(
         val content = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
         } ?: return CsvImportResult()
+        if (walletManager.activeAddressFlow.value != walletAddress) return CsvImportResult()
         // Whole records, not lines: a note can hold line breaks, which the export writes inside
         // its quotes. Splitting the file on every newline first cut such a row in two (iOS 98f5009).
         val records = parseCsvRecords(content).toMutableList()
@@ -1257,8 +1260,6 @@ class PortfolioRepository @Inject constructor(
         fun rowCurrency(fields: List<String>): String =
             currencyColumnIndex?.let { fields.getOrNull(it) }?.let { com.kachat.app.services.PortfolioCurrencies.knownCode(it) }
                 ?: fileCurrency
-
-        val walletAddress = walletManager.getAddress()
 
         // Per named portfolio, where its rows go; resolved once per name.
         val targetByName = HashMap<String, String>()
@@ -1291,7 +1292,8 @@ class PortfolioRepository @Inject constructor(
         }
         val replaced = HashSet<String>()
 
-        var imported = 0
+        // saved together at the end: all of the file or none of it
+        val rows = ArrayList<PortfolioTransactionEntity>()
         val targets = mutableListOf<String>()
         for (fields in records) {
             if (fields.size < 6) continue
@@ -1343,15 +1345,21 @@ class PortfolioRepository @Inject constructor(
             if (match != null) {
                 replaced += match.id
                 // the row keeps its own time (and source), to the millisecond
-                updateTransaction(
-                    match.id, type, amountSompi, fiatValue, match.timestampMillis, notes, currency = currency,
-                    sourceAddress = fileSourceAddress, sourceTxId = fileSourceTxId,
+                rows.add(
+                    match.copy(
+                        type = type,
+                        amountSompi = amountSompi,
+                        fiatValue = fiatValue,
+                        notes = if (fiatValue > 0 && isPricePending(notes)) settledNote(notes) else notes,
+                        sourceAddress = match.sourceAddress ?: fileSourceAddress,
+                        sourceTxId = match.sourceTxId ?: fileSourceTxId,
+                        fiatCurrency = currency,
+                    )
                 )
             } else {
-                val newId = UUID.randomUUID().toString()
-                ledgerStore.saveTransaction(
+                rows.add(
                     PortfolioTransactionEntity(
-                        id = newId,
+                        id = UUID.randomUUID().toString(),
                         walletAddress = walletAddress,
                         portfolioId = portfolioId,
                         type = type,
@@ -1365,9 +1373,11 @@ class PortfolioRepository @Inject constructor(
                     )
                 )
             }
-            imported++
         }
-        if (imported > 0) {
+        // refused by the database: nothing was kept, and the ledger says so
+        if (!ledgerStore.saveTransactions(rows)) return CsvImportResult()
+        val imported = rows.size
+        if (imported > 0 && walletManager.activeAddressFlow.value == walletAddress) {
             // A re-imported export can carry rows whose price was still loading when it was
             // written, and a CSV row has no on-chain source - price them by their date like any
             // other (iOS 98f5009).
@@ -1404,6 +1414,8 @@ class PortfolioRepository @Inject constructor(
             portfolioManager.renamePortfolio(only.id, name)
             return only.id
         }
+        // signed in as someone else by now: made there, it would be theirs. Its rows go to the active one instead.
+        if (walletManager.activeAddressFlow.value != walletAddress) return null
         return portfolioManager.addPortfolio(name, makeActive = false)?.id
     }
 

@@ -1,5 +1,6 @@
 package com.kachat.app.viewmodels
 
+import kotlinx.coroutines.async
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -214,6 +215,18 @@ class TokenViewModel @Inject constructor(
         amount: Long? = null,
         chatContact: String? = null,
         token: WalletToken = WalletToken.KUSDT,
+        // it and what's recorded of it outlive the screen that asked (iOS: a Task of its own): a send cut off halfway may be out
+        // already, with nothing here to say so
+    ): SendOutcome = viewModelScope.async { sendNow(reviewed, outcomeUnknown, fromId, recipient, amount, chatContact, token) }.await()
+
+    private suspend fun sendNow(
+        reviewed: KusdtTransfer.Prepared,
+        outcomeUnknown: Boolean,
+        fromId: String?,
+        recipient: String?,
+        amount: Long?,
+        chatContact: String?,
+        token: WalletToken,
     ): SendOutcome {
         var prepared = reviewed
         val isCombine = reviewed.recipient.equals(reviewed.holding.address, ignoreCase = true) && fromId == null

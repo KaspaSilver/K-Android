@@ -93,6 +93,11 @@ class PhotoTierPrep(
     private fun readBytes(photo: Uri): ByteArray =
         context.contentResolver.openInputStream(photo)?.use { it.readBytes() } ?: throw IllegalStateException("Could not read image")
 
+    /** [photo] was sent: nothing of it is kept. One picked meanwhile keeps its own. */
+    fun clear(photo: Uri) {
+        if (uri == null || uri == photo) clear()
+    }
+
     fun clear() {
         job?.cancel()
         job = null

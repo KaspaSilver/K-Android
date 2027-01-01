@@ -274,6 +274,10 @@ class ColdStorageViewModel @Inject constructor(
     // account now starts from an empty list.
     private var loadedAccountId: String? = null
 
+    /** Another Cold Storage account was opened while something of [accountId]'s was read: its rows are on screen now, never these
+     *  (iOS `loadToken`). */
+    private fun isLeft(accountId: String): Boolean = loadedAccountId.let { it != null && it != accountId }
+
     private fun resetAddressesIfAccountChanged(accountId: String) {
         if (loadedAccountId != accountId) {
             _addresses.value = emptyList()
@@ -360,6 +364,10 @@ class ColdStorageViewModel @Inject constructor(
                 // The quantum addresses added by scan are read in the same round trip (iOS 961fc05a).
                 val quantum = coldStorageManager.currentQuantumAddresses(accountId)
                 val balances = addressDiscovery.fetchBalances(derived.map { it.second } + quantum.map { it.address })
+                if (isLeft(accountId)) {
+                    onResult(ColdStorageAddressDiscovery.BALANCES_UNAVAILABLE)
+                    return@launch
+                }
                 if (balances == null) {
                     // Nothing could be checked live. Keep whatever is painted (snapshot or
                     // previous rows) — a stale list beats a blank screen claiming no addresses.
@@ -429,6 +437,10 @@ class ColdStorageViewModel @Inject constructor(
                         coldStorageManager.ensureMaxDerivedIndexAtLeast(accountId, usedMax)
                         _accounts.value = coldStorageManager.getAccounts()
                     }
+                    if (isLeft(accountId)) {
+                        onResult(if (balancesUnavailable) ColdStorageAddressDiscovery.BALANCES_UNAVAILABLE else beyond.size)
+                        return@launch
+                    }
                     val beforeMerge = _addresses.value.associateBy { it.index }
                     _addresses.value = (
                         _addresses.value.filterNot { row -> beyond.any { it.index == row.index } } +
@@ -457,6 +469,10 @@ class ColdStorageViewModel @Inject constructor(
                             }
                         ).sortedByDescending { it.index }
                 }
+                if (isLeft(accountId)) {
+                    onResult(if (balancesUnavailable) ColdStorageAddressDiscovery.BALANCES_UNAVAILABLE else beyond.size)
+                    return@launch
+                }
                 loaded = _addresses.value
                 // The number of MATCHES, not the growth in list size. Reporting growth meant a
                 // rescan of an account whose addresses were already listed said "found none" -
@@ -483,6 +499,7 @@ class ColdStorageViewModel @Inject constructor(
             for (row in rows) {
                 if (row.balanceSompi > 0L || row.hasHistory) continue
                 val used = addressDiscovery.hasHistory(row.address)
+                if (isLeft(accountId)) return@launch
                 if (used == null) {
                     failed += row.address
                     continue
@@ -491,10 +508,10 @@ class ColdStorageViewModel @Inject constructor(
                     _addresses.value = _addresses.value.map { if (it.index == row.index) it.copy(hasHistory = true) else it }
                 }
             }
-            if (loadedAccountId == accountId) {
-                unknownUsedAddresses = failed
-                lastFullLoadMs[accountId] = System.currentTimeMillis()
-            }
+            // another account's rows never become this one's snapshot
+            if (loadedAccountId != accountId) return@launch
+            unknownUsedAddresses = failed
+            lastFullLoadMs[accountId] = System.currentTimeMillis()
             try { coldStorageManager.setAddressSnapshot(accountId, gson.toJson(_addresses.value)) } catch (e: Exception) { /* best-effort */ }
         }
     }
@@ -852,6 +869,7 @@ class ColdStorageViewModel @Inject constructor(
         viewModelScope.launch {
             val rootKey = rootKeyFor(accountId) ?: return@launch
             addressDiscovery.checkAddress(rootKey, chain = 0, index = index)?.let { d ->
+                if (isLeft(accountId)) return@launch
                 _addresses.value = _addresses.value.map {
                     if (it.index == index) it.copy(balanceSompi = d.balanceSompi, hasHistory = d.hasHistory, liveChecked = true, balanceUnknown = false) else it
                 }
@@ -903,14 +921,14 @@ class ColdStorageViewModel @Inject constructor(
             viewModelScope.launch {
                 val balance = addressDiscovery.fetchBalances(listOf(address))?.get(address)
                 if (balance == null || balance > 0) {
-                    if (balance != null) {
+                    if (balance != null && !isLeft(accountId)) {
                         _addresses.value = _addresses.value.map { if (it.index == index) it.copy(balanceSompi = balance, liveChecked = true, balanceUnknown = false) else it }
                     }
                     onResult(false)
                     return@launch
                 }
                 coldStorageManager.setAddressHidden(accountId, index, true)
-                _addresses.value = _addresses.value.map { if (it.index == index) it.copy(hidden = true, liveChecked = true, balanceUnknown = false) else it }
+                if (!isLeft(accountId)) _addresses.value = _addresses.value.map { if (it.index == index) it.copy(hidden = true, liveChecked = true, balanceUnknown = false) else it }
                 onResult(true)
             }
             return
@@ -927,7 +945,7 @@ class ColdStorageViewModel @Inject constructor(
                 return@launch
             }
             if (discovered.balanceSompi > 0) {
-                if (row != null) {
+                if (row != null && !isLeft(accountId)) {
                     _addresses.value = _addresses.value.map {
                         if (it.index == index) it.copy(balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true, balanceUnknown = false) else it
                     }
@@ -936,7 +954,7 @@ class ColdStorageViewModel @Inject constructor(
                 return@launch
             }
             coldStorageManager.setAddressHidden(accountId, index, true)
-            _addresses.value = _addresses.value.map {
+            if (!isLeft(accountId)) _addresses.value = _addresses.value.map {
                 if (it.index == index) it.copy(hidden = true, balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true, balanceUnknown = false) else it
             }
             onResult(true)
@@ -996,7 +1014,7 @@ class ColdStorageViewModel @Inject constructor(
                 onResult(nextIndex)
                 val rootKey = rootKeyFor(accountId)
                 val discovered = rootKey?.let { addressDiscovery.checkAddress(it, chain = 0, index = nextIndex) }
-                if (discovered != null) {
+                if (discovered != null && !isLeft(accountId)) {
                     _addresses.value = _addresses.value.map {
                         if (it.index == nextIndex) {
                             it.copy(balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true, balanceUnknown = false)

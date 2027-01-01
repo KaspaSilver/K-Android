@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
@@ -799,18 +798,7 @@ fun GroupChatThreadScreen(
     // keeps the chat pinned to its bottom (iOS aa26c35).
     KeepChatPinnedWhileRowsGrow(listState)
 
-    // Same deliberate-scroll-away detection as ChatThreadScreen's showScrollToBottom in
-    // Screens.kt: not canScrollForward (which flips for a frame whenever the viewport merely
-    // shrinks), and with the same 1-item tolerance for transient resizes.
-    // The newest list size as state: a plain `messages` read here would stay the first (empty)
-    // list forever, and the button would never show (as BroadcastScreens' room).
-    val latestLastIndex by rememberUpdatedState(messages.lastIndex)
-    val showScrollToBottom by remember {
-        derivedStateOf {
-            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-            lastVisibleIndex != null && lastVisibleIndex < latestLastIndex - 1
-        }
-    }
+    val showScrollToBottom = com.kachat.app.ui.components.newestIsOffScreen(listState, messages.lastIndex)
 
     Scaffold(
         containerColor = LocalAppColors.current.background,
@@ -1334,14 +1322,15 @@ fun GroupChatThreadScreen(
                                 com.kachat.app.util.MessageEdit.isEditable(message.content)) {
                                 {
                                     chatViewModel.startGroupEditing(message, draftState.value.text)
-                                    // Mentions read as names while editing, exactly as they are
-                                    // typed - encodeUsernames puts the wire form back on send.
+                                    // Mentions read as usernames while editing, exactly as they are
+                                    // typed - encodeUsernames puts the wire form back on send. Never
+                                    // the name you gave them: it would go out to the group as text.
+                                    // One with no username keeps its address, and stays a mention.
                                     draft = TextFieldValue(
                                         GroupMentionCodec.decodeForDisplay(
                                             com.kachat.app.util.MessageEdit.unwrappedText(message.content),
                                             groupMembers,
-                                            resolveDisplayName
-                                        )
+                                        ) { com.kachat.app.util.UsernameMention.handle(it).orEmpty() }
                                     ).let { TextFieldValue(it.text, TextRange(it.text.length)) }
                                 }
                             } else null,
@@ -1477,23 +1466,11 @@ fun GroupChatThreadScreen(
             // needed here for the same reason: arrivals no longer force-scroll the viewport.
             // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
             if (activeReply == null && showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
-                IconButton(
-                    onClick = {
-                        coroutineScope.launch { listState.animateScrollToItem(messages.size - 1) }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        // Above the composer the list runs under.
-                        .padding(bottom = padding.calculateBottomPadding())
-                        .padding(16.dp)
-                        .size(44.dp)
-                        .background(LocalAppColors.current.surface, CircleShape)
+                com.kachat.app.ui.components.NewestMessageButton(
+                    // Above the composer the list runs under.
+                    Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = padding.calculateBottomPadding() + 12.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.scroll_to_latest),
-                        tint = LocalAppColors.current.textPrimary
-                    )
+                    coroutineScope.launch { listState.animateScrollToItem(messages.size - 1) }
                 }
             }
 

@@ -146,11 +146,6 @@ class GiftRequestManager @Inject constructor(
     /** One spend of the pot's coins at a time: the re-split ([keepCoins]) and Take Out (audit 2026-12-07 L6). */
     private val spendGate = PotSpendGate(isMerging)
 
-    init {
-        // Log Out, a switch and Delete Account: nothing of the account left stays in memory (iOS `reset` on Log Out)
-        scope.launch { walletManager.signedInAddressFlow.collect { load() } }
-    }
-
     private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
 
     // The account they belong to
@@ -183,6 +178,12 @@ class GiftRequestManager @Inject constructor(
      *  [lock]; insertion order is age. */
     private var unopenableOwner: String? = null
     private val unopenable = LinkedHashSet<String>()
+
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        // Log Out, a switch and Delete Account: nothing of the account left stays in memory (iOS `reset` on Log Out)
+        scope.launch { walletManager.signedInAddressFlow.collect { load() } }
+    }
 
     /** Called with the lock held. */
     private fun noteUnopenable(id: String) {

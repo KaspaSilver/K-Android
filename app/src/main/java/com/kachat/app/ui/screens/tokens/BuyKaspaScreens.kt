@@ -971,6 +971,7 @@ internal fun permitEndsShowDate(deadlineMs: Long, nowMs: Long, zone: java.util.T
  */
 @Composable
 internal fun CardBuySignSheet(request: PermitRequest, onAnswer: (Boolean) -> Unit) {
+    com.kachat.app.ui.screens.OverlayTouchGuard()
     val colors = LocalAppColors.current
     val context = LocalContext.current
     BackHandler { onAnswer(false) }

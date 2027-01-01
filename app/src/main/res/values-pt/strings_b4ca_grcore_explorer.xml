@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Pedido de presente</string>
+    <string name="grcoreb4_ex_gift_requests">Pedidos de presente</string>
+    <string name="grcoreb4_ex_gift_request_about">Alguém novo pediu um presente por um fundo de pedidos, que pagou a taxa de rede. A nota é lacrada para o dono do fundo; o resto do fundo continua nele.</string>
+    <string name="grcoreb4_ex_taken_out">Tirado de um fundo de pedidos</string>
+    <string name="grcoreb4_ex_taken_out_plural">Tirado de fundos de pedidos</string>
+    <string name="grcoreb4_ex_taken_out_about">O dono de um fundo de pedidos tirou o Kaspa dele. Só ele pode fazer isso.</string>
+</resources>

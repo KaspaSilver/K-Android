@@ -101,6 +101,10 @@ class VoiceNoteComposer(
         if (recording == null || current.elapsedMs < VoiceRecorderService.MIN_RECORDING_DURATION_MS) {
             (recording as? VoiceRecorderService.Recording.SingleFile)?.file?.delete()
             state.value = ChatViewModel.VoiceRecordingState()
+            // long enough to be meant, and nothing came of it: said, as iPhone does
+            if (recording == null && current.elapsedMs >= VoiceRecorderService.MIN_RECORDING_DURATION_MS) {
+                onFailure(com.kachat.app.util.tr(com.kachat.app.R.string.recording_failed_please_try_again))
+            }
             return
         }
         state.value = current.copy(status = ChatViewModel.VoiceRecordingStatus.ENCODING)

@@ -59,6 +59,7 @@ private val WarningOrange = Color(0xFFFF9500)
  */
 @Composable
 fun TrestlyApprovalSheet(request: TrestlyApproval, onAnswer: (Boolean) -> Unit) {
+    com.kachat.app.ui.screens.OverlayTouchGuard()
     val colors = LocalAppColors.current
     var armed by remember(request.id) { mutableStateOf(false) }
     LaunchedEffect(request.id) {

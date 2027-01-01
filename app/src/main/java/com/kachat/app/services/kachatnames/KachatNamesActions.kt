@@ -1734,7 +1734,16 @@ class KachatNamesActions @Inject constructor(
                             service.registryUpgrading.value || _pending.value.none { it.needsDriving }
                         ) break
                         val before = _pending.value
-                        for (p in _pending.value.filter { it.needsDriving }) advance(p)
+                        for (p in _pending.value.filter { it.needsDriving }) {
+                            // one claim's trouble never ends the others', nor its own next try
+                            try {
+                                advance(p)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w("KachatNamesActions", "A claim's step failed, tried again on the next pass", e)
+                            }
+                        }
                         idleTicks = if (_pending.value == before) idleTicks + 1 else 0
                         // waiting for a registration's acceptance, or the commit's short maturity: check often, so the
                         // receipt shows within a couple of seconds of it (iOS d65fd1a, 1c54aa68)
@@ -1783,22 +1792,6 @@ class KachatNamesActions @Inject constructor(
             autoPresentedRegistration.value = null
         }
         combinedFor.clear()
-    }
-
-    init {
-        // Claims reset at Log Out and resume after sign-in, with no trip to the background between (iOS 1c54aa68: resume
-        // runs from loadWallet; audit 2026-12-10-5 M3).
-        scope.launch {
-            kotlinx.coroutines.flow.combine(walletManager.activeAddressFlow, walletManager.loggedOutFlow) { address, out ->
-                if (out) null else address?.lowercase()
-            }.distinctUntilChanged().drop(1).collect { address ->
-                if (address == null) {
-                    resetForSignOut()
-                } else if (KachatNamesService.profilesEnabled) {
-                    resume()
-                }
-            }
-        }
     }
 
     private fun commitOutpoint(p: PendingRegistration): Outpoint = Outpoint(unhex32(p.commitTxId), 0)
@@ -2288,6 +2281,23 @@ class KachatNamesActions @Inject constructor(
      * `upsert(_:wallet:)`).
      */
     private val walletOfRecord = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    // After everything it sets: properties are made in the order they stand.
+    init {
+        // Claims reset at Log Out and resume after sign-in, with no trip to the background between (iOS 1c54aa68: resume
+        // runs from loadWallet; audit 2026-12-10-5 M3).
+        scope.launch {
+            kotlinx.coroutines.flow.combine(walletManager.activeAddressFlow, walletManager.loggedOutFlow) { address, out ->
+                if (out) null else address?.lowercase()
+            }.distinctUntilChanged().drop(1).collect { address ->
+                if (address == null) {
+                    resetForSignOut()
+                } else if (KachatNamesService.profilesEnabled) {
+                    resume()
+                }
+            }
+        }
+    }
 
     /** The wallet [p]'s salt and file are kept under. */
     private fun walletFor(p: PendingRegistration): String? = walletOfRecord[p.id] ?: pendingWallet

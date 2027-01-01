@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Hediye İsteği</string>
+    <string name="grcoreb4_ex_gift_requests">Hediye İstekleri</string>
+    <string name="grcoreb4_ex_gift_request_about">Yeni biri, ağ ücretini ödeyen bir istek havuzu aracılığıyla hediye istedi. Not havuzun sahibine mühürlüdür; havuzun geri kalanı içinde kalır.</string>
+    <string name="grcoreb4_ex_taken_out">Bir İstek Havuzundan Çıkarıldı</string>
+    <string name="grcoreb4_ex_taken_out_plural">İstek Havuzlarından Çıkarıldı</string>
+    <string name="grcoreb4_ex_taken_out_about">İstek havuzunun sahibi Kaspa\'sını çıkardı. Bunu yalnızca o yapabilir.</string>
+</resources>

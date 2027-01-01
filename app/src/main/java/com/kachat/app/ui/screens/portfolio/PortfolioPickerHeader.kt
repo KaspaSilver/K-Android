@@ -305,7 +305,7 @@ private fun PortfolioCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (cardData?.todayChangePercent != null) {
+        if (cardData?.todayChangePercent != null && portfolioValuesOnMainnet()) {
             val changeColor = if (isPositive) LocalAppColors.current.success else LocalAppColors.current.danger
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Icon(

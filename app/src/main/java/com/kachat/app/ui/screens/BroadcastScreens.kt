@@ -40,8 +40,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -228,15 +226,15 @@ internal fun PublicChatRow(
                 )
                 if (unread > 0) {
                     Spacer(Modifier.width(8.dp))
-                    // iOS PublicChatRow's badge: the count in white caption2 bold on a teal
+                    // iOS PublicChatRow's badge: the count in black caption2 bold on a teal
                     // capsule, 6 either side and 2 above and below, the number uncapped (only
                     // the tab badges say 99+).
                     Text(
                         unread.toString(),
-                        color = Color.White,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        modifier = Modifier
+                        modifier = unreadLabel(unread)
                             .background(KaspaTeal, RoundedCornerShape(percent = 50))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -591,7 +589,6 @@ fun BroadcastChannelScreen(
     val uriHandler = LocalUriHandler.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
     // The latest settle at the newest message (iOS 01f71184 `settleAtBottom`, release audit T1):
     // asked for after the first scroll there; a jump, older messages loading or the header band
@@ -892,24 +889,14 @@ fun BroadcastChannelScreen(
         keepInPlaceId = null
     }
 
-    // Only show the "jump to latest" button once the last message isn't even partially
-    // visible — a real, deliberate scroll away from the bottom to read history — not just a
-    // transient viewport shrink. Tolerates a 1-item gap for the same reason as 1:1 chat's
-    // equivalent check (see MessageBubble's screen in Screens.kt).
-    // The newest list size as state: a plain `messages` read here would stay the first (empty)
-    // window forever, and the button would never show.
-    val latestLastIndex by rememberUpdatedState(messages.lastIndex + listOffset)
-    val showScrollToBottom by remember {
-        derivedStateOf {
-            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-            lastVisibleIndex != null && lastVisibleIndex < latestLastIndex - 1
-        }
-    }
+    // The way back down shows once the newest message has left the screen.
+    val showScrollToBottom = com.kachat.app.ui.components.newestIsOffScreen(listState, messages.lastIndex + listOffset)
+    val isAwayFromNewest by rememberUpdatedState(showScrollToBottom)
     // Whether the reader is at the newest message, kept as they scroll (iOS d089011f reads it as
     // the room disappears; a write while leaving would come after the room's state is saved).
     // Only once this visit has placed the list, so the empty first frames don't count.
     LaunchedEffect(channelName) {
-        snapshotFlow { if (hasPositionedAtLatest) !showScrollToBottom else null }
+        snapshotFlow { if (hasPositionedAtLatest) !isAwayFromNewest else null }
             .collect { atBottom -> if (atBottom != null) wasAtBottomWhenHidden = atBottom }
     }
 
@@ -2196,24 +2183,10 @@ fun BroadcastChannelScreen(
 
         // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
         if (activeReply == null && showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
-            val scrollToLatestLabel = stringResource(R.string.scroll_to_latest)
-            // iOS: a 36 disc of regularMaterial edged white at 18% with a soft shadow, holding
-            // chevron.down 14 semibold in the label colour - 12 in from the trailing edge and 12
-            // above the compose bar.
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = padding.calculateBottomPadding() + 12.dp)
-                    .size(36.dp)
-                    .iosGlass(cornerRadius = 18.dp)
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        coroutineScope.launch { listState.animateScrollToItem(messages.size - 1 + listOffset) }
-                    }
-                    .semantics { contentDescription = scrollToLatestLabel },
+            com.kachat.app.ui.components.NewestMessageButton(
+                Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = padding.calculateBottomPadding() + 12.dp),
             ) {
-                RoomChevronDown()
+                coroutineScope.launch { listState.animateScrollToItem(messages.size - 1 + listOffset) }
             }
         }
 
@@ -2463,31 +2436,6 @@ private fun RoomStopGlyph() {
             Modifier
                 .size(10.dp)
                 .background(LocalAppColors.current.surface, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
-        )
-    }
-}
-
-/** SF Symbols' chevron.down at 14 semibold in the label colour, drawn as a thin open chevron -
- *  the Material arrow carries padding iOS's glyph does not. */
-@Composable
-private fun RoomChevronDown() {
-    val color = LocalAppColors.current.textPrimary
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(width = 14.dp, height = 8.dp)) {
-        val stroke = 2.dp.toPx()
-        val inset = stroke / 2f
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(inset, inset)
-            lineTo(size.width / 2f, size.height - inset)
-            lineTo(size.width - inset, inset)
-        }
-        drawPath(
-            path,
-            color = color,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = stroke,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-            ),
         )
     }
 }

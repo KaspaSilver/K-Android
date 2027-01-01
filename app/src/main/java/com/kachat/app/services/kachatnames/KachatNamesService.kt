@@ -18,6 +18,7 @@ import com.kachat.app.util.Schnorr
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import com.kachat.app.util.timeoutAsFailure
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -227,15 +228,21 @@ class KachatNamesService @Inject constructor(
             block(nodePoolManager.getBroadcastConnection())
         } catch (e: TimeoutCancellationException) {
             nodePoolManager.refreshBroadcastConnection()
-            block(nodePoolManager.getBroadcastConnection())
+            secondTry(block)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RpcError) {
             throw e
         } catch (e: Exception) {
             nodePoolManager.refreshBroadcastConnection()
-            block(nodePoolManager.getBroadcastConnection())
+            secondTry(block)
         }
+    }
+
+    /** A node that doesn't answer here either is a failure like any other (iOS): left as the timeout it is, every caller
+     *  took it for its own cancellation, and a claim or a look-up ended without a word. */
+    private suspend fun <T> secondTry(block: suspend (KaspadConnection) -> T): T = timeoutAsFailure {
+        block(nodePoolManager.getBroadcastConnection())
     }
 
     private class RpcError(message: String) : Exception(message)

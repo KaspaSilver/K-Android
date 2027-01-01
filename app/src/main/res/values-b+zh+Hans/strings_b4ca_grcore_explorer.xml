@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">礼物申请</string>
+    <string name="grcoreb4_ex_gift_requests">礼物申请</string>
+    <string name="grcoreb4_ex_gift_request_about">新人通过申请资金池申请了礼物，资金池支付了网络手续费。留言已加密给资金池的所有者，资金池的其余部分仍留在其中。</string>
+    <string name="grcoreb4_ex_taken_out">已从申请资金池取出</string>
+    <string name="grcoreb4_ex_taken_out_plural">已从申请资金池取出</string>
+    <string name="grcoreb4_ex_taken_out_about">申请资金池的所有者取出了其中的 Kaspa。只有所有者能取出。</string>
+</resources>

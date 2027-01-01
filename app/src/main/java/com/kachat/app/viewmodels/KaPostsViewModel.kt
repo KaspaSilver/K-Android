@@ -890,9 +890,12 @@ class KaPostsViewModel @Inject constructor(
                 break
             }
             val fresh = page.rawIds.filterNot { it in seen }.toSet()
+            val taken = HashSet<String>()
             for (item in page.items) {
-                if (idOf(item) !in fresh) continue
+                // the same row twice in one page is one row: lists are keyed by it
+                if (idOf(item) !in fresh || idOf(item) in taken) continue
                 val mapped = map(item) ?: continue
+                taken += idOf(item)
                 collected += mapped
                 if (isVisible(mapped)) visibleCount++
             }
@@ -3069,17 +3072,22 @@ class KaPostsViewModel @Inject constructor(
         val poll = post.poll ?: return
         val remoteId = post.remoteId ?: return
         if (poll.isClosed || optionIndex !in poll.options.indices) return
+        // one still going out: a second tap would pay for a second vote
+        if (KaPostsActionHolds.isPollVoting(remoteId)) return
         val key = "pollvote:${post.id}"
         // The account the vote is made as: never signed by one signed in meanwhile (iOS f954738).
         val owner = myAddress() ?: return
         showUndoToast(UndoToast(key, post.id, System.currentTimeMillis() + UNDO_DELAY_MS, appContext.getString(R.string.l53_undo_voting)))
         scheduleUndoable(key) {
             clearUndoToast(key)
+            if (KaPostsActionHolds.isPollVoting(remoteId)) return@scheduleUndoable
+            KaPostsActionHolds.beginPollVote(remoteId)
             try {
                 val txId = kaPostsService.submitPollVote(remoteId, optionIndex, expectedOwner = owner)
                 // One vote per person, so a second vote moves the first.
-                mutateEverywhere(post.id) { current ->
-                    val live = current.poll ?: return@mutateEverywhere current
+                // Every copy, the indexer's included: your own new poll is drawn with that one's numbers.
+                mutateWhere({ it.id == post.id || it.remoteId == remoteId }) { current ->
+                    val live = current.poll ?: return@mutateWhere current
                     val counts = live.counts.toMutableList()
                     val previous = live.myVote
                     if (previous != null && previous in counts.indices) counts[previous] = (counts[previous] - 1).coerceAtLeast(0)
@@ -3095,6 +3103,8 @@ class KaPostsViewModel @Inject constructor(
                 Log.w(TAG, "Poll vote failed", e)
                 if (e is com.kachat.app.services.SendOutcomeUnknownException) return@scheduleUndoable
                 showActionToast(failureText(appContext.getString(R.string.kaposts_couldnt_post_vote), e), txId = "", isFailure = true)
+            } finally {
+                KaPostsActionHolds.endPollVote(remoteId)
             }
         }
     }
@@ -3761,7 +3771,8 @@ class KaPostsViewModel @Inject constructor(
     private val _repliedTo = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
     val repliedTo: kotlinx.coroutines.flow.SharedFlow<String> = _repliedTo
 
-    fun submitReply(parent: KaPostDraft, text: String) {
+    /** False when it was refused before anything was kept of it: the words stay where they were typed. */
+    fun submitReply(parent: KaPostDraft, text: String): Boolean {
         // the composer's speed for its reply; a thread's reply bar has none, so Normal (iOS 7d3fc478, audit
         // 2026-12-08-3 L4)
         val feeScale = takeComposerFeeScale()
@@ -3769,9 +3780,9 @@ class KaPostsViewModel @Inject constructor(
         // comment kept on this phone only, shown as sent, would never reach anyone (iOS 33095ac).
         if (parent.remoteId == null) {
             _actionError.value = REPLY_NOT_ON_NETWORK
-            return
+            return false
         }
-        val myAddress = myAddress() ?: return
+        val myAddress = myAddress() ?: return false
         _repliedTo.tryEmit(parent.id)
         // Newest first, the order the indexer returns replies in - so a new comment appears
         // right under the post instead of at the far end of a long thread.
@@ -3810,6 +3821,7 @@ class KaPostsViewModel @Inject constructor(
                 Log.w(TAG, "Reply submit failed", e)
             }
         }
+        return true
     }
 
     /**
@@ -5563,6 +5575,12 @@ internal object KaPostsActionHolds {
     @Synchronized fun isReposting(remoteId: String?): Boolean = remoteId != null && remoteId in reposting
     @Synchronized fun beginRepost(remoteId: String) { reposting.add(remoteId) }
     @Synchronized fun endRepost(remoteId: String) { reposting.remove(remoteId) }
+
+    /** A poll vote going out, by post id: same rule. */
+    private val pollVoting = mutableSetOf<String>()
+    @Synchronized fun isPollVoting(remoteId: String?): Boolean = remoteId != null && remoteId in pollVoting
+    @Synchronized fun beginPollVote(remoteId: String) { pollVoting.add(remoteId) }
+    @Synchronized fun endPollVote(remoteId: String) { pollVoting.remove(remoteId) }
 }
 
 /** Ids of every post in [lists] (comments included, at any depth) not on chain yet: pending,

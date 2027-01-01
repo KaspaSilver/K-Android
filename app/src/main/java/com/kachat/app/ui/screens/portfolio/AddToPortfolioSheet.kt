@@ -240,13 +240,11 @@ fun AddToPortfolioSheet(
     LaunchedEffect(timestamp) {
         // a swap's own price is already in: nothing to look up
         if (priceText.isNotEmpty()) return@LaunchedEffect
+        // testnet Kaspa has no price (iOS audit 2026-12-10-5 L4)
+        if (!portfolioValuesOnMainnet()) return@LaunchedEffect
         isLookingUpPrice = true
-        val dayStart = Calendar.getInstance().apply {
-            timeInMillis = timestamp
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val price = viewModel.historicalPrice(dayStart)
+        // its own moment, as iOS: local midnight is the day before in UTC, which the price is kept by, east of it
+        val price = viewModel.historicalPrice(timestamp)
         isLookingUpPrice = false
         // Never overwrite something already typed - the lookup can land late.
         if (priceText.isEmpty() && price != null) priceText = trimmedAmount(price, 6)
@@ -372,7 +370,7 @@ fun AddToPortfolioSheet(
                                     // reads as pending, not as bought for nothing, and the background
                                     // backfill prices it by its date. A typed 0 is a price (iOS f5def5c8).
                                     val typedNotes = notes.trim()
-                                    val priceMissing = type != "transfer" && total == null && priceText.trim().isEmpty()
+                                    val priceMissing = portfolioValuesOnMainnet() && type != "transfer" && total == null && priceText.trim().isEmpty()
                                     val savedNotes = when {
                                         !priceMissing -> typedNotes.ifEmpty { null }
                                         typedNotes.isEmpty() -> com.kachat.app.repository.PRICE_LOADING_NOTE
@@ -537,7 +535,7 @@ fun AddToPortfolioSheet(
     }
 
     if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = timestamp)
+        val state = rememberDatePickerState(initialSelectedDateMillis = com.kachat.app.ui.screens.covenants.CovenantTime.utcDay(timestamp, java.util.TimeZone.getDefault()))
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -545,12 +543,7 @@ fun AddToPortfolioSheet(
                     // Keep the time of day: the picker returns midnight UTC for the chosen day,
                     // and replacing the whole timestamp with it would silently move the entry.
                     state.selectedDateMillis?.let { picked ->
-                        val old = Calendar.getInstance().apply { timeInMillis = timestamp }
-                        timestamp = Calendar.getInstance().apply {
-                            timeInMillis = picked
-                            set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                            set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                        }.timeInMillis
+                        timestamp = onPickedDay(timestamp, picked, java.util.TimeZone.getDefault())
                     }
                     showDatePicker = false
                 }) { Text(stringResource(com.kachat.app.R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold) }
@@ -635,4 +628,14 @@ fun PortfolioAddedSnackbar(portfolioName: String, onDismiss: () -> Unit) {
             Text(tr(R.string.kp_added_to_2c931, portfolioName), color = colors.textPrimary, fontSize = 14.sp)
         }
     }
+}
+
+/** [timestampMs]'s time of day on the day picked: the picker answers with that day's midnight in UTC, so its year, month and day
+ *  are read there, never here. */
+internal fun onPickedDay(timestampMs: Long, pickedUtcMidnightMs: Long, zone: java.util.TimeZone): Long {
+    val day = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = pickedUtcMidnightMs }
+    return Calendar.getInstance(zone).apply {
+        timeInMillis = timestampMs
+        set(day.get(Calendar.YEAR), day.get(Calendar.MONTH), day.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
 }

@@ -69,8 +69,34 @@ private fun findActivity(context: android.content.Context): Activity? =
  *  window so two such screens one after another never lift it early). */
 @Composable
 fun SecureWhereUndetectable() {
+    KeptOutOfRecents()
     if (ScreenCapture.isDetectable) return
     com.kachat.app.ui.screens.SecureWindowWhileShown(rememberCaptureWindow())
+}
+
+/** While shown, Recents keeps no picture of K (API 33+; below it these screens are FLAG_SECURE, which does the same). Counted per
+ *  activity, so one such screen leaving never lifts it from another. */
+@Composable
+fun KeptOutOfRecents() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val activity = remember(context) { findActivity(context) } ?: return
+    DisposableEffect(activity) {
+        RecentsCount.change(activity, 1)
+        onDispose { RecentsCount.change(activity, -1) }
+    }
+}
+
+private object RecentsCount {
+    private val counts = java.util.WeakHashMap<Activity, Int>()
+
+    fun change(activity: Activity, by: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val before = counts[activity] ?: 0
+        val now = (before + by).coerceAtLeast(0)
+        counts[activity] = now
+        if ((before == 0) != (now == 0)) activity.setRecentsScreenshotEnabled(now == 0)
+    }
 }
 
 /** [onTaken] when a screenshot is taken of this screen, while [enabled]. API 34 and up; never below. */

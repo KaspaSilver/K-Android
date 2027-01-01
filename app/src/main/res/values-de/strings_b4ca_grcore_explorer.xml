@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Geschenkanfrage</string>
+    <string name="grcoreb4_ex_gift_requests">Geschenkanfragen</string>
+    <string name="grcoreb4_ex_gift_request_about">Jemand Neues hat über einen Anfrage-Topf um ein Geschenk gebeten, der die Netzwerkgebühr bezahlt hat. Die Nachricht ist für den Besitzer des Topfs versiegelt; der Rest des Topfs bleibt darin.</string>
+    <string name="grcoreb4_ex_taken_out">Aus einem Anfrage-Topf herausgenommen</string>
+    <string name="grcoreb4_ex_taken_out_plural">Aus Anfrage-Töpfen herausgenommen</string>
+    <string name="grcoreb4_ex_taken_out_about">Der Besitzer eines Anfrage-Topfs hat sein Kaspa herausgenommen. Nur er kann das.</string>
+</resources>

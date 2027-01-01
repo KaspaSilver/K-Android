@@ -1656,7 +1656,8 @@ class NodePoolManager @Inject constructor(
                 }
                 outcome.exceptionOrNull()?.let { last = it }
             }
-            throw last
+            // never a timeout as it is: to a caller's coroutine that reads as its own cancellation, and it ends without a word
+            throw if (last is kotlinx.coroutines.TimeoutCancellationException) IllegalStateException("No node answered the fee estimate", last) else last
         }
     }
 

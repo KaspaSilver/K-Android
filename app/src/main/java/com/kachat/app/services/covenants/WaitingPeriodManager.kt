@@ -1120,6 +1120,8 @@ class WaitingPeriodManager @Inject constructor(
         save()
         // its key is about to be seen: nothing goes there any more, whatever becomes of this
         advance(vault, rule.index + 1)
+        // this phone's own, before its push can be here
+        VaultSpends.note(spends, listOf(txId) + spent)
         try {
             // never into a node's orphan pool, and an unknown outcome remembers its coins: Kaspa leaves here (audit 2026-12-10-2 L7)
             network.submit(transaction, marksUnknownOutcome = true)

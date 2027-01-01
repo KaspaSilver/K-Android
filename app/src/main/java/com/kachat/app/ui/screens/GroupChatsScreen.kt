@@ -152,7 +152,7 @@ internal fun GroupChatRow(
                         contentAlignment = Alignment.Center
                     ) {
                         // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3)
-                        Text(convo.unreadCount.toString(), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(convo.unreadCount.toString(), modifier = unreadLabel(convo.unreadCount), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

@@ -274,4 +274,39 @@ class KaspadConnectionTest {
         assertEquals(0, conn.pendingCount)
         conn.close()
     }
+
+    @Test
+    fun `a request that failed with no node there never goes out once one is`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // nobody listens yet: the stream can't open
+        val conn = newConnection(scope)
+        try {
+            callGetInfo(conn, timeoutMs = 1_000)
+            fail("nothing could answer")
+        } catch (e: Exception) {
+            // expected: it failed, and the caller said so
+        }
+        assertEquals(0, conn.pendingCount)
+        val arrived = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        startServer(object : RPCGrpcKt.RPCCoroutineImplBase() {
+            override fun messageStream(requests: Flow<Messages.KaspadRequest>): Flow<Messages.KaspadResponse> =
+                requests.map { req ->
+                    arrived += req.id
+                    kaspadResponse {
+                        id = req.id
+                        getInfoResponse = getInfoResponseMessage { serverVersion = "resp-${req.id}" }
+                    }
+                }
+        })
+        // the next one connects again, and is the only one the node hears of
+        var answer: String? = null
+        repeat(20) {
+            if (answer == null) answer = runCatching { callGetInfo(conn, timeoutMs = 1_000) }.getOrNull()
+            if (answer == null) kotlinx.coroutines.delay(100)
+        }
+        conn.close()
+        assertEquals(1, arrived.size)
+        assertEquals("resp-${arrived.single()}", answer)
+        assertTrue(arrived.single() > 1L)
+    }
 }

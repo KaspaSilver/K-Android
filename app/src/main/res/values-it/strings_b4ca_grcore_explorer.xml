@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">Richiesta di regalo</string>
+    <string name="grcoreb4_ex_gift_requests">Richieste di regalo</string>
+    <string name="grcoreb4_ex_gift_request_about">Un nuovo utente ha chiesto un regalo tramite un fondo richieste, che ha pagato la commissione di rete. La nota è sigillata per il proprietario del fondo; il resto del fondo rimane al suo interno.</string>
+    <string name="grcoreb4_ex_taken_out">Prelevato da un fondo richieste</string>
+    <string name="grcoreb4_ex_taken_out_plural">Prelevato dai fondi richieste</string>
+    <string name="grcoreb4_ex_taken_out_about">Il proprietario di un fondo richieste ne ha prelevato il Kaspa. Solo lui può farlo.</string>
+</resources>

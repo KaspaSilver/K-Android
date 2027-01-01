@@ -283,10 +283,11 @@ fun ChatThreadScreen(
     if (showQuantumSafeInfo) QuantumSafeChatsSheet(onDismiss = { showQuantumSafeInfo = false })
     // An empty bot chat, on an account with Kaspa to send a message with (iOS shouldShowBotPrompt).
     val chattingBalanceSompi by walletViewModel.balanceSompi.collectAsState()
-    // the + panel's Kaspa row: the Chatting Address and every spending address; null ("--") until both are read
+    // the + panel's Kaspa row: the Chatting Address and every spending address (none of those on a chat-only account, iOS 5.7
+    // `lookUpKaspaTotal`); null ("--") until they're read
     val plusPanelChattingSompi by walletViewModel.knownChattingSompi.collectAsState()
     val plusPanelSpendingSompi by walletViewModel.spendingTotalSompi.collectAsState()
-    val plusPanelKaspaTotal = plusPanelChattingSompi?.let { chatting -> plusPanelSpendingSompi?.let { chatting + it } }
+    val plusPanelKaspaTotal = com.kachat.app.services.ChatOnly.sendable(plusPanelChattingSompi, plusPanelSpendingSompi)
     val shouldShowBotPrompt = isBotChat && botThreadLoaded && messages.isEmpty() && chattingBalanceSompi > 0L
     // Hides incoming photos until ChatRepository.photosUnlockAt; the tick redraws the chat the
     // moment that passes with the chat open (iOS incomingPhotosBlocked).
@@ -2007,20 +2008,33 @@ fun ChatThreadScreen(
         // The newest row's id as of the previous decision, so "a fresh own send" can be told
         // from "the same own send, with older history now loaded above it".
         var autoScrollNewestId by remember { mutableStateOf<String?>(null) }
+        // What came while reading further up: on the button back down (iOS `newMessagesWhileScrolledUp`).
+        var newWhileScrolledUp by remember(contactId) { mutableStateOf(0) }
         // Someone's message that just came grows in as the list rises to it (iOS fb6829bf `ChatArrivals`).
         val arrivals = remember(contactId) { com.kachat.app.ui.components.ChatArrivals() }
         arrivals.see(messages.takeLast(12).map { it.id to (it.direction != "sent") })
         val chatView = androidx.compose.ui.platform.LocalView.current
+        val arrivalDensity = LocalDensity.current
+        // when the list last went down to a message, as elapsedRealtime
+        var lastFollowedAt by remember(contactId) { mutableLongStateOf(-10_000L) }
         LaunchedEffect(messages.size) {
             if (messages.isNotEmpty()) {
                 if (!hasScrolledToInitialPosition) {
                     scrollState.scrollToItem(messages.size - 1 + olderSpinnerRows)
                     hasScrolledToInitialPosition = true
                 } else if (messages.size > autoScrollBaselineCount) {
-                    val lastVisible = scrollState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    // Same 1-item tolerance as showScrollToBottom below - keyboard/fee-row
-                    // resizes can hide the very last row without any real scroll-up.
-                    val wasAtBottom = lastVisible >= autoScrollBaselineCount - 2
+                    // Within 120 of the end of what was the newest message, or still on the way down to one that came a
+                    // moment ago (iOS `shouldAutoScrollForArrival`): reading the top of a long newest one stays undisturbed.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val wasAtBottom = com.kachat.app.ui.components.NewestMessage.followsArrival(
+                        pastEnd = scrollState.layoutInfo.let { info ->
+                            val row = info.visibleItemsInfo.firstOrNull { it.key == autoScrollNewestId }
+                                ?: info.visibleItemsInfo.firstOrNull { it.index == autoScrollBaselineCount - 1 + olderSpinnerRows }
+                            row?.let { it.offset + it.size - (info.viewportEndOffset - info.afterContentPadding) }
+                        },
+                        near = with(arrivalDensity) { 120.dp.roundToPx() },
+                        sinceLastFollowMs = now - lastFollowedAt,
+                    )
                     // Sent on THIS device, just now - not merely direction=="sent". Every
                     // optimistic local send (text, voice, photo, chess, payment) inserts its
                     // row under a synthetic provisional id before the broadcast returns, and
@@ -2040,6 +2054,7 @@ fun ChatThreadScreen(
                     // scroll mid-drag both stutters and steals the gesture. Local sends are
                     // exempt: they come from the send button, not from a drag.
                     val lastRow = messages.size - 1 + olderSpinnerRows
+                    if (sentFromThisDevice || (wasAtBottom && !userIsDraggingList)) lastFollowedAt = now
                     if (sentFromThisDevice) {
                         // its bubble flies in and the list goes with it; the plain scroll when it can't
                         // (iOS 7e0a520b `SendFlight.land`)
@@ -2050,6 +2065,8 @@ fun ChatThreadScreen(
                         } else {
                             scrollState.animateScrollToItem(lastRow)
                         }
+                    } else if (newest.id != autoScrollNewestId) {
+                        newWhileScrolledUp += 1
                     }
                 }
                 autoScrollBaselineCount = messages.size
@@ -2099,22 +2116,12 @@ fun ChatThreadScreen(
                 }
         }
 
-        // Not scrollState.canScrollForward — that flips true for a frame or two whenever
-        // the viewport merely shrinks (keyboard opening, the fee-estimate row appearing),
-        // even though the user never scrolled and is still logically at the latest
-        // message. Only show the button once the last message isn't even partially
-        // among the visible items — a real, deliberate scroll away from the bottom.
-        // Tolerate a 1-item gap — the keyboard/fee-row resize can leave the second-to-last
-        // message as the last fully visible one for a moment even when the re-pin effect
-        // above hasn't finished animating yet. A genuine scroll-up to read history moves
-        // by much more than one item, so this threshold still catches real cases.
-        // The newest list size as state: a plain `messages` read here would stay the first (empty)
-        // list forever, and the button would never show (as BroadcastScreens' room).
-        val latestLastIndex by rememberUpdatedState(messages.lastIndex)
-        val showScrollToBottom by remember(scrollState) {
-            derivedStateOf {
-                val lastVisibleIndex = scrollState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                lastVisibleIndex != null && lastVisibleIndex < latestLastIndex - 1
+        val showScrollToBottom = com.kachat.app.ui.components.newestIsOffScreen(scrollState, messages.lastIndex + olderSpinnerRows)
+        LaunchedEffect(showScrollToBottom, newWhileScrolledUp) {
+            if (!showScrollToBottom && newWhileScrolledUp > 0) {
+                // one that came under a finger at the end: the button may be about to show
+                delay(400)
+                newWhileScrolledUp = 0
             }
         }
 
@@ -2443,23 +2450,12 @@ fun ChatThreadScreen(
             // 7d3fc478 / 7612c310 `scrollToBottomButton`, audit 2026-12-08 L12)
             val sendPanelUp = (showPaymentSheet && !paymentInFullSheet) || dollarSendToken != null || (showGiftSheet && !isMessageRequest)
             if (activeReply == null && showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel && !sendPanelUp && !paymentStaged && stagedTokenHere == null) {
-                IconButton(
-                    onClick = {
-                        coroutineScope.launch { scrollState.animateScrollToItem(messages.size - 1 + olderSpinnerRows) }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        // Above the composer the list runs under.
-                        .padding(bottom = padding.calculateBottomPadding())
-                        .padding(16.dp)
-                        .size(44.dp)
-                        .background(LocalAppColors.current.surface, CircleShape)
+                com.kachat.app.ui.components.NewestMessageButton(
+                    // Above the composer the list runs under.
+                    Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = padding.calculateBottomPadding() + 12.dp),
+                    newMessages = newWhileScrolledUp,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.scroll_to_latest),
-                        tint = LocalAppColors.current.textPrimary
-                    )
+                    coroutineScope.launch { scrollState.animateScrollToItem(messages.size - 1 + olderSpinnerRows) }
                 }
             }
 
@@ -5859,7 +5855,8 @@ private fun AddressVisibilityChainList(
     LaunchedEffect(page, derivedAddresses) {
         for ((index, address) in derivedAddresses) {
             if (address.isEmpty() || index in usedCache) continue
-            usedCache[index] = viewModel.hasSpendingAddressBeenUsed(address)
+            // no answer stays "…", and is asked again the next time
+            viewModel.spendingAddressUsedState(address)?.let { usedCache[index] = it }
             delay(60)
         }
     }
@@ -5954,7 +5951,10 @@ private fun AddressVisibilityChainList(
                 // Used-state comes from the page's own sweep below, not a per-row effect: fifty
                 // rows each launching their own history probe fired fifty requests the moment a
                 // page appeared, which is the other half of what made this screen unusable.
-                val used = if (listedQuantum || entry.index <= listMax) entry.everUsed else usedCache[entry.index]
+                val used = if (listedQuantum || entry.index <= listMax) {
+                    // "Unused" only when it was looked up just now, as Manage Addresses' rows
+                    if (entry.everUsed) true else if (entry.liveChecked) false else null
+                } else usedCache[entry.index]
                 // on Manage kUSDT's list: it stays shown here
                 val locked = visible && entry.index in kusdtListed
                 val lockHaptic = com.kachat.app.util.rememberHaptics()
@@ -6523,30 +6523,35 @@ fun SpendingAddressSendFlow(
                         sentTransaction = shown
                     } else {
                         checkingLanding = true
-                        val landing = try {
-                            slowSends.landing(txId)
+                        // it stays Sending until the next thing is on screen: the payment has gone out, so nothing in
+                        // between may offer to send it again
+                        try {
+                            val landing = slowSends.landing(txId)
+                            val item = if (landing == com.kachat.app.services.SlowSendRules.Landing.Waiting) slowSends.pending(txId) else null
+                            if (item == null) {
+                                sentTransaction = (landing as? com.kachat.app.services.SlowSendRules.Landing.Landed)?.let { shown.copy(txId = it.txId) } ?: shown
+                            } else {
+                                // no quote: still waiting, with no Raise the Fee
+                                val quote = com.kachat.app.util.orNullUnlessCancelled { slowSends.quote(item) }
+                                stillWaiting = SwipeUpWaiting(
+                                    text = SlowSendText.waiting(context, quote?.seconds),
+                                    onRaise = if (quote == null) null else {
+                                        {
+                                            stillWaiting = null
+                                            raising = item.id
+                                        }
+                                    },
+                                    onLeave = {
+                                        stillWaiting = null
+                                        slowSends.leave(item.id)
+                                        onDone()
+                                    },
+                                )
+                            }
                         } finally {
                             checkingLanding = false
                         }
-                        val item = if (landing == com.kachat.app.services.SlowSendRules.Landing.Waiting) slowSends.pending(txId) else null
-                        if (item == null) {
-                            sentTransaction = (landing as? com.kachat.app.services.SlowSendRules.Landing.Landed)?.let { shown.copy(txId = it.txId) } ?: shown
-                        } else {
-                            val quote = slowSends.quote(item)
-                            stillWaiting = SwipeUpWaiting(
-                                text = SlowSendText.waiting(context, quote?.seconds),
-                                onRaise = if (quote == null) null else {
-                                    {
-                                        stillWaiting = null
-                                        raising = item.id
-                                    }
-                                },
-                                onLeave = {
-                                    stillWaiting = null
-                                    slowSends.leave(item.id)
-                                    onDone()
-                                },
-                            )
+                        if (stillWaiting != null) {
                             waitingRound++
                             val round = waitingRound
                             var quickLooks = 4
@@ -7137,7 +7142,8 @@ fun SpendingAddressSendFlow(
         SendKaspaStep.AMOUNT -> when {
             isGift -> if (onlySource == null) SendKaspaStep.FROM else null
             onlySource == null && rule == null -> SendKaspaStep.FROM
-            isCompoundMode || paymentRequest != null -> null
+            // a fixed address (a vault, a pot) is never shown to be changed (iOS `backStep`)
+            isCompoundMode || paymentRequest != null || (recipientIsFixed && rule == null) -> null
             else -> SendKaspaStep.RECIPIENT
         }
         SendKaspaStep.REVIEW -> if (isCompoundMode || siteHost != null || isSwapDeposit) null else SendKaspaStep.AMOUNT
@@ -9575,6 +9581,7 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
     // (iOS 5.6 `SecureView`, `userDidTakeScreenshotNotification`): the words are blurred while the screen is recorded or
     // mirrored, and a screenshot gets "Delete That Screenshot". Below it the window still refuses the capture.
     if (!com.kachat.app.ui.components.ScreenCapture.isDetectable) SecureWindowWhileShown(rememberHostWindow())
+    com.kachat.app.ui.components.KeptOutOfRecents()
     com.kachat.app.ui.components.ScreenshotWarning(enabled = revealed && !showSeedQr)
     // no other app's overlay over Reveal and Copy (security audit 2026-11-27 S3)
     OverlayTouchGuard()

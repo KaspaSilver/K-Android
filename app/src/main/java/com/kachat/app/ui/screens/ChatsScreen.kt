@@ -1,5 +1,6 @@
 package com.kachat.app.ui.screens
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -465,6 +466,9 @@ fun ChatsScreen(
     fun toggleSelection(id: String) {
         selectedEntryIds = if (id in selectedEntryIds) selectedEntryIds - id else selectedEntryIds + id
     }
+
+    // Back ends Select rather than leaving K, as it does in Contacts
+    if (isSelectionMode) androidx.activity.compose.BackHandler { endSelection() }
 
     // Something is typed, and rows aren't being picked (iOS 0cfb9cd4 `isSearchingAll`).
     val isSearchingAll = !isSelectionMode && searchQuery.isNotBlank()
@@ -2153,8 +2157,9 @@ internal fun ConversationRow(
                     ) {
                         Text(
                             text = convo.unreadCount.toString(),
-                            // See the group row's badge: white on teal in either theme, as on iOS.
-                            color = Color.White,
+                            modifier = unreadLabel(convo.unreadCount),
+                            // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                            color = Color.Black,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -2839,3 +2844,9 @@ private fun ChatsNewSheet(
     }
 }
 
+/** An unread badge, read aloud as "3 unread" (iOS audit 2026-12-10-3 L11). */
+@Composable
+internal fun unreadLabel(count: Int): Modifier {
+    val label = androidx.compose.ui.res.stringResource(R.string.s57_unread_n, count)
+    return Modifier.clearAndSetSemantics { contentDescription = label }
+}

@@ -506,10 +506,10 @@ class MainActivity : AppCompatActivity() {
             com.kachat.app.ui.screens.SlowSendRoute.openTapped(tapped)
             return true
         }
-        // A send on hold that can leave, or one nobody started here: Wallet > Covenants (iOS 1c54aa68; Kaspa Hub > Covenants
-        // in between, iOS 52d9b709, thread `money-rules`). Pending, so a cold start opens it once the shell is up.
+        // A send on hold that can leave, or one nobody started here: Timed Vaults themselves, as a chat-only account has no
+        // Covenants (iOS 5.7, thread `money-rules`, `VaultsRoute.open()`). Pending, so a cold start opens it once the shell is up.
         if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MONEY_RULES, false)) {
-            com.kachat.app.ui.screens.HubLinkRouter.open(com.kachat.app.ui.AppTab.COVENANTS)
+            com.kachat.app.ui.screens.covenants.VaultRoutes.vaults.value = true
             return true
         }
         // An Inheritance Vault about to end, or one left here that can be claimed (iOS 0c5a227d thread `inheritance`,
@@ -714,6 +714,8 @@ class MainActivity : AppCompatActivity() {
             }
             // A .kachat name push (offers, sales, renewal): that name, else .kachat (iOS 428a797b).
             "name_event" -> openKachat(intent.getStringExtra("name")?.takeIf { it.isNotBlank() })
+            // Kaspa left a vault, as the system drew it: Timed Vaults, as K's own notice opens
+            "vault_spent" -> com.kachat.app.ui.screens.covenants.VaultRoutes.vaults.value = true
             // A Received KAS push: that address's history, or Wallet (iOS 428a797b).
             "address_activity" -> openReceivedPush(intent.getStringExtra("address"))
         }

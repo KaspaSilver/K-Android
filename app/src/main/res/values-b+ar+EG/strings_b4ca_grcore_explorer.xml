@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">طلب هدية</string>
+    <string name="grcoreb4_ex_gift_requests">طلبات الهدايا</string>
+    <string name="grcoreb4_ex_gift_request_about">حد جديد طلب هدية عن طريق صندوق طلبات دفع رسوم الشبكة. الملاحظة متقفلة لصاحب الصندوق؛ وباقي الصندوق بيفضل فيه.</string>
+    <string name="grcoreb4_ex_taken_out">اتطلّع من صندوق طلبات</string>
+    <string name="grcoreb4_ex_taken_out_plural">اتطلّع من صناديق الطلبات</string>
+    <string name="grcoreb4_ex_taken_out_about">صاحب صندوق الطلبات طلّع Kaspa منه. هو بس اللي يقدر.</string>
+</resources>

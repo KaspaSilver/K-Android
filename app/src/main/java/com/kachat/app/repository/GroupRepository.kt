@@ -4966,6 +4966,9 @@ class GroupRepository @Inject constructor(
             if (groupSecretStore.isTombstoned(walletAddress, g.groupId, g.adminSigningPub)) continue
             val groupRootEpoch = g.groupRootEpoch ?: continue
             val blindingKey = g.blindingKey ?: continue
+            // another admin's group under an id this phone already has is not that group (iOS `importArchiveGroups`)
+            val held = database.groupDao().getGroup(g.groupId, walletAddress)
+            if (held != null && !sameGroupAdmin(held.adminXOnlyPubKeyHex, g.adminSigningPub)) continue
             // In one step against the bag as stored (see applyRootPayload), so a send racing the
             // restore keeps the counter it reserved.
             var newerHeld = false
@@ -5263,3 +5266,6 @@ private const val MAX_PENDING_GROUP_INVITES_PER_ADMIN = 5
  */
 internal fun pushWatchesAllGroups(groupIds: List<String>, silent: Set<String>, quietEntries: Set<String>): Boolean =
     groupIds.all { id -> id !in silent && quietEntries.none { it.startsWith("$id|") } }
+
+/** Whether an archive's group is the one held: the same admin (iOS `importArchiveGroups`). */
+internal fun sameGroupAdmin(held: String, archived: String?): Boolean = held.equals(archived.orEmpty(), ignoreCase = true)

@@ -2714,6 +2714,7 @@ class ChatRepository @Inject constructor(
         forgetAliasDeepReads(address)
         // What this process remembers of it too: a re-import in this same run reads it all again.
         ownSendsHandled.clear()
+        handledSideTxIds.clear()
         seenPaymentTxIds.clear()
         setPaymentCatchUpSince(address, null)
         paymentRetryAt.remove(address)

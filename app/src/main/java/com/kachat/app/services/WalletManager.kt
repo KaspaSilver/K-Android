@@ -1859,6 +1859,7 @@ class WalletManager @Inject constructor(
         for (variant in owned.flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }) {
             runCatching { com.kachat.app.services.kachatnames.KachatNamesActions.deleteAllCommitSalts(context, variant) }
             runCatching { com.kachat.app.services.kachatnames.KachatNameReminders.removeAllFor(context, variant) }
+            runCatching { com.kachat.app.ui.screens.StarterTipsRules.removeAllFor(context, variant) }
             // Kaspa found on another wallet's addresses, and an owed look for it (iOS 79dc29e8)
             runCatching { OtherWalletFinder.removeAll(context, variant) }
             // which addresses its scans asked about (iOS 9eb1c52b)
@@ -2239,7 +2240,9 @@ class WalletManager @Inject constructor(
     }
 
     fun deriveSpendingAddress(index: Int): String {
-        val walletAddress = getActiveAccount()?.address
+        // one account throughout: a switch meanwhile would save the other one's address under this one
+        val account = getActiveAccount()
+        val walletAddress = account?.address
         if (walletAddress != null) {
             getAllCachedSpendingAddresses()
                 .firstOrNull { it.walletAddress == walletAddress && it.index == index }
@@ -2247,9 +2250,10 @@ class WalletManager @Inject constructor(
         }
         val address = if (isQuantumIndex(index)) {
             // the m/22' node, not the legacy chain (same cache: the index spaces cannot collide)
-            quantumAddress(quantumChainKey(), index - QUANTUM_INDEX_BASE)
+            quantumAddress(quantumChainKey(account), index - QUANTUM_INDEX_BASE)
         } else {
-            addressFromKey(deriveKey(activeMnemonicWords(), accountIndex = 1, addressIndex = index, passphrase = activePassphrase(), form = activePassphraseForm()))
+            val own = account ?: throw IllegalStateException("No active account")
+            addressFromKey(deriveKey(own.mnemonic.split(" "), accountIndex = 1, addressIndex = index, passphrase = own.passphrase ?: "", form = passphraseFormOf(own)))
         }
         if (walletAddress != null) cacheSpendingAddresses(walletAddress, mapOf(index to address))
         return address
@@ -2262,14 +2266,15 @@ class WalletManager @Inject constructor(
      * every revealed address (pool validation, address-activity watch sets). Mirrors iOS's
      * `spendingChangeKey()` optimization.
      */
-    private fun spendingChainKey(): DeterministicKey = heldChainNode(DerivedNodeCache.Chain.SPENDING) {
-        spendingChainNode(seedFor(activeMnemonicWords(), activePassphrase(), activePassphraseForm()))
-    }
+    private fun spendingChainKey(account: Account? = getActiveAccount()): DeterministicKey =
+        heldChainNode(DerivedNodeCache.Chain.SPENDING, account) { spendingChainNode(it) }
 
-    private inline fun heldChainNode(chain: DerivedNodeCache.Chain, derive: () -> DeterministicKey): DeterministicKey {
-        val owner = getActiveAccount()?.address ?: return derive()
-        derivedNodes.node(chain, owner)?.let { return it }
-        return derive().also { derivedNodes.keep(chain, owner, it) }
+    /** [account]'s own node, from its own words, whichever account is active by then; kept only while it still is. */
+    private inline fun heldChainNode(chain: DerivedNodeCache.Chain, account: Account?, derive: (ByteArray) -> DeterministicKey): DeterministicKey {
+        if (account == null) throw IllegalStateException("No active account")
+        derivedNodes.node(chain, account.address)?.let { return it }
+        return derive(seedFor(account.mnemonic.split(" "), account.passphrase ?: "", passphraseFormOf(account)))
+            .also { if (getActiveAccount()?.address == account.address) derivedNodes.keep(chain, account.address, it) }
     }
 
     // --- Quantum-safe chain (KIP-22) --------------------------------------------------------
@@ -2282,9 +2287,8 @@ class WalletManager @Inject constructor(
 
     /** The quantum chain node (m/22'/111111'/0'/0), one seed derivation per call like
      *  [spendingChainKey]. */
-    private fun quantumChainKey(): DeterministicKey = heldChainNode(DerivedNodeCache.Chain.QUANTUM) {
-        quantumChainNode(seedFor(activeMnemonicWords(), activePassphrase(), activePassphraseForm()))
-    }
+    private fun quantumChainKey(account: Account? = getActiveAccount()): DeterministicKey =
+        heldChainNode(DerivedNodeCache.Chain.QUANTUM, account) { quantumChainNode(it) }
 
     /** The active account's highest revealed quantum chain index; -1 before the first one. */
     fun maxQuantumAddressIndex(): Int = getActiveAccount()?.let { maxQuantumIndex(it) } ?: -1
@@ -2484,12 +2488,12 @@ class WalletManager @Inject constructor(
         if ((0..maxIndex).all { cached.containsKey(it) } && quantumRange.all { cached.containsKey(it) }) {
             return (0..maxIndex).map { cached.getValue(it) } + quantumRange.map { cached.getValue(it) }
         }
-        val chainKey = try { spendingChainKey() } catch (e: Exception) { return emptyList() }
+        val chainKey = try { spendingChainKey(account) } catch (e: Exception) { return emptyList() }
         val derived = (0..maxIndex).associateWith { index ->
             cached[index] ?: addressFromKey(HDKeyDerivation.deriveChildKey(chainKey, ChildNumber(index, false)))
         }.toMutableMap()
         if (quantumMax >= 0) {
-            val quantumKey = try { quantumChainKey() } catch (e: Exception) { null }
+            val quantumKey = try { quantumChainKey(account) } catch (e: Exception) { null }
             if (quantumKey != null) {
                 for (index in quantumRange) derived[index] = cached[index] ?: quantumAddress(quantumKey, index - QUANTUM_INDEX_BASE)
             }
@@ -2574,7 +2578,7 @@ class WalletManager @Inject constructor(
     fun deriveSpendingAddresses(indices: Iterable<Int>): Map<Int, String> {
         val account = getActiveAccount() ?: return emptyMap()
         return deriveCachedSpendingAddresses(account.address, indices, cacheResults = true) { missing ->
-            deriveChainAddresses(missing, { spendingChainKey() }, { quantumChainKey() })
+            deriveChainAddresses(missing, { spendingChainKey(account) }, { quantumChainKey(account) })
         }
     }
 

@@ -58,22 +58,31 @@ object StartupSafety {
      */
     fun encryptedPrefsOrInMemory(context: Context, fileName: String, tag: String): SharedPreferences =
         try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                fileName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            openEncrypted(context, fileName)
         } catch (e: Exception) {
+            // One Start Over left behind: written before the key K has now was made, so nothing can read it any more, and every
+            // launch gave this feature memory only. Set aside, and the store starts clean.
+            if (SecureStores.setAsideIfOlderThanTheKey(context, fileName)) {
+                runCatching { return openEncrypted(context, fileName) }
+            }
             // GeneralSecurityException (KeyStoreException, AEADBadTagException), IOException and
             // RuntimeException are all Exceptions.
             Log.e(tag, "Encrypted store '$fileName' could not be opened; using memory for this session (the file is left as it is)", e)
             InMemorySharedPreferences()
         }
+
+    private fun openEncrypted(context: Context, fileName: String): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            context,
+            fileName,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
 }
 
 /**
@@ -83,9 +92,13 @@ object StartupSafety {
 object SecureStores {
     private val ACCOUNT_STORES = listOf("kachat_secure_prefs", "kachat_group_secure_prefs")
     // kachat_giftask_secure (GiftRequestPot's keys) is under the same master key, so it's removed with
-    // it, or gift requests stop working after Start Over (audit 2026-12-07 L28).
+    // it, or gift requests stop working after Start Over (audit 2026-12-07 L28). So is every other store K encrypts: one left
+    // behind could never be opened again, and what was added to it afterwards lasted only until K closed.
     internal val ALL_STORES = ACCOUNT_STORES +
-        listOf("nextcloud_secure_prefs", "kachat_names_secure_prefs", "kachat_giftask_secure")
+        listOf(
+            "nextcloud_secure_prefs", "kachat_names_secure_prefs", "kachat_giftask_secure", "multisig_secure_prefs",
+            "cold_storage_secure_prefs", "portfolio_manager_secure_prefs", "kachat_pq_chat_keys",
+        )
     private val accountStoresCheck = TrueOnceCache()
 
     /**
@@ -114,6 +127,27 @@ object SecureStores {
         Log.e("SecureStores", "The account stores could not be opened", e)
         false
     }
+
+    /** Whether [name]'s file is from before the master key of now ([isOlderThanKey]): then it's copied aside and removed, so the
+     *  store can be made again. Anything else it failed for may pass, and the file stays. */
+    internal fun setAsideIfOlderThanTheKey(context: Context, name: String): Boolean = try {
+        val file = java.io.File(context.applicationInfo.dataDir, "shared_prefs/$name.xml")
+        val madeAt = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .getCreationDate(MasterKey.DEFAULT_MASTER_KEY_ALIAS)?.time
+        if (file.exists() && isOlderThanKey(file.lastModified(), madeAt)) {
+            file.copyTo(java.io.File(context.noBackupFilesDir, "$name.before_start_over.xml"), overwrite = true)
+            Log.w("SecureStores", "'$name' is from before Start Over: set aside")
+            context.deleteSharedPreferences(name)
+        } else {
+            false
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    /** With a minute to spare, for the two being written together. */
+    internal fun isOlderThanKey(fileModifiedMs: Long, keyMadeMs: Long?): Boolean =
+        keyMadeMs != null && fileModifiedMs > 0L && fileModifiedMs < keyMadeMs - 60_000L
 
     /** Only on the user's say-so, since a Keystore fault can pass: removes the stores and their key,
      *  so the next launch starts clean and accounts come back from their words. */

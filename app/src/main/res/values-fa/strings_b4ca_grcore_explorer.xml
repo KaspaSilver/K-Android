@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS ExplorerModels.swift), from iPhone's own translations -->
+<resources>
+    <string name="grcoreb4_ex_gift_request">درخواست هدیه</string>
+    <string name="grcoreb4_ex_gift_requests">درخواست‌های هدیه</string>
+    <string name="grcoreb4_ex_gift_request_about">فردی تازه‌وارد از طریق یک صندوق درخواست‌ها هدیه خواست و صندوق کارمزد شبکه را پرداخت. یادداشت برای صاحب صندوق مهروموم شده است؛ بقیهٔ صندوق در آن می‌ماند.</string>
+    <string name="grcoreb4_ex_taken_out">برداشت‌شده از یک صندوق درخواست</string>
+    <string name="grcoreb4_ex_taken_out_plural">برداشت‌شده از صندوق‌های درخواست</string>
+    <string name="grcoreb4_ex_taken_out_about">صاحب صندوق درخواست‌ها Kaspa را از آن برداشت. فقط خودش می‌تواند.</string>
+</resources>
