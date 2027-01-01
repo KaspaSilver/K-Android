@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">Выбрано UTXO: %1$d</string>
     <string name="s57_no_hidden_users">В #%1$s нет скрытых пользователей. Нажмите на фото человека, чтобы скрыть его.</string>
     <string name="s57_photo_unreadable">Не удалось загрузить это фото. Попробуйте другое.</string>
+    <string name="s57_connecting">Подключение</string>
 </resources>

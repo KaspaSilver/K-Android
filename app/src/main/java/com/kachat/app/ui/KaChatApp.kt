@@ -101,10 +101,11 @@ sealed class Screen(val route: String, @androidx.annotation.StringRes val labelR
  * it presents as a sheet instead (the 12 or 24 words, the backup steps, the licenses) stays without
  * the dock.
  */
-private val settingsPushedRoutes = setOf(
+internal val settingsPushedRoutes = setOf(
     AppTab.SETTINGS_ROUTE,
     "settings_section/{sectionKey}",
     "cache_settings",
+    "connection_status",
     "connection_settings",
     "kaspa_explorer_settings",
     "quick_reaction_settings",
@@ -425,12 +426,8 @@ fun MainShell(
             // KaPlay's pages keep it, but a board the player is locked into and a player's card.
             (dest.route in KaPlayRoutes.DOCKED_ROUTES) ||
             (dest.route in KaPlayRoutes.GAME_ROUTES && kaPlayShowsDock(dest.route)) ||
-            // Settings' pushed pages keep the bar too. Connection Settings only from Settings: the
-            // connection dot's sheet opens the same page, and on iOS that push stays in the sheet.
-            (dest.route in settingsPushedRoutes && (
-                dest.route != "connection_settings" ||
-                    dockBackStack.dropLast(1).lastOrNull()?.destination?.route == "settings_section/{sectionKey}"
-            ))
+            // Settings' pushed pages keep the bar too.
+            dest.route in settingsPushedRoutes
     } == true
 
     val hideBottomBar by walletViewModel.hideBottomBar.collectAsState()
@@ -2030,9 +2027,6 @@ fun MainShell(
             if (dockShown) dockBar()
         }
     ) { innerPadding ->
-        // The green dot's half sheet, hosted once for the whole app rather than by each of the
-        // headers that draw a dot - so it comes up OVER whatever you were reading.
-        ConnectionStatusOverlayHost(onOpenConnectionSettings = { navController.navigate("connection_settings") })
         // A .kachat registration in flight: its progress half sheet, back up after a relaunch
         // (iOS 428a797b `KachatRegistrationPresenter` on MainTabView; `KachatNamesActions.resume`
         // sets it on activation). Launched networks only; draws nothing otherwise.
@@ -2418,6 +2412,15 @@ fun MainShell(
 
             composable("open_source_licenses") {
                 OpenSourceLicensesScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable("connection_status") {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.ConnectionStatusScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenConnectionSettings = { navController.navigate("connection_settings") },
+                    )
+                }
             }
 
             composable("connection_settings") {

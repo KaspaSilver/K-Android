@@ -181,7 +181,7 @@ fun IosToolbarRow(
  *
  * On iOS `BalanceToolbarLabel` (principal) is a toolbar item on essentially every screen, so what
  * you hold is never more than a glance away. The connection dot is not here: since iOS 518fdc8c
- * (owner's call, 2026-11-23) it is only at the top of Settings and on the dock's Settings icon.
+ * (owner's call, 2026-11-23) it is only on Settings' Connection Status row and on Profile's gear.
  *
  * Goes in a Scaffold's `topBar` slot, which is why it clears the status bar itself - unlike a
  * CenterAlignedTopAppBar, hand-built top bar content gets no inset for free.

@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">تم اختيار %1$d من UTXO</string>
     <string name="s57_no_hidden_users">مفيش مستخدمين مخفيين في #%1$s. دوس على صورة أي حد علشان تخفيه.</string>
     <string name="s57_photo_unreadable">مقدرناش نحمّل الصورة دي. جرّب صورة تانية.</string>
+    <string name="s57_connecting">بيتصل</string>
 </resources>

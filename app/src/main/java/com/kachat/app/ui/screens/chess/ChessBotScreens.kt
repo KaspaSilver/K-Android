@@ -171,7 +171,7 @@ fun ChessBotsScreen(
     Scaffold(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets(0),
-        topBar = { ChessHomeBar(onBack = { navController.popBackStack() }, showConnectionDot = false, title = ChessText.string("Bots")) },
+        topBar = { ChessHomeBar(onBack = { navController.popBackStack() }, title = ChessText.string("Bots")) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -259,7 +259,7 @@ fun ChessBotDetailScreen(
     Scaffold(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets(0),
-        topBar = { ChessHomeBar(onBack = { navController.popBackStack() }, showConnectionDot = false, title = bot.name) },
+        topBar = { ChessHomeBar(onBack = { navController.popBackStack() }, title = bot.name) },
         bottomBar = {
             Box(
                 Modifier.fillMaxWidth().background(colors.background)
@@ -485,7 +485,6 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
         topBar = {
             ChessHomeBar(
                 onBack = { if (lockedIn) showLeaveWarning = true else leave(ChessBotLeaveAction.DONE) },
-                showConnectionDot = false,
                 centerTitle = ChessText.format("Level %d", bot.level),
             ) {
                 if (lockedIn) SheetBarButton(ChessText.string("Resign"), onClick = { showResignConfirm = true }, color = colors.danger)

@@ -94,7 +94,7 @@ private fun DockDot(color: Color, modifier: Modifier = Modifier) {
 /**
  * Profile's way into Settings (top right): the gear with the connection dot, as it had on the dock (iOS
  * 1de489f0 `ProfileSettingsButton`, owner 2026-12-03): green connected, orange connecting, red after 8 s
- * disconnected. The dot shows here and at the top of Settings, on no other screen.
+ * disconnected. The dot shows here and on Settings' Connection Status row, on no other screen.
  */
 @Composable
 fun ProfileSettingsButton(onClick: () -> Unit) {

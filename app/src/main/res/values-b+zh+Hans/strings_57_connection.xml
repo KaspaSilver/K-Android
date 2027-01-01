@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">已选择 %1$d 个 UTXO</string>
     <string name="s57_no_hidden_users">#%1$s 中没有隐藏的用户。点按某人的头像即可隐藏此人。</string>
     <string name="s57_photo_unreadable">无法加载该照片。请换一张试试。</string>
+    <string name="s57_connecting">正在连接</string>
 </resources>

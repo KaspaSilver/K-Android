@@ -1,6 +1,9 @@
 package com.kachat.app.viewmodels
 
+import com.kachat.app.R
+import com.kachat.app.ui.settingsPushedRoutes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConnectionStatusTest {
@@ -9,6 +12,22 @@ class ConnectionStatusTest {
         ip = "1.2.3.4:16110", type = "Seed", latency = latency,
         daaScore = "N/A", status = "Active", color = 0xFF4CD964
     )
+
+    /** iOS 3c319357: the Connection Status row says its dot's color in words. */
+    @Test
+    fun `the row says what its dot shows`() {
+        assertEquals(R.string.connected, connectionStatusWordRes(ConnectionStatus.CONNECTED, hasNode = true))
+        assertEquals(R.string.s57_connecting, connectionStatusWordRes(ConnectionStatus.DEGRADED, hasNode = false))
+        assertEquals(R.string.degraded, connectionStatusWordRes(ConnectionStatus.DEGRADED, hasNode = true))
+        assertEquals(R.string.disconnected, connectionStatusWordRes(ConnectionStatus.DISCONNECTED, hasNode = false))
+    }
+
+    /** A page in Settings like the other rows', so the dock stays; Connection Settings opens from it with the dock too. */
+    @Test
+    fun `connection status and connection settings keep the dock`() {
+        assertTrue("connection_status" in settingsPushedRoutes)
+        assertTrue("connection_settings" in settingsPushedRoutes)
+    }
 
     @Test
     fun `zero active nodes is disconnected`() {

@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">%1$d UTXO selezionati</string>
     <string name="s57_no_hidden_users">Nessun utente nascosto in #%1$s. Tocca la foto di una persona per nasconderla.</string>
     <string name="s57_photo_unreadable">Impossibile caricare la foto. Provane un\'altra.</string>
+    <string name="s57_connecting">Connessione</string>
 </resources>

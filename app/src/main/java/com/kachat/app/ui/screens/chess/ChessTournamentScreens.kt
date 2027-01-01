@@ -149,8 +149,6 @@ import com.kachat.app.ui.screens.IosToastWhile
 import com.kachat.app.ui.screens.IosToastStyle
 import com.kachat.app.ui.screens.IosToastHost
 import com.kachat.app.ui.screens.ContactAvatar
-import com.kachat.app.ui.screens.ConnectionStatusOverlayState
-import com.kachat.app.ui.screens.ConnectionDotButton
 import com.kachat.app.ui.screens.ChessPieceGlyph
 import com.kachat.app.ui.screens.ChessLightSquareColor
 import com.kachat.app.ui.screens.ChessDarkSquareColor
@@ -412,7 +410,7 @@ fun ChessTournamentsScreen(mode: ChessLobbyMode, navController: NavController, o
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         // iOS's pushed pages carry the back button and the balance only: the title is inline and
         // the balance takes the bar's centre, and the connection dot is on the dock's root screens.
-        topBar = { ChessHomeBar(onBack = onBack, showConnectionDot = false, title = ChessText.string(mode.label)) },
+        topBar = { ChessHomeBar(onBack = onBack, title = ChessText.string(mode.label)) },
     ) { padding ->
         // One cycle button for the three pages (iOS 518fdc8c, owner 2026-11-24), as KaPost's feeds
         // and the leaderboards have it: each tap fades to the next. No tabs, no sideways swipe.
@@ -1228,7 +1226,7 @@ internal fun middleEllipsis(text: String, max: Int): String {
 }
 
 /**
- * The bar of every chess page: the connection dot (or a pushed page's back button) and the balance
+ * The bar of every chess page: a pushed page's back button and the balance
  * in the centre. A menu's [title] is big and fixed under it, above the content that scrolls, with a
  * divider (iOS `fixedScreenTitle`, the same as KaPosts'). A game board has no room for that, so its
  * [centerTitle] goes over the balance in the bar (iOS `ScreenTitleToolbarLabel`).
@@ -1236,9 +1234,6 @@ internal fun middleEllipsis(text: String, max: Int): String {
 @Composable
 internal fun ChessHomeBar(
     onBack: (() -> Unit)?,
-    /** Off: since iOS 518fdc8c the connection dot is only at the top of Settings and on the
-     *  dock's Settings icon. */
-    showConnectionDot: Boolean = false,
     title: String? = null,
     centerTitle: String? = null,
     /** The balance in the bar's centre. Chess's own screen has none: its bar is the inline title
@@ -1269,7 +1264,6 @@ internal fun ChessHomeBar(
                     ToolbarIconButton(Icons.Filled.ArrowBackIosNew, ChessText.string("Back"), onBack, iconSize = 20.dp, tint = LocalAppColors.current.textPrimary)
                 }
             }
-            if (showConnectionDot) ConnectionDotButton(onClick = { ConnectionStatusOverlayState.open() })
         }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1718,7 +1712,7 @@ fun ChessTournamentScreen(tournamentId: String, navController: NavController) {
         containerColor = colors.background,
         // Runs on under the dock, as iOS's content runs on under its tab bar.
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-        topBar = { ChessHomeBar(onBack = { navController.popBackStack() }, showConnectionDot = false, title = tournament?.displayName ?: ChessText.string("Tournament")) },
+        topBar = { ChessHomeBar(onBack = { navController.popBackStack() }, title = tournament?.displayName ?: ChessText.string("Tournament")) },
     ) { padding ->
         if (tournament == null) {
             // Centred in the space above the dock.
@@ -2365,7 +2359,6 @@ fun ChessTournamentGameScreen(tournamentId: String, gameId: String, navControlle
             // Resign while the player is locked in.
             ChessHomeBar(
                 onBack = { if (lockedIn) showLeaveWarning = true else navController.popBackStack() },
-                showConnectionDot = false,
                 centerTitle = title,
                 modifier = Modifier.semantics { paneTitle = title },
             ) {

@@ -60,6 +60,14 @@ internal fun dotColorHexFor(status: ConnectionStatus): Long = when (status) {
     ConnectionStatus.DISCONNECTED -> 0xFFFF3B30
 }
 
+/** What the dot on Settings' Connection Status row shows, in words (iOS 3c319357 `ConnectionStatusRow.stateKey`): orange
+ *  is Connecting until there is a node, then Degraded, as the page itself says of a slow one. */
+internal fun connectionStatusWordRes(status: ConnectionStatus, hasNode: Boolean): Int = when (status) {
+    ConnectionStatus.CONNECTED -> com.kachat.app.R.string.connected
+    ConnectionStatus.DEGRADED -> if (hasNode) com.kachat.app.R.string.degraded else com.kachat.app.R.string.s57_connecting
+    ConnectionStatus.DISCONNECTED -> com.kachat.app.R.string.disconnected
+}
+
 /** Connection dot color — delegates to [deriveConnectionStatus] so it can never diverge from the status text. */
 internal fun deriveDotColorHex(activeNodes: List<NodeInfo>, disconnectedGraceElapsed: Boolean = true): Long =
     dotColorHexFor(deriveConnectionStatus(activeNodes, disconnectedGraceElapsed))

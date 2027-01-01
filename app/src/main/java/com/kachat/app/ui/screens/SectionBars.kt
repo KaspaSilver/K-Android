@@ -24,7 +24,7 @@ import com.kachat.app.ui.theme.LocalAppColors
  * The toolbar iOS gives a main page with no large title in its bar (the Address Book): the
  * [principal] item (the balance, unless the page has its own) centred, and [actions] on one piece
  * of glass trailing. With [onBack], the back chevron leads. No connection dot: since iOS 518fdc8c
- * it is only at the top of Settings and on the dock's Settings icon.
+ * it is only on Settings' Connection Status row and on Profile's gear.
  */
 @Composable
 internal fun HubSectionTopBar(

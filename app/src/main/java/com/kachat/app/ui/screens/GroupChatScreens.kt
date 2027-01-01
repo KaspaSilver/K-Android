@@ -879,8 +879,8 @@ fun GroupChatThreadScreen(
                     }
                 }
                 // No info button: tapping the header opens Group Info, exactly as tapping the 1:1
-                // header opens Chat Info. No connection dot either (iOS 518fdc8c: only at the top
-                // of Settings and on the dock's Settings icon).
+                // header opens Chat Info. No connection dot either (iOS 518fdc8c: only on
+                // Settings' Connection Status row and on Profile's gear).
             }
             GroupChatHeaderCard(
                 photoHex = group?.photoHex,

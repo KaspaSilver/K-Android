@@ -913,8 +913,7 @@ private fun KaPostsFeedScreen(
     val visibleFollowingPosts by viewModel.visibleFollowingPosts.collectAsState()
     val isLoading by viewModel.isLoadingFeed.collectAsState()
     val feedError by viewModel.feedError.collectAsState()
-    // Toasts and the connection dot deliberately collect inside their own composables
-    // (KaPostsToastLayer / KaPostsConnectionDotButton): every toast tick and node-health color change
+    // Toasts deliberately collect inside their own composable (KaPostsToastLayer): every toast tick
     // used to recompose this ENTIRE screen body, feed pager included, mid-scroll.
 
     var showComposer by remember { mutableStateOf(false) }
@@ -1580,8 +1579,8 @@ private fun KaPostsFeedScreen(
                 // Top chrome mirrors iOS's KaPostsPageView navigation bar: centered balance +
                 // Search trailing (iOS db9dc228: no menu up here; Bookmarks, Drafts and Scheduled are in
                 // the action button, Muted and Blocked in Settings > Chats & Posts), then the large title.
-                // No connection dot (iOS 518fdc8c, owner 2026-11-23: only at the top of Settings and on
-                // Profile's gear); the bar keeps its 44 height. The balance placed as UIKit places a
+                // No connection dot (iOS 518fdc8c, owner 2026-11-23: only on Settings' Connection Status
+                // row and on Profile's gear); the bar keeps its 44 height. The balance placed as UIKit places a
                 // principal item (IosToolbarRow), so a wide Tap To Fund Your Chatting Address stays clear
                 // of Search (owner, 2026-12-06: it covered Profile's bell).
                 val searchHaptic = com.kachat.app.util.rememberHaptics()
@@ -2498,35 +2497,6 @@ private fun ancestorsFromMemory(
 }
 
 // MARK: - Side menu
-
-
-
-/**
- * The header's clickable connection dot (same look as the chat-thread and broadcast-room
- * headers), collecting the live node-health color INSIDE its own restart scope: color ticks
- * repaint this 32dp circle only, instead of recomposing the whole KaPosts screen body.
- */
-@Composable
-internal fun KaPostsConnectionDotButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** False inside a [ToolbarGlassGroup], which iOS 26 draws as one capsule with its neighbours. */
-    ownGlass: Boolean = true,
-) {
-    val colors = LocalAppColors.current
-    val dotColorHex by hiltViewModel<com.kachat.app.viewmodels.ConnectionViewModel>().dotColorHex.collectAsState()
-    // iOS ConnectionStatusIndicator as a toolbar item: a 44pt glass disc, a 12pt status dot.
-    Box(
-        modifier = modifier
-            .size(44.dp)
-            .then(if (ownGlass) Modifier.toolbarGlass() else Modifier)
-            .clip(CircleShape)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(modifier = Modifier.size(12.dp).background(Color(dotColorHex), CircleShape))
-    }
-}
 
 @Composable
 private fun FeedEmptyState(
@@ -9285,7 +9255,7 @@ internal fun KaPostsOverlayStatusBar(
             } else {
                 leading?.invoke()
             }
-            // No connection dot (iOS 518fdc8c: only at the top of Settings and on Profile's gear).
+            // No connection dot (iOS 518fdc8c: only on Settings' Connection Status row and on Profile's gear).
         } },
         principal = {
             if (title != null) {

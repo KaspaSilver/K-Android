@@ -128,6 +128,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -9843,7 +9844,6 @@ fun SettingsScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val balance by walletViewModel.fullBalance.collectAsState()
-    val dotColorHex by connectionViewModel.dotColorHex.collectAsState()
     val biometricSeedPhraseEnabled by walletViewModel.biometricSeedPhraseEnabled.collectAsState()
     val notificationsEnabled by settingsViewModel.notificationsEnabled.collectAsState()
     // The switch is only true when Android agrees: a stored "on" with the OS permission revoked
@@ -9939,8 +9939,8 @@ fun SettingsScreen(
                 )
             } else {
             // Pushed from Profile's gear (iOS 1de489f0, owner 2026-12-03; a dock tab before): the back
-            // arrow, the balance and, top right, the connection dot in glass, with the title fixed under
-            // them, so it can't scroll away (iOS d063b897 PinnedListHeader).
+            // arrow and the balance, with the title fixed under them, so it can't scroll away (iOS d063b897
+            // PinnedListHeader). The connection dot is on the Connection Status row (iOS 3c319357).
             Column(Modifier.background(LocalAppColors.current.background).statusBarsPadding()) {
             Row(
                 modifier = Modifier
@@ -9951,18 +9951,8 @@ fun SettingsScreen(
             ) {
                 if (onBack != null) SheetBarBackButton(onClick = onBack) else Spacer(Modifier.width(63.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BalanceLabelRow(balance, copyOnTap = true) }
-                // iOS ConnectionStatusIndicator as a lone toolbar item: its 44 target in the bar's glass capsule,
-                // 63 wide and 44 tall (measured on the iPhone 2026-12-11), not a disc.
-                Box(
-                    modifier = Modifier
-                        .size(width = 63.dp, height = 44.dp)
-                        .barGlass()
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                        .clickable { ConnectionStatusOverlayState.open() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.size(12.dp).background(Color(dotColorHex), CircleShape))
-                }
+                // as wide as what leads, so the balance stays in the middle
+                Spacer(Modifier.width(if (onBack != null) 44.dp else 63.dp))
             }
             Text(
                 stringResource(R.string.settings_title),
@@ -9989,7 +9979,7 @@ fun SettingsScreen(
             // A Form's first header sits 4 under the inline bar.
             if (sectionKey != null) Spacer(Modifier.height(4.dp))
             if (sectionKey == null) {
-                // Seven, most used first (iOS a512e744, owner 2026-12-02; fourteen in alphabetical
+                // Most used first (iOS a512e744, owner 2026-12-02; fourteen in alphabetical
                 // order before). An option goes in one of these, not in a row of its own here.
                 Spacer(Modifier.height(8.dp))
                 Surface(
@@ -10009,6 +9999,8 @@ fun SettingsScreen(
                     SettingsNavigationItem(stringResource(R.string.appearance), com.kachat.app.ui.theme.IosSymbols.PaintbrushPointed, onClick = { navController.navigate("settings_section/appearance") })
                     SettingsDivider(inset = IosRowTextInset)
                     SettingsNavigationItem(stringResource(R.string.storage), com.kachat.app.ui.theme.IosSymbols.InternalDrive, onClick = { navController.navigate("settings_section/storage") })
+                    SettingsDivider(inset = IosRowTextInset)
+                    ConnectionStatusNavigationRow(connectionViewModel, onClick = { navController.navigate("connection_status") })
                     SettingsDivider(inset = IosRowTextInset)
                     SettingsNavigationItem(stringResource(R.string.a51settings_advanced), com.kachat.app.ui.theme.IosSymbols.Gearshape2, onClick = { navController.navigate("settings_section/advanced") })
                     SettingsDivider(inset = IosRowTextInset)
@@ -11072,6 +11064,10 @@ fun SettingsNavigationItem(
     /** iOS writes a link row's trailing value in `.caption` (12): pass 12.sp for that. */
     valueFontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     valueColor: Color = LocalAppColors.current.textSecondary,
+    /** Drawn over the symbol, in its 24 column (the connection dot). */
+    iconOverlay: (@Composable BoxScope.() -> Unit)? = null,
+    /** What the row shows by color alone, in words for a screen reader (iOS `accessibilityValue`). */
+    spokenValue: String? = null,
     onClick: () -> Unit = {},
 ) {
     // iOS 26 list row: 52pt tall, a 24pt symbol in its own column, the label lined up with the
@@ -11080,12 +11076,16 @@ fun SettingsNavigationItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
+            .then(if (spokenValue != null) Modifier.semantics { stateDescription = spokenValue } else Modifier)
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showIcon && icon != null) {
-            SettingsRowIcon(icon, iconTint)
+            Box {
+                SettingsRowIcon(icon, iconTint)
+                iconOverlay?.invoke(this)
+            }
             Spacer(modifier = Modifier.width(16.dp))
         }
         Text(text = label, color = LocalAppColors.current.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -11094,6 +11094,39 @@ fun SettingsNavigationItem(
         }
         IosDisclosureChevron()
     }
+}
+
+/**
+ * Settings' Connection Status row, with the connection dot on its icon, as on Profile's gear (iOS 3c319357, owner 2027-01-01;
+ * the dot alone at the top before). Its own composable, so a change of connection redraws only it.
+ */
+@Composable
+private fun ConnectionStatusNavigationRow(viewModel: ConnectionViewModel, onClick: () -> Unit) {
+    val dotColorHex by viewModel.dotColorHex.collectAsState()
+    val status by viewModel.status.collectAsState()
+    val activeNodes by viewModel.activeNodes.collectAsState()
+    val ring = LocalAppColors.current.surface
+    SettingsNavigationItem(
+        stringResource(R.string.connection_status),
+        com.kachat.app.ui.theme.IosSymbols.AntennaRadiowaves,
+        iconOverlay = {
+            // 10 across with a 1.5 line along its edge in the card's color, 4 out from the symbol's own corner (it is
+            // 20 tall in the 24 column)
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.75.dp, y = (-2.75).dp)
+                    .size(11.5.dp)
+                    .background(ring, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(8.5.dp).background(Color(dotColorHex), CircleShape))
+            }
+        },
+        // Said in words, not only by its color (iOS audit 2026-12-10-3 L11).
+        spokenValue = stringResource(com.kachat.app.viewmodels.connectionStatusWordRes(status, hasNode = activeNodes.isNotEmpty())),
+        onClick = onClick,
+    )
 }
 
 /** A settings row's symbol: its column is 24 wide, and the wide ones reach past it as iOS's do. */
@@ -11463,8 +11496,8 @@ fun TopStatusBar(
 ) {
     // iOS's toolbar: the balance as the principal item (placed as UIKit places one - see
     // IosToolbarRow), and the trailing items (Select All, the page's own button, Select/Cancel)
-    // together on one piece of glass. No connection dot (iOS 518fdc8c: only at the top of
-    // Settings and on the dock's Settings icon); [onStatusClick] and [dotColorHex] are unused.
+    // together on one piece of glass. No connection dot (iOS 518fdc8c: only on Settings'
+    // Connection Status row and on Profile's gear); [onStatusClick] and [dotColorHex] are unused.
     IosToolbarRow(
         modifier = modifier.fillMaxWidth().height(52.dp),
         leading = { leadingContent?.invoke() },
@@ -11589,9 +11622,6 @@ fun ConnectionStatusScreen(
         onDone = { showClearPoolConfirm = false },
     )
 
-    // iOS presents Connection Status as a sheet holding a Form (ConnectionStatusDetailView): the
-    // grouped sheet palette, rounded top 10 below the status bar, the screen behind dimmed, an
-    // inline bar with Done on glass.
     val primaryHost = activeNodes.firstOrNull()?.ip?.let { ip ->
         com.kachat.app.services.grpc.parseNodeAddress(ip)?.host ?: ip.substringAfter("://")
     }
@@ -11609,17 +11639,19 @@ fun ConnectionStatusScreen(
     val indexerHost = indexerUrl.substringAfter("://").substringBefore("/").substringBefore(":")
     val pushHost = pushIndexerUrl.substringAfter("://").substringBefore("/").substringBefore(":")
 
-    IosSheetPage(grouped = true) {
-        SheetNavBar(
-            title = stringResource(R.string.connection_status),
-            trailing = { SheetBarButton(stringResource(R.string.done), onClick = onBack) },
-        )
+    // A page in Settings like its other rows (iOS 3c319357, owner 2027-01-01; a sheet with Done before).
+    Scaffold(
+        containerColor = LocalAppColors.current.background,
+        topBar = { SettingsSubpageBar(title = stringResource(R.string.connection_status), onBack = onBack) },
+    ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+                .fillMaxSize()
+                .padding(padding)
                 .padding(horizontal = 16.dp)
-                .verticalScroll(scrollState),
+                .verticalScroll(scrollState)
+                // as SettingsFormPage: the first header 4 under the bar, the end clear of the dock
+                .padding(top = 4.dp, bottom = 24.dp + LocalDockInset.current),
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             SettingsSection(title = stringResource(R.string.connection_status)) {
@@ -11820,8 +11852,6 @@ fun ConnectionStatusScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(100.dp))
         }
     }
 }
@@ -12112,7 +12142,7 @@ fun KaspaExplorerSettingsScreen(onBack: () -> Unit, chatViewModel: ChatViewModel
 /**
  * A single dropdown for quickly picking which node to connect to: the default node (recommended),
  * automatic discovery, or any address already saved in the IP Address Book. Used by both
- * [ConnectionStatusScreen] (tap the status dot) and [ConnectionSettingsScreen] (above the
+ * [ConnectionStatusScreen] (Settings > Connection Status) and [ConnectionSettingsScreen] (above the
  * [AddressBookSection], which is where the address book itself is managed - adding, removing, and
  * labeling entries) - there's no free-text entry anymore, only this dropdown.
  */

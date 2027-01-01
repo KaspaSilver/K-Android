@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">%1$d UTXO seçildi</string>
     <string name="s57_no_hidden_users">#%1$s kanalında gizlenmiş kullanıcı yok. Birini gizlemek için resmine dokun.</string>
     <string name="s57_photo_unreadable">Bu fotoğraf yüklenemedi. Lütfen başka birini dene.</string>
+    <string name="s57_connecting">Bağlanıyor</string>
 </resources>

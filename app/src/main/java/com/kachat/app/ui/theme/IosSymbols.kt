@@ -747,6 +747,17 @@ object IosSymbols {
         }
     }
 
+    /** "antenna.radiowaves.left.and.right" (iOS's Settings > Connection Status): a mast under a ball, two quarter circles
+     *  about the ball on each side. */
+    val AntennaRadiowaves: ImageVector by lazy {
+        lineSymbol("AntennaRadiowaves", 1f) {
+            line("M5.0,2.9A9.9,9.9 0 0 0 5.0,16.9M19.0,2.9A9.9,9.9 0 0 1 19.0,16.9", 1.5f)
+            line("M7.9,5.8A5.8,5.8 0 0 0 7.9,14.0M16.1,5.8A5.8,5.8 0 0 1 16.1,14.0", 1.5f)
+            solid("M13.8,9.9A1.8,1.8 0 1 1 10.2,9.9A1.8,1.8 0 1 1 13.8,9.9Z")
+            line("M12,9.9V19.9", 1.5f)
+        }
+    }
+
     /** "questionmark.circle" (iOS's Settings > Help & About): a ring with a question mark, lighter and smaller than
      *  Material's HelpOutline. */
     val QuestionmarkCircle: ImageVector by lazy {

@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">UTXO %1$d개 선택됨</string>
     <string name="s57_no_hidden_users">#%1$s에 숨긴 사용자가 없습니다. 사람의 사진을 탭하면 숨길 수 있습니다.</string>
     <string name="s57_photo_unreadable">사진을 불러올 수 없습니다. 다른 사진을 시도해 주세요.</string>
+    <string name="s57_connecting">연결 중</string>
 </resources>

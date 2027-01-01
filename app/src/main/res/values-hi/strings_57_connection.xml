@@ -14,4 +14,5 @@
     <string name="s57_utxos_selected">%1$d UTXO चुने गए</string>
     <string name="s57_no_hidden_users">#%1$s में कोई छिपा हुआ उपयोगकर्ता नहीं है। किसी को छिपाने के लिए उसकी तस्वीर पर टैप करें।</string>
     <string name="s57_photo_unreadable">वह फ़ोटो लोड नहीं हो सकी। कृपया कोई दूसरी आज़माएं।</string>
+    <string name="s57_connecting">कनेक्ट हो रहा है</string>
 </resources>

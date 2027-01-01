@@ -167,7 +167,6 @@ fun ChessHomeScreen(navController: NavController) {
         topBar = {
             ChessHomeBar(
                 onBack = { navController.popBackStack() },
-                showConnectionDot = false,
                 centerTitle = ChessText.string("Chess"),
                 showsBalance = false,
             )

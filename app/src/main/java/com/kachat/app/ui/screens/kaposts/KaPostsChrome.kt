@@ -75,15 +75,6 @@ fun RepostActionsSheet(
 }
 
 /**
- * The connection dot inside a [ToolbarGlassGroup] ([ownGlass] false: iOS 26 draws it as one
- * capsule with its neighbours) - KaPost's form of [ConnectionDotButton], which Public Chats'
- * screens call too. [ownGlass] has no default, so a call without it is KaChat's own dot.
- */
-@Composable
-internal fun ConnectionDotButton(onClick: () -> Unit, modifier: Modifier = Modifier, ownGlass: Boolean) =
-    KaPostsConnectionDotButton(onClick = onClick, modifier = modifier, ownGlass = ownGlass)
-
-/**
  * A slide back is never a tap (iOS f4e704f4, owner 2026-12-25). Android's own back gesture takes the finger from the app, but
  * one that starts just past the edge is left to it, and a finger that stays on the row it slid along counts as a tap there.
  * This only watches: lifting after a sideways slide is taken before the row, its quoted post or its card sees it. A finger
