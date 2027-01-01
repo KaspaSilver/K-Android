@@ -22,11 +22,32 @@ data class MessageEditContent(
 object MessageEdit {
     private val gson = Gson()
 
-    /** Matches iOS `MessageEditCodec.maxLength` — an edit longer than this is truncated, not rejected. */
+    /** Matches iOS `MessageEditCodec.maxLength`, in characters as a person counts them ([length]). A longer one is refused before
+     *  the composer empties ([fits]); it went out cut before (iOS 02665da9, audit 2027-01-01). One received is still cut ([clip]). */
     const val MAX_LENGTH = 4_000
 
+    /** How many characters [text] has, an emoji of several code points as one (Swift's `String.count`). */
+    fun length(text: String): Int {
+        val characters = java.text.BreakIterator.getCharacterInstance()
+        characters.setText(text)
+        var count = 0
+        while (characters.next() != java.text.BreakIterator.DONE) count++
+        return count
+    }
+
+    fun fits(text: String): Boolean = text.length <= MAX_LENGTH || length(text) <= MAX_LENGTH
+
+    /** The first [MAX_LENGTH] characters, never cutting one in two. */
+    fun clip(text: String): String {
+        if (text.length <= MAX_LENGTH) return text
+        val characters = java.text.BreakIterator.getCharacterInstance()
+        characters.setText(text)
+        val end = characters.next(MAX_LENGTH)
+        return if (end == java.text.BreakIterator.DONE) text else text.substring(0, end)
+    }
+
     fun encode(targetTxId: String, text: String): String {
-        return gson.toJson(MessageEditContent(targetTxId = targetTxId, text = text.take(MAX_LENGTH)))
+        return gson.toJson(MessageEditContent(targetTxId = targetTxId, text = clip(text)))
     }
 
     /**

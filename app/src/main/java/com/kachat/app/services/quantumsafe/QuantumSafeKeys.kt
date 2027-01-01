@@ -14,6 +14,7 @@ import org.bouncycastle.crypto.params.HKDFParameters
  * selfKey    = HKDF-SHA256(ikm = root,   salt = "kachat-self-v1",   info = "")
  * kemSeed(k) = HKDF-SHA256(ikm = root,   salt = "kachat-pq-kem-v1", info = u32le(k))
  * sigSeed(k) = HKDF-SHA256(ikm = root,   salt = "kachat-pq-sig-v1", info = u32le(k))
+ * archiveKey = HKDF-SHA256(ikm = root,   salt = "kachat-archive-v2", info = "")
  * ```
  */
 class QuantumSafeKeys(seed: ByteArray, chattingAddress: String) {
@@ -23,6 +24,9 @@ class QuantumSafeKeys(seed: ByteArray, chattingAddress: String) {
 
     /** Seals what only this account reads back (its copy of a chat key, notes to itself). */
     val selfKey: ByteArray by lazy { hkdf(root, "kachat-self-v1", ByteArray(0)) }
+
+    /** Seals an exported chat archive ([com.kachat.app.services.BackupCrypto], version 2; iOS 02665da9). */
+    val archiveKey: ByteArray by lazy { hkdf(root, "kachat-archive-v2", ByteArray(0)) }
 
     /** X-Wing private key [kid] (its 32-byte seed). */
     fun kemSeed(kid: Long): ByteArray = hkdf(root, "kachat-pq-kem-v1", u32le(kid))

@@ -100,7 +100,7 @@ object KaspaMass {
     /** fee = mass * max(networkMinimum, quotedFeeRate) — matches rusty-kaspa's fee-floor behavior. */
     fun calculateFee(mass: Long, quotedFeeRateSompiPerGram: Long?): Long {
         val effectiveRate = maxOf(MINIMUM_FEE_RATE_SOMPI_PER_GRAM, quotedFeeRateSompiPerGram ?: MINIMUM_FEE_RATE_SOMPI_PER_GRAM)
-        return mass * effectiveRate
+        return UtxoMath.multipliedToMax(mass, effectiveRate)
     }
 
     // MARK: - KIP-9 storage mass

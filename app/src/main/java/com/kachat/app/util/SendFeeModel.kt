@@ -26,7 +26,7 @@ object SendFeeModel {
     /** The extra over [baseFeeSompi]: the custom extra when one is set, else what the speed adds
      *  (Fast 2x, Priority 5x the base). */
     fun extraFee(baseFeeSompi: Long, feeMultiplier: Long, customExtraFeeSompi: Long?): Long =
-        customExtraFeeSompi?.coerceAtLeast(0L) ?: (baseFeeSompi * (feeMultiplier - 1)).coerceAtLeast(0L)
+        customExtraFeeSompi?.coerceAtLeast(0L) ?: UtxoMath.multipliedToMax(baseFeeSompi, feeMultiplier - 1)
 
     /** Base fee for [inputCount] inputs paying a recipient plus change. */
     fun baseFee(

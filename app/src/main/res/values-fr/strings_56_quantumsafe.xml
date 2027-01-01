@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">Résistant au quantique</string>
-    <string name="qs56_next_message">Résistant au quantique dès votre prochain message</string>
     <string name="qs56_standard">Standard</string>
     <string name="qs56_title">Discussions résistantes au quantique</string>
     <string name="qs56_intro">Les discussions privées sont scellées avec des clés que les ordinateurs actuels ne peuvent pas casser. Un grand ordinateur quantique pourrait les casser un jour, et quelqu\'un pourrait garder les messages d\'aujourd\'hui jusque-là. Les discussions résistantes au quantique ajoutent des clés post-quantiques (ML-KEM et ML-DSA), qu\'il ne peut pas casser.</string>

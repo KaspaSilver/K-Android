@@ -264,13 +264,13 @@ object ColdSendFeeModel {
      * charge it on the coins they spend, and the Review's fee is what's charged.
      */
     fun chosenFeeRate(baseRateSompiPerGram: Long, feeMultiplier: Long, customRateSompiPerGram: Long?): Long =
-        customRateSompiPerGram?.let { maxOf(it, baseRateSompiPerGram) } ?: (baseRateSompiPerGram * feeMultiplier.coerceAtLeast(1L))
+        customRateSompiPerGram?.let { maxOf(it, baseRateSompiPerGram) } ?: UtxoMath.multipliedToMax(baseRateSompiPerGram, feeMultiplier.coerceAtLeast(1L))
 
     /** A typed total fee as a rate over the mass of the transaction it was typed against, rounded up, so the Review
      *  shows about what was typed for the coins it spends; never under the base (iOS bf7867f7 `setCustomFee`). */
     fun customFeeRate(totalSompi: Long, pricedMass: Long, baseRateSompiPerGram: Long): Long {
         val mass = pricedMass.coerceAtLeast(1L)
-        val rate = (totalSompi.coerceAtLeast(0L) + mass - 1) / mass
+        val rate = UtxoMath.addingSaturated(totalSompi.coerceAtLeast(0L), mass - 1) / mass
         return maxOf(rate, baseRateSompiPerGram)
     }
 

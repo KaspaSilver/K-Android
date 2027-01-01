@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d unread</string>
     <string name="s57_newest_message">Go to the newest message</string>
+    <string name="s57_next_text">Quantum-Safe From Your Next Text</string>
+    <string name="s57_still_reading">K is still reading this chat. Try again in a moment.</string>
+    <string name="s57_post_gone">This post isn\'t available. It may have been deleted.</string>
+    <string name="s57_edit_too_long">Edit Too Long</string>
+    <string name="s57_edit_too_long_body">An edited message can have up to %1$s characters. This one has %2$s.</string>
+    <string name="s57_cant_reply_yet">Can\'t Reply Yet</string>
+    <string name="s57_storage_unavailable">Your messages couldn\'t be opened or saved. Try again in a moment.</string>
+    <string name="s57_archive_key">Failed to access wallet encryption key.</string>
+    <string name="s57_backup_key">The wallet key needed to encrypt the backup is not available.</string>
 </resources>

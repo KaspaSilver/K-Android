@@ -30,6 +30,7 @@ object QuantumSafeCatchUp {
     private const val READY = "ready"
     private const val READ_TO = "read_to"
     private const val DONE = "done"
+    private const val READ = "read"
     /** [READ_TO]'s entry for groups, whose cursors have no time in them. No address reads like this. */
     private const val GROUPS_ENTRY = "*groups"
 
@@ -70,10 +71,51 @@ object QuantumSafeCatchUp {
 
     fun noteDone(account: String, part: Part): Unit = synchronized(lock) {
         if (load(DONE, account).put(part.key, 1L) == null) save(DONE, account)
+        if (part == Part.CHATS) clear(READ, account)
     }
+
+    private fun clear(kind: String, account: String) {
+        val map = load(kind, account)
+        if (map.isEmpty()) return
+        map.clear()
+        save(kind, account)
+    }
+
+    /** The account's chats only are due again, from where quantum-safe chats began. */
+    fun forgetChats(account: String): Unit = synchronized(lock) {
+        val done = load(DONE, account)
+        val chats = done.remove(Part.CHATS.key)
+        val rewound = done.remove(Part.CHATS_REWOUND.key)
+        if (chats != null || rewound != null) save(DONE, account)
+        clear(READ, account)
+    }
+
+    // Which chats were read again so far
+
+    /** The chats' cursors went back and not every chat was read from there yet. */
+    fun isReadingChats(account: String): Boolean = isDue(account, Part.CHATS) && !isDue(account, Part.CHATS_REWOUND)
+
+    /**
+     * One direction of the chat with [peer] was read to its end since the cursors went back. One read of a chat stops at so many
+     * pages: one with more isn't done until a later read gets to its end (iOS 02665da9 `noteQuantumSafeRead`, audit 2027-01-01).
+     */
+    fun noteChatRead(account: String, peer: String, incoming: Boolean): Unit = synchronized(lock) {
+        if (!isReadingChats(account)) return@synchronized
+        if (load(READ, account).put(readEntry(peer, incoming), 1L) == null) save(READ, account)
+    }
+
+    /** Both directions of the chat with [peer] were read since quantum-safe chats began, or all of them were. */
+    fun hasReadChat(account: String, peer: String): Boolean = synchronized(lock) {
+        if (!isDue(account, Part.CHATS)) return@synchronized true
+        val read = load(READ, account)
+        readEntry(peer, true) in read && readEntry(peer, false) in read
+    }
+
+    private fun readEntry(peer: String, incoming: Boolean) = (if (incoming) "in|" else "out|") + peer.lowercase()
 
     /** The account has no words here: it reads blind from now on, so all of it is due again once they're back. */
     fun forgetDone(account: String): Unit = synchronized(lock) {
+        clear(READ, account)
         val done = load(DONE, account)
         if (done.isEmpty()) return@synchronized
         done.clear()
@@ -151,7 +193,7 @@ object QuantumSafeCatchUp {
 
     /** Delete Account. */
     fun removeAll(account: String): Unit = synchronized(lock) {
-        for (kind in listOf(WAITING, READY, READ_TO, DONE)) {
+        for (kind in listOf(WAITING, READY, READ_TO, DONE, READ)) {
             val key = key(kind, account)
             cache.remove(key)
             memory.remove(key)

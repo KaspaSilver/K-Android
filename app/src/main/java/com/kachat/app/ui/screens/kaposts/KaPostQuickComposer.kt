@@ -22,6 +22,7 @@ import javax.inject.Inject
 class KaPostQuickComposerViewModel @Inject constructor(
     private val kaPostsService: KaPostsService,
     private val walletManager: WalletManager,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
     /**
      * Sends [text] as a new post now (no undo window: there is no feed here for one), on a scope
@@ -44,10 +45,21 @@ class KaPostQuickComposerViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w("KaPosts", "Quick post failed: ${e.message}")
+                // what was written isn't lost with the closed composer (iOS 02665da9, audit 2027-01-01); one that may have gone
+                // out isn't kept, or it would be posted twice
+                if (e !is com.kachat.app.services.SendOutcomeUnknownException) keepInDrafts(owner, text)
                 Result.failure(e)
             }
             onResult(result)
         }
+    }
+
+    private fun keepInDrafts(owner: String, text: String) {
+        if (text.isBlank() || owner.isEmpty()) return
+        val stillHere = runCatching { walletManager.getAllAccounts() }.getOrDefault(emptyList()).any {
+            com.kachat.app.util.KaspaNetwork.isSameAccount(it.address, owner)
+        }
+        if (stillHere) runCatching { KaPostDraftStore.save(appContext, owner, null, text, emptyList()) }
     }
 
     private companion object {

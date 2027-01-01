@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d অপঠিত</string>
     <string name="s57_newest_message">সর্বশেষ বার্তায় যান</string>
+    <string name="s57_next_text">আপনার পরের টেক্সট থেকে কোয়ান্টাম-নিরাপদ</string>
+    <string name="s57_still_reading">K এখনও এই চ্যাটটি পড়ছে। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="s57_post_gone">এই পোস্টটি পাওয়া যাচ্ছে না। এটি হয়তো মুছে ফেলা হয়েছে।</string>
+    <string name="s57_edit_too_long">সম্পাদনা খুব লম্বা</string>
+    <string name="s57_edit_too_long_body">সম্পাদিত বার্তায় সর্বোচ্চ %1$sটি অক্ষর থাকতে পারে। এটিতে %2$sটি আছে।</string>
+    <string name="s57_cant_reply_yet">এখনও উত্তর দেওয়া যাবে না</string>
+    <string name="s57_storage_unavailable">আপনার বার্তাগুলি খোলা বা সংরক্ষণ করা যায়নি। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="s57_archive_key">ওয়ালেটের এনক্রিপশন কী অ্যাক্সেস করা যায়নি।</string>
+    <string name="s57_backup_key">ব্যাকআপ এনক্রিপ্ট করার জন্য প্রয়োজনীয় ওয়ালেট কী পাওয়া যাচ্ছে না।</string>
 </resources>

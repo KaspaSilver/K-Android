@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">抗量子</string>
-    <string name="qs56_next_message">从你的下一条消息起抗量子</string>
     <string name="qs56_standard">标准</string>
     <string name="qs56_title">抗量子聊天</string>
     <string name="qs56_intro">私人聊天使用当今计算机无法破解的密钥封存。将来某一天，大型量子计算机可能会破解它们，而有人可能会把今天的消息一直保存到那时。抗量子聊天加入了后量子密钥（ML-KEM 和 ML-DSA），量子计算机也无法破解。</string>

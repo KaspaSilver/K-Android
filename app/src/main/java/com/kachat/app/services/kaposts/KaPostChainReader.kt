@@ -32,7 +32,26 @@ class KaPostChainReader @Inject constructor(
         /** Parent for a reply, quoted post for a quote. */
         val referencedId: String?,
         val blockTimeMillis: Long?,
-    )
+    ) {
+        /** Minutes old, or not in a block yet: the indexer may not have read it, so its "no such post" isn't a delete (iOS
+         *  02665da9). */
+        fun isNew(now: Long = System.currentTimeMillis()): Boolean =
+            blockTimeMillis == null || now - blockTimeMillis < NEW_FOR_MS
+    }
+
+    /** [fetch], but null for one the indexer says isn't there ([lookUp], [KaPostsService.fetchPost]): deleted by its author,
+     *  which the chain never shows (iOS 02665da9 `fetchUnlessDeleted`, audit 2027-01-01). */
+    suspend fun fetchUnlessDeleted(txId: String, lookUp: suspend (String) -> Any?): Record? {
+        val isMissing = try {
+            lookUp(txId)
+            false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            (e as? KaPostsApiException)?.isNotFound == true
+        }
+        return fetch(txId)?.takeIf { !isMissing || it.isNew() }
+    }
 
     /**
      * Null when the REST API has no such transaction, when it carries no payload, or when the
@@ -91,5 +110,6 @@ class KaPostChainReader @Inject constructor(
 
     private companion object {
         const val TAG = "KaPostChainReader"
+        const val NEW_FOR_MS = 10 * 60_000L
     }
 }

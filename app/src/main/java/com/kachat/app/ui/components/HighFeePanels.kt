@@ -35,3 +35,20 @@ fun FeeTooHighNotice(isPresented: Boolean, onDone: () -> Unit) {
         onDone,
     )
 }
+
+/** "Edit Too Long": how long an edit may be, and how long this one ([text]) is; null shows nothing. The words stay in the
+ *  composer (iOS 02665da9 `MessageEditCodec.fits`, audit 2027-01-01: past the limit the end was cut off without a word). */
+@Composable
+fun EditTooLongNotice(text: String?, onDone: () -> Unit) {
+    val numbers = java.text.NumberFormat.getIntegerInstance(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
+    PanelNotice(
+        stringResource(R.string.s57_edit_too_long),
+        text?.let {
+            stringResource(
+                R.string.s57_edit_too_long_body,
+                numbers.format(com.kachat.app.util.MessageEdit.MAX_LENGTH), numbers.format(com.kachat.app.util.MessageEdit.length(it)),
+            )
+        },
+        onDone,
+    )
+}

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">কোয়ান্টাম-নিরাপদ</string>
-    <string name="qs56_next_message">আপনার পরের বার্তা থেকে কোয়ান্টাম-নিরাপদ</string>
     <string name="qs56_standard">সাধারণ</string>
     <string name="qs56_title">কোয়ান্টাম-নিরাপদ চ্যাট</string>
     <string name="qs56_intro">ব্যক্তিগত চ্যাট এমন কী দিয়ে সিল করা হয় যা আজকের কম্পিউটার ভাঙতে পারে না। একটি বড় কোয়ান্টাম কম্পিউটার একদিন এগুলো ভাঙতে পারে, আর কেউ ততদিন আজকের বার্তা রেখে দিতে পারে। কোয়ান্টাম-নিরাপদ চ্যাট পোস্ট-কোয়ান্টাম কী (ML-KEM ও ML-DSA) যোগ করে, যা সেটি ভাঙতে পারে না।</string>

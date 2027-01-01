@@ -1320,8 +1320,8 @@ private fun KaPostsFeedScreen(
 
     fun openShared(txId: String, focusReplyTxId: String? = null) {
         scope.launch {
-            val landing = viewModel.openSharedPost(txId)
-            if (landing != null) openLanding(landing, focusReplyTxId) else viewModel.showPostNotFound(txId)
+            val shared = viewModel.openSharedPost(txId)
+            if (shared.landing != null) openLanding(shared.landing, focusReplyTxId) else viewModel.showPostNotFound(txId, shared.isGone)
         }
     }
 
@@ -1331,7 +1331,7 @@ private fun KaPostsFeedScreen(
      *  just stays open (the feed's toast would be hidden behind the Dialog anyway). */
     fun openSharedFromProfile(returnTo: KaPostsProfileReturn, txId: String) {
         scope.launch {
-            val landing = viewModel.openSharedPost(txId)
+            val landing = viewModel.openSharedPost(txId).landing
             if (landing != null) openLandingFromProfile(returnTo, landing)
         }
     }
@@ -6163,8 +6163,11 @@ private fun KaPostsActionErrorAlert(viewModel: KaPostsViewModel) {
     if (unconfirmedThreadId != null) return
     val raw = actionError
     // A reply to a post not on chain yet (iOS 33095ac): the view model has no resources.
-    val message = if (raw == KaPostsViewModel.REPLY_NOT_ON_NETWORK) stringResource(R.string.kaposts_reply_not_on_network) else raw
-    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.tab_posts), message) { viewModel.clearActionError() }
+    val cantReplyYet = raw == KaPostsViewModel.REPLY_NOT_ON_NETWORK
+    val message = if (cantReplyYet) stringResource(R.string.kaposts_reply_not_on_network) else raw
+    // its own title (iOS 02665da9 "Can't Reply Yet")
+    val title = stringResource(if (cantReplyYet) R.string.s57_cant_reply_yet else R.string.tab_posts)
+    com.kachat.app.ui.components.PanelNotice(title, message) { viewModel.clearActionError() }
 }
 
 /** The undo/confirmation toast stack in its OWN restart scope (used by the main screen and the

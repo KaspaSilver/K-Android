@@ -40,7 +40,11 @@ class KaPostRepostOrigins @Inject constructor(
 
     /** The post [id] quotes, or null when it quotes nothing or can't be read. */
     private suspend fun quote(id: String): KaPostDraft.QuotedRef? {
-        val post = try { service.fetchPost(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        var isMissing = false
+        val post = try { service.fetchPost(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            isMissing = (e as? KaPostsApiException)?.isNotFound == true
+            null
+        }
         if (post != null) {
             val quote = post.quote ?: return null
             val pubkey = quote.referencedSenderPubkey ?: return null
@@ -53,11 +57,12 @@ class KaPostRepostOrigins @Inject constructor(
                 posterPubkey = pubkey,
             )
         }
-        // The indexer is down or hasn't caught up: the chain has every post.
-        val record = chainReader.fetch(id) ?: return null
+        // The indexer is down or hasn't caught up: the chain has every post. One it says isn't there was deleted, unless it's
+        // new (iOS 02665da9, audit 2027-01-01).
+        val record = chainReader.fetch(id)?.takeIf { !isMissing || it.isNew() } ?: return null
         if (record.action != "quote") return null
         val quotedId = record.referencedId ?: return null
-        val quoted = chainReader.fetch(quotedId) ?: return null
+        val quoted = chainReader.fetchUnlessDeleted(quotedId, service::fetchPost) ?: return null
         val address = KaPostsService.kaspaAddressFromPubkey(quoted.authorPubkey) ?: return null
         return KaPostDraft.QuotedRef(
             remoteId = quotedId,

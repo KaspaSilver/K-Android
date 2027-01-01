@@ -688,7 +688,10 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
                         } else {
                             val message = com.kachat.app.services.chess.ChessTournamentService.friendlySendErrorMessage(error)
                             share = ChessBotShareState.Failed(message)
-                            com.kachat.app.ui.screens.IosToasts.error(ChessText.string(message))
+                            // and where its words are (iOS 02665da9)
+                            com.kachat.app.ui.screens.IosToasts.error(
+                                ChessText.string(message) + " " + shareContext.getString(com.kachat.app.R.string.s57_text_in_drafts)
+                            )
                         }
                     },
                 )

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">Aman Kuantum</string>
-    <string name="qs56_next_message">Aman Kuantum Mulai Pesan Berikutnya</string>
     <string name="qs56_standard">Standar</string>
     <string name="qs56_title">Obrolan Aman Kuantum</string>
     <string name="qs56_intro">Obrolan pribadi disegel dengan kunci yang tidak bisa dipecahkan komputer saat ini. Komputer kuantum besar mungkin bisa memecahkannya suatu hari, dan seseorang bisa menyimpan pesan hari ini sampai saat itu. Obrolan aman kuantum menambahkan kunci pascakuantum (ML-KEM dan ML-DSA), yang tidak bisa dipecahkannya.</string>

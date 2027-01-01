@@ -322,6 +322,9 @@ class ArcadeViewModel @Inject constructor(
 
 /** The arcade's sentences in the picked language. */
 object ArcadeText {
+    /** A share that didn't go, and where its words are (iOS 02665da9). */
+    fun shareFailed(context: Context, message: String): String = message(context, message) + " " + context.getString(R.string.s57_text_in_drafts)
+
     fun title(context: Context, game: ArcadeGame): String = when (game) {
         ArcadeGame.SNAKE -> context.getString(R.string.arcade_snake)
         // the number itself, in every language
@@ -900,7 +903,7 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
                                 val message = ChessTournamentService.friendlySendErrorMessage(error)
                                 job.share.value = ArcadeStampJob.ShareState.Failed(message)
                                 if (latestFinished == null) {
-                                    IosToasts.show(ArcadeText.message(context, message), IosToastStyle.Error)
+                                    IosToasts.show(ArcadeText.shareFailed(context, message), IosToastStyle.Error)
                                 }
                             }
                         },
@@ -1026,7 +1029,7 @@ private fun ArcadeGameOverSheet(
                 }
                 is ArcadeStampJob.ShareState.Failed -> ArcadeStatusLine {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(16.dp))
-                    StatusText(ArcadeText.message(context, current.message))
+                    StatusText(ArcadeText.shareFailed(context, current.message))
                 }
                 else -> Unit
             }

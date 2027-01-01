@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">Seguro ante cuánticos</string>
-    <string name="qs56_next_message">Seguro ante cuánticos desde tu próximo mensaje</string>
     <string name="qs56_standard">Estándar</string>
     <string name="qs56_title">Chats seguros ante cuánticos</string>
     <string name="qs56_intro">Los chats privados se sellan con claves que los ordenadores actuales no pueden romper. Un gran ordenador cuántico podría romperlas algún día, y alguien podría guardar los mensajes de hoy hasta entonces. Los chats seguros ante cuánticos añaden claves poscuánticas (ML-KEM y ML-DSA), que no puede romper.</string>

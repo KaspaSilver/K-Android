@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">עמיד לקוונטים</string>
-    <string name="qs56_next_message">עמיד לקוונטים מההודעה הבאה שלך</string>
     <string name="qs56_standard">רגיל</string>
     <string name="qs56_title">צ\'אטים עמידים לקוונטים</string>
     <string name="qs56_intro">צ\'אטים פרטיים נחתמים במפתחות שמחשבים של היום לא יכולים לפרוץ. מחשב קוונטי גדול עלול לפרוץ אותם יום אחד, ומישהו יכול לשמור את ההודעות של היום עד אז. צ\'אטים עמידים לקוונטים מוסיפים מפתחות פוסט־קוונטיים (ML-KEM ו־ML-DSA), שהוא לא יכול לפרוץ.</string>

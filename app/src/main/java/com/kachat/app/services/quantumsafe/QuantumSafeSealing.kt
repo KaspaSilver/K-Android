@@ -40,9 +40,15 @@ object QuantumSafeSealing {
     /** The saved chat keys couldn't be read just now: nothing to one person goes today's way by mistake. */
     class RecordsUnreadableException : IllegalStateException("K couldn't read this phone's records. Unlock your phone and try again.")
 
-    fun seal(plaintext: ByteArray, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray?, offer: QuantumSafeSetupOffer? = null): ByteArray? {
+    /** [sender]: the address it goes out from. Another account signed in meanwhile never seals it: the other person couldn't
+     *  open it (iOS 02665da9, audit 2027-01-01). */
+    fun seal(
+        plaintext: ByteArray, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray?,
+        offer: QuantumSafeSetupOffer? = null, sender: String? = null,
+    ): ByteArray? {
         if (!QuantumSafe.sends) return null
         val account = QuantumSafeChatKeyStore.currentAccount ?: return null
+        if (sender != null && sender.lowercase() != account) throw com.kachat.app.services.SendAccountChangedException()
         val recipient = address(recipientXOnlyPubKey, account) ?: return null
         // a message to your own chat (Your Address): sealed with the key from your words, as every note to yourself is
         // (section 4.1; iOS audit 2026-12-19). Without the key this run, today's way

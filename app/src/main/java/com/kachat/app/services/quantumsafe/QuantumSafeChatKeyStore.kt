@@ -179,6 +179,11 @@ object QuantumSafeChatKeyStore {
                 entries.putIfAbsent(entry.chatKey.convIdHex, entry)
             }
         }
+        // None saved here, yet this account's chats count as read for their keys: a phone restored from a backup can carry that
+        // mark without the keys. Read again, once: the empty list saved says so (iOS 02665da9, audit 2027-01-01).
+        if (saved == null && !QuantumSafeCatchUp.isDue(current, QuantumSafeCatchUp.Part.CHATS) &&
+            runCatching { prefs.edit().putString(prefKey(current), "[]").commit() }.getOrDefault(false)
+        ) QuantumSafeCatchUp.forgetChats(current)
         // keys learned while it couldn't be read are kept and saved with the rest
         if (learnedMeanwhile) save(current)
     }

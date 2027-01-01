@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">Kuantuma Dayanıklı</string>
-    <string name="qs56_next_message">Bir Sonraki Mesajınızdan İtibaren Kuantuma Dayanıklı</string>
     <string name="qs56_standard">Standart</string>
     <string name="qs56_title">Kuantuma Dayanıklı Sohbetler</string>
     <string name="qs56_intro">Özel sohbetler, bugünün bilgisayarlarının kıramayacağı anahtarlarla mühürlenir. Büyük bir kuantum bilgisayar bunları bir gün kırabilir ve biri bugünün mesajlarını o zamana kadar saklayabilir. Kuantuma dayanıklı sohbetler, onun kıramayacağı kuantum sonrası anahtarlar (ML-KEM ve ML-DSA) ekler.</string>

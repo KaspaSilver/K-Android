@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">未読 %1$d 件</string>
     <string name="s57_newest_message">最新のメッセージへ移動</string>
+    <string name="s57_next_text">次のテキストから耐量子</string>
+    <string name="s57_still_reading">Kはまだこのチャットを読み込んでいます。少ししてからもう一度お試しください。</string>
+    <string name="s57_post_gone">この投稿は表示できません。削除された可能性があります。</string>
+    <string name="s57_edit_too_long">編集が長すぎます</string>
+    <string name="s57_edit_too_long_body">編集したメッセージは%1$s文字までです。これは%2$s文字あります。</string>
+    <string name="s57_cant_reply_yet">まだ返信できません</string>
+    <string name="s57_storage_unavailable">メッセージを開けないか、保存できませんでした。少し待ってからもう一度お試しください。</string>
+    <string name="s57_archive_key">ウォレットの暗号化キーにアクセスできませんでした。</string>
+    <string name="s57_backup_key">バックアップの暗号化に必要なウォレットの鍵を利用できません。</string>
 </resources>

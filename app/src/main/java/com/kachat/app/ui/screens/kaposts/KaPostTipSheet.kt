@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,6 +62,8 @@ fun KaPostTipSheet(
     val explorer by chatViewModel.kaspaExplorer.collectAsState()
     val baseFeeSompi by chatViewModel.estimatedFeeSompi.collectAsState()
     val builtFeeSompi by chatViewModel.paymentBuiltFeeSompi.collectAsState()
+    /** Coins a quantum source can't fit in this tip: said on the Review (iOS 02665da9). */
+    val coinsLeftBehind by chatViewModel.paymentCoinsLeftBehind.collectAsState()
     val feeError by chatViewModel.paymentFeeError.collectAsState()
 
     var note by remember { mutableStateOf("") }
@@ -182,10 +185,19 @@ fun KaPostTipSheet(
                     editingFee = false
                 },
                 isCustomFee = customExtraFeeSompi != null, // iOS f4e704f4
+                // a quantum source spends every coin it has, so there's nothing to pick (iOS 02665da9)
+                showsCoinControl = from.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true,
                 coinControlSummary = coinControlSummary(manualUtxos),
                 onCoinControl = { if (!sending) showCoinControl = true },
                 onEditFee = onEditFee,
             )
+            if (coinsLeftBehind > 0) {
+                androidx.compose.material3.Text(
+                    stringResource(R.string.coldq_coins_left_behind, coinsLeftBehind),
+                    color = com.kachat.app.ui.theme.LocalAppColors.current.warning,
+                    fontSize = 13.sp,
+                )
+            }
         },
         baseFeeSompi = baseWithTip,
         totalFeeSompi = totalFeeSompi,

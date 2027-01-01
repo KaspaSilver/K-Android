@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d non lus</string>
     <string name="s57_newest_message">Aller au message le plus récent</string>
+    <string name="s57_next_text">Résistant au quantique dès votre prochain texte</string>
+    <string name="s57_still_reading">K lit encore cette discussion. Réessayez dans un instant.</string>
+    <string name="s57_post_gone">Cette publication n\'est pas disponible. Elle a peut-être été supprimée.</string>
+    <string name="s57_edit_too_long">Modification trop longue</string>
+    <string name="s57_edit_too_long_body">Un message modifié peut contenir jusqu\'à %1$s caractères. Celui-ci en a %2$s.</string>
+    <string name="s57_cant_reply_yet">Réponse impossible pour l\'instant</string>
+    <string name="s57_storage_unavailable">Vos messages n\'ont pas pu être ouverts ou enregistrés. Réessayez dans un instant.</string>
+    <string name="s57_archive_key">Impossible d\'accéder à la clé de chiffrement du portefeuille.</string>
+    <string name="s57_backup_key">La clé du portefeuille nécessaire pour chiffrer la sauvegarde n\'est pas disponible.</string>
 </resources>

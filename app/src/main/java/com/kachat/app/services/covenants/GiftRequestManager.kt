@@ -95,6 +95,9 @@ class GiftRequestManager @Inject constructor(
         /** Answered requests trimmed past [MOST_KEPT]: id (lowercase) -> sompi gifted, 0 for ignored. Their chat rows still
          *  say how they were answered, never come back as waiting (iOS 7612c310, audit 2026-12-08-6 L27). */
         val droppedAnswers: Map<String, Long> = emptyMap(),
+        /** The sealed notes read so far ([GiftRequestSeals]), oldest first; null until the pot's history was read for the ones
+         *  from before this was kept (iOS 02665da9, audit 2027-01-01). */
+        val seals: List<String>? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
@@ -139,6 +142,11 @@ class GiftRequestManager @Inject constructor(
      *  request is stored (iOS bf7867f7 `readThrough`, audit 2026-12-07 L8). */
     private var readThrough: Long? = null
 
+    /** The sealed notes read so far ([GiftRequestSeals]). Anyone can send a request on the chain again: each asker seals theirs
+     *  afresh, so the same one a second time isn't them asking (iOS 02665da9, audit 2027-01-01). Guarded by [lock]. */
+    private var seals: List<String> = emptyList()
+    private var sealsOwed = true
+
     /** The account a refresh is running for (audit 2026-12-05-2 L25: another account's doesn't hold this one's back). */
     private var refreshingFor: String? = null
     private val isMerging = AtomicBoolean(false)
@@ -168,6 +176,8 @@ class GiftRequestManager @Inject constructor(
             deletedSet = saved.deleted.toHashSet()
             readThrough = saved.readThrough
             _droppedAnswers.value = saved.droppedAnswers
+            seals = saved.seals.orEmpty()
+            sealsOwed = saved.seals == null
             if (_requests.value != saved.requests) save()
             registeredPotFlow.value = prefs.getString(potKey(now), null)
             return now
@@ -199,6 +209,8 @@ class GiftRequestManager @Inject constructor(
         _droppedAnswers.value = emptyMap()
         deleted = emptyList()
         deletedSet = emptySet()
+        seals = emptyList()
+        sealsOwed = true
         _potSompi.value = null
         _isTaking.value = false
         lastRefresh = null
@@ -237,7 +249,9 @@ class GiftRequestManager @Inject constructor(
             _droppedAnswers.value = droppedAfterTrim(all, kept, _droppedAnswers.value)
             _requests.value = kept
         }
-        prefs.edit().putString(key(owner), encode(Saved(kept, deleted.takeLast(DELETED_KEPT), readThrough, _droppedAnswers.value))).apply()
+        val keptSeals = if (sealsOwed) null else seals.takeLast(GiftRequestSeals.KEPT)
+        prefs.edit().putString(key(owner), encode(Saved(kept, deleted.takeLast(DELETED_KEPT), readThrough, _droppedAnswers.value, keptSeals))).apply()
+        if (keptSeals != null) runCatching { GiftRequestSeals.share(context, keptSeals) }
     }
 
     /** Delete Account: everything saved of [wallet] (iOS b4ca4a7b WalletManager: both keys; bf7867f7: when its pot last
@@ -468,8 +482,12 @@ class GiftRequestManager @Inject constructor(
         // null: a page couldn't be read (iOS `history.complete` false)
         // up to 5,000 back: a spammed pot takes about 720 asks a day, so a week away reads in full (iOS 7d3fc478, audit
         // 2026-12-08-3 M10: 1,000 lost every request older than the newest thousand); a read that stops there is logged
-        val current = network.history(address, HISTORY_READ, stopAtBlockTime = stop)
-        val older = otherAddress?.let { network.history(it, HISTORY_READ, stopAtBlockTime = stop) } ?: emptyList()
+        // the first time, all of it: the notes of requests from before copies were told apart are only noted (iOS 02665da9,
+        // audit 2027-01-01)
+        val isFirst = synchronized(lock) { sealsOwed }
+        val since = if (isFirst) 0L else stop
+        val current = network.history(address, HISTORY_READ, stopAtBlockTime = since)
+        val older = otherAddress?.let { network.history(it, HISTORY_READ, stopAtBlockTime = since) } ?: emptyList()
         // a request to either pot is one; a part that couldn't be read leaves the whole read unread
         val history = if (current == null || (otherAddress != null && older == null)) null else current + older.orEmpty()
         if ((history?.size ?: 0) >= HISTORY_READ) {
@@ -500,10 +518,21 @@ class GiftRequestManager @Inject constructor(
         val quantumSafe = com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager)
             ?.takeIf { it.account == owner.lowercase() }
             ?.let { com.kachat.app.services.quantumsafe.QuantumSafeReader.Context(it.account, it, key, null) }
+        val held = ifStill(owner) {
+            if (history != null && sealsOwed) {
+                seals = seals + olderSeals(history, known + deletedSet, stop, seals)
+                sealsOwed = false
+            }
+            seals
+        } ?: return
+        val newSeals = ArrayList<String>()
         val found = requestsIn(
             history, setOfNotNull(address.lowercase(), otherAddress?.lowercase()), owner, known, gone,
             open = { payload, potAddress -> GiftRequestNote.open(payload, key, potAddress, quantumSafe) },
             onUnopenable = { id -> synchronized(lock) { if (unopenableOwner == owner) noteUnopenable(id) } },
+            from = if (isFirst) stop else 0L,
+            sealsRead = held.mapTo(HashSet()) { GiftRequestSeals.endOf(it) },
+            onSeal = { newSeals += it },
         ).orEmpty()
         fillGiftAmounts(owner)
         // anything slow before rows are added re-checks the account (audit 2026-12-05-2 M8)
@@ -516,6 +545,7 @@ class GiftRequestManager @Inject constructor(
             // no row in Profile's bell: it's a message in their chat, and rings like one (iOS cbf88b2d, owner 2026-12-06)
             ifStill(owner) {
                 _requests.value = add(_requests.value, found, blocked).first
+                seals = seals + newSeals
                 save()
             } ?: return
         } else if (history != null) {
@@ -1262,13 +1292,21 @@ class GiftRequestManager @Inject constructor(
             known: Set<String>,
             gone: Set<String>,
             onUnopenable: (txId: String) -> Unit,
+            /** Nothing older (block time, ms): a first read of the whole history only notes those ([olderSeals]). */
+            from: Long = 0L,
+            /** The ends of the sealed notes read before: another request with one of them is a copy of it, no one asking (iOS
+             *  02665da9, audit 2027-01-01). [onSeal] gets each new one. */
+            sealsRead: MutableSet<String> = HashSet(),
+            onSeal: (String) -> Unit = {},
             open: (payloadHex: String, pot: String) -> GiftRequestNote?,
         ): List<Request>? {
             history ?: return null
             val seen = HashSet(known)
             val found = ArrayList<Request>()
-            for (tx in history) {
+            // oldest first: of two with the same note, the first is the one that was asked
+            for (tx in history.sortedBy { it.blockTime ?: Long.MAX_VALUE }) {
                 if (tx.isAccepted == false || tx.transactionId in seen || tx.transactionId in gone) continue
+                if (from > 0L && (tx.blockTime ?: Long.MAX_VALUE) < from) continue
                 val input = tx.inputs.firstOrNull { it.previousOutpointAddress?.lowercase() in pots } ?: continue
                 val pot = input.previousOutpointAddress?.lowercase() ?: continue
                 // REST may leave it out, whatever the type says
@@ -1281,6 +1319,12 @@ class GiftRequestManager @Inject constructor(
                     continue
                 }
                 if (note.a == owner) continue
+                val seal = GiftRequestSeals.end(tx.payload.orEmpty())
+                if (!sealsRead.add(seal)) {
+                    onUnopenable(tx.transactionId)
+                    continue
+                }
+                onSeal(GiftRequestSeals.entry(seal, tx.transactionId))
                 // a 0 block time (not in a block yet) is now, never 1970: dated then, it was never shown (iOS 7d3fc478
                 // `when`, audit 2026-12-07-2 M5)
                 val at = GiftRequestGifts.whenMs(tx.blockTime, tx.acceptingBlockTime)
@@ -1288,6 +1332,18 @@ class GiftRequestManager @Inject constructor(
                 seen += tx.transactionId
             }
             return found
+        }
+
+        /** The sealed notes in the pot's whole [history] that were read before they were kept: of requests in [known], and of
+         *  any from before [before] (block time, ms). Those not [held] yet, oldest first (iOS 02665da9, audit 2027-01-01). */
+        internal fun olderSeals(history: List<TransactionResponse>, known: Set<String>, before: Long, held: List<String>): List<String> {
+            val read = held.mapTo(HashSet()) { GiftRequestSeals.endOf(it) }
+            return history.sortedBy { it.blockTime ?: Long.MAX_VALUE }.mapNotNull { tx ->
+                if (tx.isAccepted == false) return@mapNotNull null
+                if (tx.transactionId !in known && (tx.blockTime ?: Long.MAX_VALUE) >= before) return@mapNotNull null
+                val end = GiftRequestSeals.end(tx.payload.orEmpty())
+                if (GiftRequestSeals.isWhole(end) && read.add(end)) GiftRequestSeals.entry(end, tx.transactionId) else null
+            }
         }
 
         /** What its history says of who asked: [blockTimes] are their transactions' (null for one not in a block, or
@@ -1336,6 +1392,7 @@ class GiftRequestManager @Inject constructor(
             if (saved.droppedAnswers.isNotEmpty()) {
                 add("droppedAnswers", JsonObject().apply { saved.droppedAnswers.forEach { (id, sompi) -> addProperty(id, sompi) } })
             }
+            saved.seals?.let { list -> add("seals", JsonArray().apply { list.forEach { add(it) } }) }
         }.toString()
 
         /** Nothing saved, or nothing readable: empty. */
@@ -1368,7 +1425,8 @@ class GiftRequestManager @Inject constructor(
                 val dropped = json.get("droppedAnswers")?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()
                     ?.mapNotNull { (id, sompi) -> runCatching { id to sompi.asLong }.getOrNull() }
                     ?.toMap(LinkedHashMap<String, Long>()).orEmpty()
-                Saved(requests, json.getAsJsonArray("deleted")?.map { it.asString }.orEmpty(), readThrough, dropped)
+                val seals = json.get("seals")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { runCatching { it.asString }.getOrNull() }
+                Saved(requests, json.getAsJsonArray("deleted")?.map { it.asString }.orEmpty(), readThrough, dropped, seals)
             }.getOrDefault(Saved())
         }
     }

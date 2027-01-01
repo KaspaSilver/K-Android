@@ -348,7 +348,7 @@ class KachatNamesRegistry @Inject constructor(
         val indexed = status.indexedDaa
         if (indexed != null) {
             val virtualDaa = service.currentVirtualDaaScore()
-            if (virtualDaa != null && virtualDaa > indexed + MAX_INDEXER_LAG_DAA) return Source.Chain
+            if (virtualDaa != null && virtualDaa > indexed && virtualDaa - indexed > MAX_INDEXER_LAG_DAA) return Source.Chain
         }
         return Source.Indexer(base)
     }

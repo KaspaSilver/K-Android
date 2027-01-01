@@ -135,7 +135,8 @@ class ChatHistoryExportImportServiceTest {
     @Test
     fun `envelope detection reads the marker version and walletHint`() {
         assertTrue(BackupCrypto.isEnvelope(envelope()))
-        assertFalse(BackupCrypto.isEnvelope(envelope(version = 2)))
+        assertTrue(BackupCrypto.isEnvelope(envelope(version = 2)))
+        assertFalse(BackupCrypto.isEnvelope(envelope(version = 3)))
         assertEquals(2, BackupCrypto.envelopeVersion(envelope(version = 2)))
         assertNull(BackupCrypto.envelopeVersion("""{"schemaVersion":1,"walletAddress":"$myAddress","conversations":[]}"""))
         assertEquals(ownHint, BackupCrypto.envelopeWalletHint(envelope()))

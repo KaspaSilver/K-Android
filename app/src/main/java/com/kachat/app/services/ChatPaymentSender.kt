@@ -50,6 +50,7 @@ class ChatPaymentSender @Inject constructor(
     private val networkService: NetworkService,
     /** An owed notice's payment is looked up only with K in front (audit 2026-11-29 B3). */
     private val notificationHelper: NotificationHelper,
+    private val quantumSafeKeysLazy: dagger.Lazy<com.kachat.app.services.quantumsafe.QuantumSafeKeyService>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + StartupSafety.logOnlyHandler("ChatPaymentSender"))
 
@@ -342,6 +343,15 @@ class ChatPaymentSender @Inject constructor(
                 }
             } else null
             val fromChattingAddress = request.sourceSpendingIndex == null
+            // a memo is words to them too (from another address it goes in the notice, which waits itself), iOS 02665da9
+            if (fromChattingAddress && request.memo.isNotBlank()) {
+                val wasWalletOnly = WalletOnly.isOn
+                quantumSafeKeysLazy.get().waitForHistory(request.contactId, owner, carriesSetup = false)
+                if (walletManager.isLoggedOut || walletManager.getAddress() != owner || WalletOnly.isOn != wasWalletOnly) throw SendAccountChangedException()
+            }
+            if (fromChattingAddress) kotlinx.coroutines.withContext(Dispatchers.Default) {
+                runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }
+            }
             // From the chatting address it is a chat payment, which always carries its
             // `kchat:1:pay:` payload - an empty memo too (iOS buildPaymentTx): that payload is
             // what opens our chat on the payee's side when they don't know us yet (iOS 1eb4708).
@@ -357,7 +367,8 @@ class ChatPaymentSender @Inject constructor(
                         note = request.memo.trim(),
                         amountSompi = request.amountSompi,
                         recipientXOnlyPubKey = KaspaAddress.decode(request.contactId).second,
-                        senderPrivateKey = ownerKey!!
+                        senderPrivateKey = ownerKey!!,
+                        sender = owner,
                     )
                 )
             } else MessageProtocol.paymentMemoPayload(
@@ -365,7 +376,8 @@ class ChatPaymentSender @Inject constructor(
                 amountSompi = request.amountSompi,
                 recipientXOnlyPubKey = KaspaAddress.decode(request.contactId).second,
                 // the seed reads the memo back on another device (iOS bfe9f022)
-                senderPrivateKey = ownerKey!!
+                senderPrivateKey = ownerKey!!,
+                sender = owner,
             )
             // Paid to the contact's chatting address, the memo sealed to its key (iOS 6333dd3: no
             // payment-pool destinations any more). FUNDING SOURCE - the From the person chose (iOS

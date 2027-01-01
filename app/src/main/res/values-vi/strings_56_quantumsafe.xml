@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">An toàn lượng tử</string>
-    <string name="qs56_next_message">An toàn lượng tử từ tin nhắn tiếp theo của bạn</string>
     <string name="qs56_standard">Tiêu chuẩn</string>
     <string name="qs56_title">Trò chuyện an toàn lượng tử</string>
     <string name="qs56_intro">Các cuộc trò chuyện riêng được niêm phong bằng khóa mà máy tính ngày nay không phá được. Một máy tính lượng tử lớn có thể phá chúng vào một ngày nào đó, và ai đó có thể giữ tin nhắn hôm nay đến lúc đó. Trò chuyện an toàn lượng tử thêm khóa hậu lượng tử (ML-KEM và ML-DSA) mà nó không phá được.</string>

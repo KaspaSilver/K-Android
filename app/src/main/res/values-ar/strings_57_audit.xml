@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d غير مقروءة</string>
     <string name="s57_newest_message">الانتقال إلى أحدث رسالة</string>
+    <string name="s57_next_text">مقاوم للكم بدءًا من نصك التالي</string>
+    <string name="s57_still_reading">لا يزال K يقرأ هذه المحادثة. حاول مرة أخرى بعد لحظات.</string>
+    <string name="s57_post_gone">هذا المنشور غير متاح. ربما تم حذفه.</string>
+    <string name="s57_edit_too_long">التعديل طويل جدًا</string>
+    <string name="s57_edit_too_long_body">يمكن أن تحتوي الرسالة المعدّلة على %1$s حرف كحد أقصى. هذه تحتوي على %2$s.</string>
+    <string name="s57_cant_reply_yet">لا يمكن الرد بعد</string>
+    <string name="s57_storage_unavailable">تعذر فتح رسائلك أو حفظها. حاول مرة أخرى بعد قليل.</string>
+    <string name="s57_archive_key">تعذّر الوصول إلى مفتاح تشفير المحفظة.</string>
+    <string name="s57_backup_key">مفتاح المحفظة اللازم لتشفير النسخة الاحتياطية غير متاح.</string>
 </resources>

@@ -32,6 +32,10 @@ object QuantumSafeReader {
         // a protected message with no keys at hand (wallet-only, signed out): a plain message that happens to start
         // with the magic still gets its try
         context ?: return Outcome.NotQuantumSafe
+        // notes to yourself and boxes are never a message from somebody else (iOS 02665da9, audit 2027-01-01)
+        if ((kind == QuantumSafeCipher.SELF_SEALED || kind == QuantumSafeCipher.BOX) &&
+            !context.counterpart.isNullOrEmpty() && !context.counterpart.equals(context.account, ignoreCase = true)
+        ) return Outcome.NotQuantumSafe
         return when (kind) {
             QuantumSafeCipher.MESSAGE -> openMessage(sealed, context)
             QuantumSafeCipher.SETUP -> openSetup(sealed, context)

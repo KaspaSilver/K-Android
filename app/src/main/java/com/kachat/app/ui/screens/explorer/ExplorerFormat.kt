@@ -118,7 +118,7 @@ object ExplorerFormat {
 
     /** "6 days", "1 day" or "hours" until [date]. */
     fun daysUntil(context: Context, date: Long, now: Long): String {
-        val days = ((date - now).coerceAtLeast(0) / 86_400_000L).toInt()
+        val days = ((date - now).coerceAtLeast(0) / 86_400_000L).coerceAtMost(36_500L).toInt()
         return when (days) {
             0 -> context.getString(R.string.ex_hours)
             1 -> context.getString(R.string.ex_one_day)

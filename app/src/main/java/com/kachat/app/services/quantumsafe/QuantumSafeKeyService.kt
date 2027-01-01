@@ -26,6 +26,45 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Nothing was sent: this phone is still reading the chat for its quantum-safe key. */
+class StillReadingChatException : IllegalStateException(
+    runCatching { com.kachat.app.util.AppText.context().getString(com.kachat.app.R.string.s57_still_reading) }
+        .getOrDefault("K is still reading this chat. Try again in a moment.")
+)
+
+/** [QuantumSafeKeyService.waitForHistory], apart from its reads so it can be tested. */
+internal suspend fun awaitQuantumSafeHistory(
+    needsKey: () -> Boolean,
+    isPinned: () -> Boolean,
+    lookup: suspend () -> QuantumSafeKeyService.Lookup,
+    failedAt: MutableMap<String, Long>,
+    id: String,
+    carriesSetup: Boolean,
+    now: () -> Long = System::currentTimeMillis,
+    pause: suspend () -> Unit = { delay(500L) },
+) {
+    if (!needsKey()) return
+    if (!isPinned()) {
+        failedAt[id]?.let { if (now() - it in 0 until 30_000L) throw StillReadingChatException() }
+        when (withTimeoutOrNull(10_000L) { lookup() }) {
+            is QuantumSafeKeyService.Lookup.Key -> Unit
+            // no published key: written to as before
+            QuantumSafeKeyService.Lookup.None -> return
+            QuantumSafeKeyService.Lookup.Unknown, null -> {
+                if (!needsKey()) return
+                failedAt[id] = now()
+                throw StillReadingChatException()
+            }
+        }
+    }
+    if (carriesSetup) return
+    repeat(20) {
+        if (!needsKey()) return
+        pause()
+    }
+    if (needsKey()) throw StillReadingChatException()
+}
+
 /**
  * Others' published quantum-safe keys, and this account's own (iOS `QuantumSafeKeyDirectory`,
  * `publishQuantumSafeKeyIfNeeded`, `quantumSafeSetupOffer`, `QuantumSafeSetupWatch`; QUANTUM_SAFE_CHATS.md sections 5
@@ -309,6 +348,43 @@ class QuantumSafeKeyService @Inject constructor(
         if (peer.lowercase() == keys.account || QuantumSafeChatKeyStore.keys(peer).isNotEmpty()) return null
         val record = pinned(peer) ?: run { prefetch(peer); return null }
         return QuantumSafeSetupOffer(keys.account, peer, record, keys.selfKey)
+    }
+
+    /** What sealing a text to [peer] adds to its size now, for its price: the chat's key, or the setup this text would carry. */
+    fun sealOverhead(peer: String): Int {
+        val account = QuantumSafeChatKeyStore.currentAccount
+        return when {
+            !QuantumSafe.sends || WalletOnly.isOn || account == null -> com.kachat.app.util.MessageProtocol.ECIES_OVERHEAD
+            peer.lowercase() == account -> QuantumSafeCipher.SELF_SEALED_OVERHEAD
+            QuantumSafeChatKeyStore.keys(peer).isNotEmpty() -> QuantumSafeCipher.MESSAGE_OVERHEAD
+            pinned(peer) != null -> QuantumSafeCipher.SETUP_OVERHEAD
+            else -> com.kachat.app.util.MessageProtocol.ECIES_OVERHEAD
+        }
+    }
+
+    /** Whose key couldn't be looked up just now, and when ([waitForHistory]): "account|peer". */
+    private val lookupFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * A phone just restored from its words doesn't know yet which chats are quantum-safe: until [peer]'s was read, what goes to
+     * somebody with a published key never goes today's way (iOS 02665da9 `waitForQuantumSafeHistory`, audit 2027-01-01). A text
+     * ([carriesSetup]) carries a new setup once their key is known; anything else waits for the chat's own, and is refused when it
+     * doesn't come. So is all of it when their key couldn't be looked up: that's never "no key". 20 seconds at most.
+     */
+    suspend fun waitForHistory(peer: String, account: String, carriesSetup: Boolean) {
+        if (!QuantumSafe.sends || com.kachat.app.models.KaChatBot.isBot(peer) || peer.equals(account, ignoreCase = true)) return
+        // an account made on this phone has nothing to read; with no indexer nothing is read again at all (testnet)
+        if (walletManager.createdThisLaunch.equals(account, ignoreCase = true) || networkService.indexerApi.value == null) return
+        fun needsKey() = runCatching { walletManager.getAddress() }.getOrNull().equals(account, ignoreCase = true) &&
+            QuantumSafeChatKeyStore.keys(peer).isEmpty() && !QuantumSafeCatchUp.hasReadChat(account, peer)
+        awaitQuantumSafeHistory(
+            needsKey = ::needsKey,
+            isPinned = { pinned(peer) != null },
+            lookup = { lookup(peer) },
+            failedAt = lookupFailedAt,
+            id = "${account.lowercase()}|${peer.lowercase()}",
+            carriesSetup = carriesSetup,
+        )
     }
 
     /** Looks [peer]'s published key up in the background, so the next text can carry the setup. */

@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d belum dibaca</string>
     <string name="s57_newest_message">Ke pesan terbaru</string>
+    <string name="s57_next_text">Aman Kuantum Mulai Teks Berikutnya</string>
+    <string name="s57_still_reading">K masih membaca obrolan ini. Coba lagi sebentar lagi.</string>
+    <string name="s57_post_gone">Postingan ini tidak tersedia. Mungkin sudah dihapus.</string>
+    <string name="s57_edit_too_long">Editan Terlalu Panjang</string>
+    <string name="s57_edit_too_long_body">Pesan yang diedit bisa berisi hingga %1$s karakter. Yang ini berisi %2$s.</string>
+    <string name="s57_cant_reply_yet">Belum Bisa Membalas</string>
+    <string name="s57_storage_unavailable">Pesan Anda tidak dapat dibuka atau disimpan. Coba lagi sebentar lagi.</string>
+    <string name="s57_archive_key">Tidak dapat mengakses kunci enkripsi dompet.</string>
+    <string name="s57_backup_key">Kunci dompet yang diperlukan untuk mengenkripsi cadangan tidak tersedia.</string>
 </resources>

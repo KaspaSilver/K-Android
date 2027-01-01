@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d خوانده‌نشده</string>
     <string name="s57_newest_message">رفتن به جدیدترین پیام</string>
+    <string name="s57_next_text">مقاوم در برابر کوانتوم از متن بعدی شما</string>
+    <string name="s57_still_reading">K هنوز در حال خواندن این گفتگو است. کمی بعد دوباره امتحان کنید.</string>
+    <string name="s57_post_gone">این پست در دسترس نیست. ممکن است حذف شده باشد.</string>
+    <string name="s57_edit_too_long">ویرایش خیلی طولانی است</string>
+    <string name="s57_edit_too_long_body">پیام ویرایش‌شده می‌تواند حداکثر %1$s نویسه داشته باشد. این یکی %2$s نویسه دارد.</string>
+    <string name="s57_cant_reply_yet">هنوز نمی‌توان پاسخ داد</string>
+    <string name="s57_storage_unavailable">پیام‌های شما باز یا ذخیره نشد. کمی بعد دوباره امتحان کنید.</string>
+    <string name="s57_archive_key">دسترسی به کلید رمزگذاری کیف پول ممکن نشد.</string>
+    <string name="s57_backup_key">کلید کیف پول لازم برای رمزگذاری نسخهٔ پشتیبان در دسترس نیست.</string>
 </resources>

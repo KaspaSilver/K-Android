@@ -295,11 +295,11 @@ fun ChatThreadScreen(
     val photosUnlockAt by photosUnlockFlow.collectAsState(initial = null)
     var photosUnlockTick by remember { mutableStateOf(0) }
     LaunchedEffect(photosUnlockAt) {
-        val wait = (photosUnlockAt ?: return@LaunchedEffect) - System.currentTimeMillis()
-        if (wait > 0) {
-            delay(wait)
-            photosUnlockTick++
-        }
+        val at = photosUnlockAt ?: return@LaunchedEffect
+        if (at <= System.currentTimeMillis()) return@LaunchedEffect
+        // ten minutes at a time: a date far ahead (a clock set back, a server's) is no length to wait (iOS 02665da9)
+        while (at > System.currentTimeMillis()) delay((at - System.currentTimeMillis()).coerceIn(1L, 600_000L))
+        photosUnlockTick++
     }
     val incomingPhotosBlocked = remember(photosUnlockAt, photosUnlockTick) {
         val unlockAt = photosUnlockAt
@@ -768,12 +768,18 @@ fun ChatThreadScreen(
             feeSpeeds.syncTier(feeSubject, typed = false)
         }
     }
+    /** An edit past the limit: said before anything is sent, and the words stay (iOS 02665da9). */
+    var editTooLong by remember { mutableStateOf<String?>(null) }
     /** The composer's Send for its text (an edit, or a new message at the text's speed). */
     val sendComposerText: () -> Unit = send@{
         // Editing: the composer's text replaces the message being edited - one edit transaction, no new bubble.
         val editing = editingMessage
         val messageText = messageTextState.value
         if (editing != null) {
+            if (!com.kachat.app.util.MessageEdit.fits(messageText.trim())) {
+                editTooLong = messageText.trim()
+                return@send
+            }
             chatViewModel.sendEdit(contactId, editing, messageText) { reason ->
                 chatViewModel.reportSendFailure(contactId, reason)
             }
@@ -2498,6 +2504,7 @@ fun ChatThreadScreen(
 
     // "Fee Too High" and "Use a High Fee?": the app's panels, never system alerts (iOS 7d3fc478, audit 2026-12-08-4 L28)
     com.kachat.app.ui.components.FeeTooHighNotice(showFeeTooHigh) { showFeeTooHigh = false }
+    com.kachat.app.ui.components.EditTooLongNotice(editTooLong) { editTooLong = null }
 
     pendingHighFeeSompi.let { highFee ->
         com.kachat.app.ui.components.HighFeeQuestion(

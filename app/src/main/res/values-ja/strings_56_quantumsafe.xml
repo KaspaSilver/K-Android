@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">耐量子</string>
-    <string name="qs56_next_message">次のメッセージから耐量子</string>
     <string name="qs56_standard">標準</string>
     <string name="qs56_title">耐量子チャット</string>
     <string name="qs56_intro">プライベートチャットは、今日のコンピューターでは破れない鍵で封印されています。いつか大型の量子コンピューターがそれを破るかもしれず、誰かが今日のメッセージをその時まで保存しておくこともできます。耐量子チャットは、それでも破れないポスト量子の鍵(ML-KEM と ML-DSA)を加えます。</string>

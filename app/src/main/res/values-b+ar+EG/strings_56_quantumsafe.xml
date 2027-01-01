@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">مقاوم للكم</string>
-    <string name="qs56_next_message">مقاوم للكم من رسالتك الجاية</string>
     <string name="qs56_standard">قياسي</string>
     <string name="qs56_title">محادثات مقاومة للكم</string>
     <string name="qs56_intro">المحادثات الخاصة بتتقفل بمفاتيح كمبيوترات النهارده متقدرش تكسرها. ممكن كمبيوتر كمّي كبير يكسرها في يوم من الأيام، وممكن حد يحتفظ برسايل النهارده لحد الوقت ده. المحادثات المقاومة للكم بتضيف مفاتيح ما بعد الكم (ML-KEM وML-DSA) هو مايقدرش يكسرها.</string>

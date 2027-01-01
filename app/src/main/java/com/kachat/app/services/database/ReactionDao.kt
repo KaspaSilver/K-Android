@@ -84,6 +84,10 @@ interface ReactionDao {
     )
     fun getLatestReactionPerGroup(walletAddress: String): Flow<List<LatestGroupReactionRow>>
 
+    /** Every reaction in this wallet's private chats, for a chat archive. */
+    @Query("SELECT * FROM reactions WHERE walletAddress = :walletAddress AND contactId IS NOT NULL")
+    suspend fun getAllContactReactionsOnce(walletAddress: String): List<ReactionEntity>
+
     /** Existence check by the reaction's own tx id - see GroupRepository.isGroupTxIngested. */
     @Query("SELECT COUNT(*) FROM reactions WHERE reactionTxId = :txId AND walletAddress = :walletAddress")
     suspend fun countByReactionTxId(txId: String, walletAddress: String): Int

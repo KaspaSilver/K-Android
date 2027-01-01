@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d שלא נקראו</string>
     <string name="s57_newest_message">מעבר להודעה האחרונה</string>
+    <string name="s57_next_text">עמיד לקוונטים מהטקסט הבא שלך</string>
+    <string name="s57_still_reading">K עדיין קורא את הצ\'אט הזה. נסו שוב בעוד רגע.</string>
+    <string name="s57_post_gone">הפוסט הזה אינו זמין. ייתכן שנמחק.</string>
+    <string name="s57_edit_too_long">העריכה ארוכה מדי</string>
+    <string name="s57_edit_too_long_body">הודעה ערוכה יכולה להכיל עד %1$s תווים. בהודעה הזאת יש %2$s.</string>
+    <string name="s57_cant_reply_yet">עדיין אי אפשר להשיב</string>
+    <string name="s57_storage_unavailable">לא ניתן היה לפתוח או לשמור את ההודעות שלך. יש לנסות שוב בעוד רגע.</string>
+    <string name="s57_archive_key">לא ניתן לגשת למפתח ההצפנה של הארנק.</string>
+    <string name="s57_backup_key">מפתח הארנק הדרוש להצפנת הגיבוי אינו זמין.</string>
 </resources>

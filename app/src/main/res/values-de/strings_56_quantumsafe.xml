@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">Quantensicher</string>
-    <string name="qs56_next_message">Quantensicher ab deiner nächsten Nachricht</string>
     <string name="qs56_standard">Standard</string>
     <string name="qs56_title">Quantensichere Chats</string>
     <string name="qs56_intro">Private Chats werden mit Schlüsseln versiegelt, die heutige Computer nicht knacken können. Ein großer Quantencomputer könnte sie eines Tages knacken, und jemand könnte die heutigen Nachrichten bis dahin aufbewahren. Quantensichere Chats fügen Post-Quanten-Schlüssel hinzu (ML-KEM und ML-DSA), die er nicht knacken kann.</string>

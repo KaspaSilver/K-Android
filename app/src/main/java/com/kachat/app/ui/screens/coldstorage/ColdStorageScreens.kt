@@ -2307,7 +2307,7 @@ private fun ColdSendFlow(
                                     ColdReviewRow(stringResource(R.string.total)) {
                                         if (amountSompi != null) {
                                             Text(
-                                                "~${KaspaUnit.plain(amountSompi + effectiveFeeSompi)} ${KaspaUnit.symbol}",
+                                                "~${KaspaUnit.plain(com.kachat.app.util.UtxoMath.addingSaturated(amountSompi, effectiveFeeSompi))} ${KaspaUnit.symbol}",
                                                 color = colors.textPrimary,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,

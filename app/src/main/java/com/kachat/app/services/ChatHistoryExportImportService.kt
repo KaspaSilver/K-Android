@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.kachat.app.models.ChatArchiveSides
 import com.kachat.app.models.ChatHistoryArchive
 import com.kachat.app.models.ChatHistoryArchiveConversation
 import com.kachat.app.models.ChatHistoryArchiveMessage
@@ -62,21 +63,35 @@ class ChatHistoryExportImportService @Inject constructor(
     data class ImportResult(val importedMessageCount: Int, val conversationCount: Int)
 
     /**
-     * Builds the archive for the active account, ENCRYPTED into the cross-platform v1 backup
-     * envelope ([BackupCrypto]). Callers that need a shareable file use [exportChatHistory].
+     * Builds the archive for the active account, ENCRYPTED into the cross-platform backup
+     * envelope ([BackupCrypto]), quantum-safe or not at all: never version 1's key because the words couldn't be read. Callers that need a shareable file use [exportChatHistory].
      */
     suspend fun buildArchiveJson(): String {
-        val archive = buildLocalArchive()
-        return BackupCrypto.encrypt(gson.toJson(archive), backupEncryptionKey(), walletManager.getAddress())
+        val owner = walletManager.getAddress()
+        val archive = orStorageUnavailable { buildLocalArchive() }
+        val key = archiveKey(BackupCrypto.ENVELOPE_VERSION, owner) ?: throw IllegalStateException(context.getString(R.string.s57_archive_key))
+        return BackupCrypto.encrypt(gson.toJson(archive), key, owner)
     }
 
-    /**
-     * The envelope key for the active account: derived from the identity/chatting-address
-     * private key via [WalletManager.getPrivateKeyBytes] — the exact accessor every other
-     * identity consumer (ECIES, handshakes, message signing) already funnels through — per the
-     * cross-platform derivation in [BackupCrypto.deriveKey].
-     */
-    private fun backupEncryptionKey(): ByteArray = BackupCrypto.deriveKey(walletManager.getPrivateKeyBytes())
+    /** The phone's own messages couldn't be read or written: it says so, never an empty file or a Done with nothing saved. */
+    private suspend fun <T> orStorageUnavailable(work: suspend () -> T): T = try {
+        work()
+    } catch (e: android.database.SQLException) {
+        Log.e(TAG, "Chat archive: the phone's messages couldn't be read or saved", e)
+        throw IllegalStateException(context.getString(R.string.s57_storage_unavailable))
+    }
+
+    /** The key an envelope of [owner], the account signed in, opens with. Null while its words or key can't be read, or once
+     *  another account is signed in. */
+    private fun archiveKey(version: Int, owner: String): ByteArray? {
+        val key = if (version == BackupCrypto.LEGACY_VERSION) {
+            runCatching { walletManager.getPrivateKeyBytes() }.getOrNull()
+                ?.takeIf { com.kachat.app.util.AccountKey.belongsTo(it, owner) }?.let(BackupCrypto::deriveKey)
+        } else {
+            com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager)?.takeIf { it.account == owner.lowercase() }?.archiveKey
+        }
+        return key?.takeIf { runCatching { walletManager.getAddress() }.getOrNull() == owner }
+    }
 
     private suspend fun buildLocalArchive(): ChatHistoryArchive {
         val myAddress = walletManager.getAddress()
@@ -85,6 +100,8 @@ class ChatHistoryExportImportService @Inject constructor(
         // Deleted chats are excluded from the export AND their tombstones travel with the
         // archive, so restoring anywhere (fresh install included) never brings them back.
         val deletedIds = chatRepository.getAllDeletedContactIds().toSet()
+        val edits = chatRepository.archiveEdits(myAddress).groupBy { it.contactId }
+        val reactions = chatRepository.archiveReactions(myAddress).groupBy { it.contactId }
 
         val conversations = messages
             .groupBy { it.contactId }
@@ -110,13 +127,16 @@ class ChatHistoryExportImportService @Inject constructor(
                     contactAlias = contactsById[contactId]?.alias,
                     contactPhoto = contactPhotoForArchive(contactsById[contactId]),
                     unreadCount = exportable.count { it.direction == "received" && !it.isRead },
-                    messages = exportable.map { toArchiveMessage(it, myAddress) }
+                    messages = exportable.map { toArchiveMessage(it, myAddress) },
+                    edits = ChatArchiveSides.edits(edits[contactId].orEmpty()),
+                    reactions = ChatArchiveSides.reactions(reactions[contactId].orEmpty()),
+                    isAccepted = contactsById[contactId]?.let { !chatRepository.isMessageRequest(it, myAddress) },
                 )
             }
 
         // Groups ARE backed up again — now including decrypted message history (not just keys),
         // so message history survives even if the indexer has pruned old messages.
-        return ChatHistoryArchive(
+        val archive = ChatHistoryArchive(
             exportedAt = isoSeconds(System.currentTimeMillis()),
             walletAddress = myAddress,
             conversations = conversations,
@@ -125,6 +145,11 @@ class ChatHistoryExportImportService @Inject constructor(
             addressBook = addressBookManager.archiveEntries().takeIf { it.isNotEmpty() },
             addressBookDeleted = addressBookManager.archiveTombstones().takeIf { it.isNotEmpty() },
         )
+        // read across a switch, it holds two accounts' chats
+        if (runCatching { walletManager.getAddress() }.getOrNull() != myAddress) {
+            throw IllegalStateException(context.getString(R.string.s57_storage_unavailable))
+        }
+        return archive
     }
 
     /** The contact's cross-platform photo (one restored from another device), or null. KaChat no
@@ -132,8 +157,7 @@ class ChatHistoryExportImportService @Inject constructor(
     private fun contactPhotoForArchive(contact: ContactEntity?): String? =
         contact?.backupPhotoBase64?.takeIf { it.isNotBlank() }
 
-    /** Builds the archive for the active account (encrypted into the v1 backup envelope, like every
-     *  cloud copy), writes it to app-private cache, and returns a content:// URI ready to hand to a
+    /** Builds the archive for the active account (encrypted into the backup envelope), writes it to app-private cache, and returns a content:// URI ready to hand to a
      *  share sheet. [importChatHistory] accepts only this format: a plaintext file is refused. */
     suspend fun exportChatHistory(): Uri {
         val exportDir = File(context.cacheDir, "chat_exports").apply { mkdirs() }
@@ -165,7 +189,7 @@ class ChatHistoryExportImportService @Inject constructor(
      * conversations. Drives the blocking restore modal's determinate bar
      * (see [BackupRestoreCoordinator]).
      *
-     * Accepts only a v1 encrypted envelope ([BackupCrypto.isEnvelope]), which is all KaChat
+     * Accepts only an encrypted envelope ([BackupCrypto.isEnvelope], version 1 or 2), which is all KaChat
      * writes: it is walletHint-checked (a foreign wallet's file is refused without decrypting)
      * and decrypted first — a wrong-key or corrupt file throws
      * [BackupCrypto.DECRYPT_FAILED_MESSAGE]. A plaintext archive is refused
@@ -176,7 +200,9 @@ class ChatHistoryExportImportService @Inject constructor(
     suspend fun importChatHistory(
         json: String,
         onConversationProgress: ((done: Int, total: Int) -> Unit)? = null
-    ): ImportResult {
+    ): ImportResult = orStorageUnavailable { importArchive(json, onConversationProgress) }
+
+    private suspend fun importArchive(json: String, onConversationProgress: ((done: Int, total: Int) -> Unit)?): ImportResult {
         // A switch of account mid-import must not land this archive in the next account's chats:
         // the decode and the reads below take seconds, and nothing else stops the import (iOS
         // bfe9f022). Not a verdict on the file: the watcher tries again.
@@ -197,7 +223,8 @@ class ChatHistoryExportImportService @Inject constructor(
             }
             // Key first, outside the try: a key that can't be loaded is this device's problem,
             // not a verdict on the file.
-            val key = backupEncryptionKey()
+            val key = archiveKey(BackupCrypto.envelopeVersion(json) ?: BackupCrypto.ENVELOPE_VERSION, importOwner)
+                ?: throw IllegalStateException(context.getString(R.string.s57_backup_key))
             try {
                 BackupCrypto.decrypt(json, key)
             } catch (e: IllegalStateException) {
@@ -237,6 +264,7 @@ class ChatHistoryExportImportService @Inject constructor(
         var importedCount = 0
         var conversationCount = 0
         val restoredTxIds = HashSet<String>()
+        val deletedHere = DeletedMessageLog.all(context, DeletedMessageLog.Kind.CHAT, myAddress)
 
         val archivedTombstones = archive.deletedContactAddresses.orEmpty().toSet()
         val progressTotal = archive.conversations.count { it.messages.isNotEmpty() }
@@ -293,6 +321,9 @@ class ChatHistoryExportImportService @Inject constructor(
             // re-restore of the same backup still reads "Restored 812 messages from 12 chats"
             // instead of zeros.
             var restoredAny = false
+            // the archive's messages kept here, and those this phone already had before
+            val keptTxIds = HashSet<String>()
+            val heldTxIds = HashSet<String>()
             for (archiveMessage in conversation.messages) {
                 ensureSameAccount()
                 // "\ud83d\udce4 Sent via another device" placeholders never surface on any platform -
@@ -308,10 +339,13 @@ class ChatHistoryExportImportService @Inject constructor(
                     continue
                 }
                 if (chatRepository.isBelowDeletionFloor(deletionFloor, archiveTxId, archiveMessage.blockTime)) continue
+                if (archiveTxId in deletedHere) continue
+                keptTxIds += archiveTxId
                 if (restoredTxIds.add(archiveTxId)) importedCount++
                 restoredAny = true
                 val entity = toMessageEntity(archiveMessage, contactAddress, myAddress)
                 val existing = chatRepository.getMessage(entity.id)
+                if (existing != null) heldTxIds += archiveTxId
                 // A stored "[Encrypted message]" is a hidden stand-in: the archive's real body
                 // replaces it (iOS preferMessage), and the message appears.
                 if (existing != null && !(existing.isHiddenPlaceholder && !entity.isHiddenPlaceholder)) {
@@ -354,6 +388,15 @@ class ChatHistoryExportImportService @Inject constructor(
                 }
                 chatRepository.insertMessage(entity)
             }
+            ensureSameAccount()
+            // A message this phone already had keeps its own reactions: one taken back since isn't put back.
+            chatRepository.importArchiveSides(
+                contactAddress, myAddress,
+                edits = conversation.edits.orEmpty().filter { it.targetTxId in keptTxIds },
+                reactions = conversation.reactions.orEmpty().filter { it.targetTxId in keptTxIds && it.targetTxId !in heldTxIds },
+            )
+            // a chat you had accepted without answering isn't a request again
+            if (conversation.isAccepted == true && !chatRepository.isChatBlocked(contactAddress)) chatRepository.acceptChat(contactAddress)
             if (restoredAny) conversationCount++
             onConversationProgress?.invoke(progressDone, progressTotal)
         }

@@ -55,7 +55,10 @@ data class ChatHistoryArchiveGroup(
     // (older archives omit it). Cross-platform shape shared with desktop/iOS.
     val messages: List<ChatHistoryArchiveGroupMessage>? = null,
     // Admin-set group photo (hex of a compressed JPEG); null = none. Cross-platform field.
-    val photo: String? = null
+    val photo: String? = null,
+    // Edits and reactions that went out (optional, as a private chat's).
+    val edits: List<ChatHistoryArchiveEdit>? = null,
+    val reactions: List<ChatHistoryArchiveReaction>? = null,
 )
 
 data class ChatHistoryArchiveGroupMessage(
@@ -81,8 +84,44 @@ data class ChatHistoryArchiveConversation(
     // Cross-platform base64 JPEG contact photo (optional; older archives omit it).
     val contactPhoto: String? = null,
     val unreadCount: Int,
-    val messages: List<ChatHistoryArchiveMessage>
+    val messages: List<ChatHistoryArchiveMessage>,
+    // All optional; older archives omit them (iOS 02665da9, MESSAGING.md). Edits and reactions that went out, and whether the
+    // chat was one of yours rather than waiting in Message Requests.
+    val edits: List<ChatHistoryArchiveEdit>? = null,
+    val reactions: List<ChatHistoryArchiveReaction>? = null,
+    val isAccepted: Boolean? = null,
 )
+
+data class ChatHistoryArchiveEdit(
+    val targetTxId: String,
+    val text: String,
+    val editTxId: String?,
+    val blockTime: Long,
+)
+
+data class ChatHistoryArchiveReaction(
+    val targetTxId: String,
+    val reactorAddress: String,
+    val emoji: String,
+    val reactionTxId: String?,
+    val blockTime: Long,
+)
+
+/** An archive's edits and reactions: only ones that went out. */
+object ChatArchiveSides {
+    fun edits(rows: List<MessageEditEntity>): List<ChatHistoryArchiveEdit>? = rows
+        .filter { it.deliveryStatus == "sent" }
+        .map { ChatHistoryArchiveEdit(it.targetTxId, it.text, it.editTxId, it.blockTimestamp) }
+        .ifEmpty { null }
+
+    fun reactions(rows: List<ReactionEntity>): List<ChatHistoryArchiveReaction>? = rows
+        .filter { it.deliveryStatus == "sent" }
+        .map { ChatHistoryArchiveReaction(it.targetTxId, it.reactorAddress, it.emoji, it.reactionTxId, it.blockTimestamp) }
+        .ifEmpty { null }
+
+    /** Whether the archive's edit takes [held]'s place: one this phone has, as new or newer, stays. */
+    fun isNewer(edit: ChatHistoryArchiveEdit, held: MessageEditEntity?): Boolean = held == null || held.blockTimestamp < edit.blockTime
+}
 
 data class ChatHistoryArchiveMessage(
     val id: String,

@@ -42,6 +42,7 @@ class QuantumSafeVectorsTest {
     fun `keys from the words`() {
         assertEquals(v["rootA"], hex(keysA.root))
         assertEquals(v["selfKeyA"], hex(keysA.selfKey))
+        assertEquals(v["archiveKeyA"], hex(keysA.archiveKey))
         assertEquals(v["kemSeedA0"], hex(keysA.kemSeed(0)))
         assertEquals(v["sigSeedA0"], hex(keysA.sigSeed(0)))
         assertEquals(v["kemSeedB0"], hex(keysB.kemSeed(0)))

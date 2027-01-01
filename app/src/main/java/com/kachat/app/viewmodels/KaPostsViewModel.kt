@@ -641,6 +641,10 @@ class KaPostsViewModel @Inject constructor(
         internal fun pageOneMissing(state: PagingState): Boolean =
             !state.isLoadingMore && state.cursor == null && state.hasMore
 
+        /** Whether a mapped post has anything of its own to show: words, a poll, or the post it quotes. */
+        internal fun hasSomethingToShow(post: KaPostDraft): Boolean =
+            post.quoted != null || post.poll != null || post.text.isNotBlank()
+
         /** [actionError] for a reply to a post not on chain yet; the alert shows it translated
          *  (`R.string.kaposts_reply_not_on_network`, iOS 33095ac). */
         const val REPLY_NOT_ON_NETWORK =
@@ -1634,14 +1638,14 @@ class KaPostsViewModel @Inject constructor(
 
     /** A shared/linked post that nothing could resolve: the same capsule, with the explorer link
      *  so the reader can at least see the transaction (iOS). */
-    fun showPostNotFound(txId: String) {
-        showActionToast(appContext.getString(R.string.feed54_post_not_found), txId)
+    fun showPostNotFound(txId: String, isGone: Boolean = false) {
+        showActionToast(appContext.getString(if (isGone) R.string.s57_post_gone else R.string.feed54_post_not_found), txId)
     }
 
     /** Memory, then the indexer, then the chain - the order every reopened draft resolves its
      *  reply or quote target in (iOS draftComposer). */
     suspend fun resolveAnyPost(txId: String): KaPostDraft? =
-        findPostByRemoteId(txId) ?: indexerPost(txId) ?: chainPost(txId)
+        findPostByRemoteId(txId) ?: lookUpPost(txId).post
 
     /** Coming back to the tab keeps the pages already scrolled in, and the reader's place with
      *  them: page one of the selected feed is pulled only when nothing is loaded or it is over
@@ -2601,6 +2605,8 @@ class KaPostsViewModel @Inject constructor(
                 )
             },
         )
+        // Nothing left to show: a repost of a post that was deleted (iOS 02665da9, audit 2027-01-01).
+        if (!hasSomethingToShow(mapped)) return null
         // A plain repost's row shows whether you reposted the post it reposted (iOS 217f59ed `repostSubject`).
         return mapped.copy(repostedByMe = repostSubject(mapped, repostOrigins::cached)?.let { repostStore.contains(it.first) } ?: false)
     }
@@ -3516,7 +3522,32 @@ class KaPostsViewModel @Inject constructor(
 
     /** One post from the indexer by txid. */
     suspend fun indexerPost(txId: String): KaPostDraft? =
-        try { kaPostsService.fetchPost(txId)?.let { mapRemotePost(it) } } catch (_: Exception) { null }
+        try { kaPostsService.fetchPost(txId)?.let { mapRemotePost(it) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+
+    /** [post], or [isGone]: its author deleted it. */
+    data class LookedUpPost(val post: KaPostDraft?, val isGone: Boolean)
+
+    /**
+     * A post by its id: the indexer's, else the chain's own. A post its author deleted stays on chain, so once the indexer has
+     * said there's no such post, only one minutes old (it may not have read it yet) is taken from there; any other is gone
+     * (iOS 02665da9 `lookUpPost`, audit 2027-01-01).
+     */
+    suspend fun lookUpPost(txId: String): LookedUpPost {
+        var isMissing = false
+        try {
+            kaPostsService.fetchPost(txId)?.let { remote ->
+                val post = mapRemotePost(remote)
+                return LookedUpPost(post, isGone = post == null)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            isMissing = (e as? com.kachat.app.services.KaPostsApiException)?.isNotFound == true
+        }
+        val post = chainPost(txId, onlyIfNew = isMissing)
+        return LookedUpPost(post, isGone = isMissing && post == null)
+    }
 
     /**
      * The real chain above a post, fetched once per post.
@@ -5308,12 +5339,11 @@ class KaPostsViewModel @Inject constructor(
             for (id in missing) {
                 if (myAddress() != wallet) break
                 if (findPostByRemoteId(id) != null) continue
-                // chainPost holds what it reads itself; an indexer answer is held here.
-                val post = indexerPost(id)?.also { indexed ->
-                    _chainPosts.value = _chainPosts.value.filterNot { it.remoteId == id } + indexed
+                val post = lookUpPost(id).post?.also { found ->
+                    _chainPosts.value = _chainPosts.value.filterNot { it.remoteId == id } + found
                     // held for good, a pinned copy too (iOS 1e8a5e22, audit 2026-12-06 L22)
-                    pinnedOpenedIds.remove(indexed.id)
-                } ?: chainPost(id)
+                    pinnedOpenedIds.remove(found.id)
+                }
                 if (post != null) fetched += post
             }
         } finally {
@@ -5335,16 +5365,19 @@ class KaPostsViewModel @Inject constructor(
     /**
      * Shared-link/notification/search landing: resolve a txid to a loaded post, refreshing the
      * feed and then own content (notification targets are usually YOUR posts, which live outside
-     * the feed window). Returns null when unresolvable.
+     * the feed window). No landing when unresolvable; [SharedPost.isGone] when its author deleted it.
      *
      * A resolved target that is itself a REPLY lands on its PARENT's thread - the post that was
      * replied to on top, the reply spliced into the comments below and scrolled into view -
      * instead of presenting the bare reply as a context-free thread root (iOS openResolvedPost).
      */
-    suspend fun openSharedPost(txId: String): ThreadLanding? {
-        val post = resolveSharedPost(txId) ?: return null
-        return landingFor(post, includeOwnContent = true)
+    suspend fun openSharedPost(txId: String): SharedPost {
+        val found = resolveSharedPost(txId)
+        return SharedPost(found.post?.let { landingFor(it, includeOwnContent = true) }, found.isGone)
     }
+
+    /** What [openSharedPost] found. */
+    data class SharedPost(val landing: ThreadLanding?, val isGone: Boolean)
 
     /**
      * The landing for a post already in hand - a profile row, a search hit. Same reply rule as
@@ -5362,8 +5395,7 @@ class KaPostsViewModel @Inject constructor(
                 // for one id.
                 if (reloadMyProfileIfStale()) parent = findPostByRemoteId(parentId)
             }
-            if (parent == null) parent = indexerPost(parentId)
-            if (parent == null) parent = chainPost(parentId)
+            if (parent == null) parent = lookUpPost(parentId).post
             if (parent != null) {
                 prepareThreadLanding(parent, ensureComment = post)
                 return ThreadLanding(parent, scrollToRemoteId = post.remoteId)
@@ -5428,20 +5460,21 @@ class KaPostsViewModel @Inject constructor(
         loadProfileTab(pubkey, isMine = false, replies = true)
     }
 
-    private suspend fun resolveSharedPost(txId: String): KaPostDraft? {
+    private suspend fun resolveSharedPost(txId: String): LookedUpPost {
+        fun here(post: KaPostDraft) = LookedUpPost(post, isGone = false)
         // Cheapest first (iOS f954738 `openSharedPost`): what is already loaded, then the
         // indexer's single-post lookup (one request, with this viewer's vote flags), then the
         // post's own transaction. The feed is never reset for this - that threw away every page
         // the reader had scrolled in.
-        findPostByRemoteId(txId)?.let { return it }
-        indexerPost(txId)?.let { return it }
+        findPostByRemoteId(txId)?.let { return here(it) }
         // The chain has every post that ever existed: this covers the window where a post is on
         // chain but the indexer has not caught up, and the indexer being down.
-        chainPost(txId)?.let { return it }
+        val looked = lookUpPost(txId)
+        if (looked.post != null) return looked
         // Later fallbacks, for push targets the lookups above missed. Notification targets are
         // usually YOUR OWN content: pull own posts+replies (only when stale) and look again.
         if (reloadMyProfileIfStale()) {
-            findPostByRemoteId(txId)?.let { return it }
+            findPostByRemoteId(txId)?.let { return here(it) }
         }
         // The txid may be a notification's ACTING content - someone else's reply/quote/mention.
         // The stream knows who wrote it: pull that author's posts+replies, or fall back to the
@@ -5450,9 +5483,9 @@ class KaPostsViewModel @Inject constructor(
             val n = kaPostsService.fetchNotifications(limit = 100).find { it.id == txId }
             if (n != null) {
                 reloadPosterProfileIfStale(n.userPublicKey)
-                findPostByRemoteId(txId)?.let { return it }
+                findPostByRemoteId(txId)?.let { return here(it) }
                 n.contentId?.takeIf { it.isNotEmpty() }?.let { parentId ->
-                    (findPostByRemoteId(parentId) ?: indexerPost(parentId))?.let { return it }
+                    (findPostByRemoteId(parentId) ?: indexerPost(parentId))?.let { return here(it) }
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -5460,7 +5493,7 @@ class KaPostsViewModel @Inject constructor(
         } catch (e: Exception) {
             Log.w(TAG, "Shared-post actor-content fetch failed", e)
         }
-        return null
+        return looked
     }
 
     /**
@@ -5471,13 +5504,13 @@ class KaPostsViewModel @Inject constructor(
      * which works for ANY post id, so a post opened this way shows real like/dislike/repost
      * numbers and your own vote state rather than a row of zeros.
      */
-    private suspend fun chainPost(txId: String): KaPostDraft? {
-        val record = chainReader.fetch(txId) ?: return null
+    private suspend fun chainPost(txId: String, onlyIfNew: Boolean): KaPostDraft? {
+        val record = chainReader.fetch(txId)?.takeIf { !onlyIfNew || it.isNew() } ?: return null
         val address = KaPostsService.kaspaAddressFromPubkey(record.authorPubkey) ?: return null
         // The quoted post's own text is a second chain read - a quoted card with no text is
         // worse than resolving it properly.
         val quoted = if (record.action == "quote" && record.referencedId != null) {
-            chainReader.fetch(record.referencedId)?.let { q ->
+            chainReader.fetchUnlessDeleted(record.referencedId, kaPostsService::fetchPost)?.let { q ->
                 KaPostsService.kaspaAddressFromPubkey(q.authorPubkey)?.let { quotedAddress ->
                     KaPostDraft.QuotedRef(
                         remoteId = record.referencedId,

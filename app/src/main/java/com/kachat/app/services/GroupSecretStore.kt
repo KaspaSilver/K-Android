@@ -49,7 +49,24 @@ data class GroupBag(
      * version is always higher. Nullable for the same reason as [previousRoots].
      */
     val rosterVersion: Long? = null,
-)
+    /**
+     * Other roots the admin signed for an epoch: two of the admin's devices changing a quantum-safe group at once make two for
+     * the same one, and messages went out under both (iOS 02665da9, audit 2027-01-01). Nullable as [previousRoots] is.
+     */
+    val replacedRoots: Map<Long, List<String>>? = null,
+) {
+    /** This bag with [root] kept as one [epoch] also had, to open what was sent under it. Null when it's held already. */
+    fun withReplacedRoot(root: String, epoch: Long): GroupBag? {
+        if (root.isBlank() || root == previousRoots?.get(epoch) || (epoch == currentEpoch && root == groupRootEpoch)) return null
+        val held = replacedRoots?.get(epoch).orEmpty()
+        if (root in held) return null
+        return copy(replacedRoots = replacedRoots.orEmpty() + (epoch to (held + root).takeLast(KEPT_REPLACED_PER_EPOCH)))
+    }
+
+    companion object {
+        const val KEPT_REPLACED_PER_EPOCH = 4
+    }
+}
 
 /**
  * Someone taken out of a group, for telling what they sent while they were in from what they send

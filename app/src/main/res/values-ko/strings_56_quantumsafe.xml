@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">양자 내성</string>
-    <string name="qs56_next_message">다음 메시지부터 양자 내성</string>
     <string name="qs56_standard">표준</string>
     <string name="qs56_title">양자 내성 채팅</string>
     <string name="qs56_intro">개인 채팅은 오늘날의 컴퓨터로는 깰 수 없는 키로 봉인됩니다. 언젠가 대형 양자 컴퓨터가 이를 깰 수 있고, 누군가 그때까지 오늘의 메시지를 보관할 수도 있습니다. 양자 내성 채팅은 양자 컴퓨터도 깰 수 없는 양자 내성 키(ML-KEM 및 ML-DSA)를 더합니다.</string>

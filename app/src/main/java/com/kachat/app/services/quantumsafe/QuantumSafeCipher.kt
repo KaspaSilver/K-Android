@@ -82,6 +82,11 @@ object QuantumSafeCipher {
 
     private const val WRAPPED_BYTES = 12 + 32 + 16
 
+    /** What each kind adds to the sealed text's size. */
+    const val SETUP_OVERHEAD = 4 + 4 + 1120 + WRAPPED_BYTES + 12 + 16
+    const val MESSAGE_OVERHEAD = 4 + CONV_ID_BYTES + 12 + 16
+    const val SELF_SEALED_OVERHEAD = 4 + 12 + 16
+
     fun parseSetup(blob: ByteArray): Setup? {
         if (kind(blob) != SETUP || blob.size < 4 + 4 + 1120 + WRAPPED_BYTES + 12 + 16) return null
         var at = 4

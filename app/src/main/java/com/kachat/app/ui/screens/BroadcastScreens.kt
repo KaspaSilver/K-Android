@@ -538,6 +538,8 @@ fun BroadcastChannelScreen(
             feeSpeeds.syncTier(feeSubject, typed = false)
         }
     }
+    /** An edit past the limit: said before anything is sent, and the words stay (iOS 02665da9). */
+    var editTooLong by remember { mutableStateOf<String?>(null) }
     /** The composer's Send for its text: an edit, or a new message at the text's speed. */
     val sendRoomText: () -> Unit = send@{
         val messageText = messageTextState.value
@@ -546,6 +548,10 @@ fun BroadcastChannelScreen(
         // Editing: the composer's text replaces the message being edited - one edit broadcast, no new bubble.
         val editing = editingMessage
         if (editing != null) {
+            if (!com.kachat.app.util.MessageEdit.fits(messageText.trim())) {
+                editTooLong = messageText.trim()
+                return@send
+            }
             broadcastViewModel.sendEdit(channelName, editing.id, messageText)
         } else {
             // a speed with no current estimate (one waiting for a pause in typing, or none): Send waits for it, so the
@@ -2232,6 +2238,7 @@ fun BroadcastChannelScreen(
 
     // "Fee Too High" and "Use a High Fee?": the app's panels, never system alerts (iOS 7d3fc478, audit 2026-12-08-4 L28)
     com.kachat.app.ui.components.FeeTooHighNotice(showFeeTooHigh) { showFeeTooHigh = false }
+    com.kachat.app.ui.components.EditTooLongNotice(editTooLong) { editTooLong = null }
 
     pendingHighFeeSompi.let { highFeeSompi ->
         com.kachat.app.ui.components.HighFeeQuestion(

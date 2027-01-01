@@ -137,6 +137,13 @@ object UtxoMath {
     fun addingSaturated(a: Long, b: Long): Long =
         if (a < 0L || b < 0L || a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
 
+    /** [a] times [b], never past [MAX_SOMPI]: a fee no one could pay, refused, never one that wrapped into a small one
+     *  (iOS 02665da9 `saturatingMultiplied`, audit 2027-01-01). */
+    fun multipliedToMax(a: Long, b: Long): Long {
+        if (a <= 0L || b <= 0L) return 0L
+        return if (a > MAX_SOMPI / b) MAX_SOMPI else a * b
+    }
+
     /** [addingSaturated] over all of [amounts]. */
     fun saturatedTotal(amounts: Iterable<Long>): Long = amounts.fold(0L, ::addingSaturated)
 

@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d okunmamış</string>
     <string name="s57_newest_message">En yeni mesaja git</string>
+    <string name="s57_next_text">Bir Sonraki Metninizden İtibaren Kuantuma Dayanıklı</string>
+    <string name="s57_still_reading">K bu sohbeti hâlâ okuyor. Birazdan tekrar deneyin.</string>
+    <string name="s57_post_gone">Bu gönderi kullanılamıyor. Silinmiş olabilir.</string>
+    <string name="s57_edit_too_long">Düzenleme Çok Uzun</string>
+    <string name="s57_edit_too_long_body">Düzenlenen bir mesaj en fazla %1$s karakter olabilir. Bunda %2$s karakter var.</string>
+    <string name="s57_cant_reply_yet">Henüz Yanıtlanamaz</string>
+    <string name="s57_storage_unavailable">Mesajların açılamadı veya kaydedilemedi. Birazdan tekrar dene.</string>
+    <string name="s57_archive_key">Cüzdan şifreleme anahtarına erişilemedi.</string>
+    <string name="s57_backup_key">Yedeği şifrelemek için gereken cüzdan anahtarı kullanılamıyor.</string>
 </resources>

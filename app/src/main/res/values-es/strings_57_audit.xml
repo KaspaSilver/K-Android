@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d sin leer</string>
     <string name="s57_newest_message">Ir al mensaje más reciente</string>
+    <string name="s57_next_text">Seguro ante cuánticos desde tu próximo texto</string>
+    <string name="s57_still_reading">K todavía está leyendo este chat. Inténtalo de nuevo en un momento.</string>
+    <string name="s57_post_gone">Esta publicación no está disponible. Puede que se haya eliminado.</string>
+    <string name="s57_edit_too_long">Edición demasiado larga</string>
+    <string name="s57_edit_too_long_body">Un mensaje editado puede tener hasta %1$s caracteres. Este tiene %2$s.</string>
+    <string name="s57_cant_reply_yet">Aún no se puede responder</string>
+    <string name="s57_storage_unavailable">No se pudieron abrir o guardar tus mensajes. Inténtalo de nuevo en un momento.</string>
+    <string name="s57_archive_key">No se pudo acceder a la clave de cifrado de la billetera.</string>
+    <string name="s57_backup_key">La clave de la billetera necesaria para cifrar la copia de seguridad no está disponible.</string>
 </resources>

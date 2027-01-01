@@ -909,6 +909,9 @@ class ChatViewModel @Inject constructor(
     /** The account a send starts in. Making a photo smaller or an upload can outlast it, and nothing
      *  one account was sending goes out from another (iOS 7d1617b9 `owner:`, audit 2026-12-04 M9). */
     private fun sendingAccount(): String? = runCatching { walletManager.getAddress() }.getOrNull()
+    /** The 1:1 chat the composer was last opened in: what its text costs depends on how it's sealed to them. */
+    @Volatile private var composerContactId: String? = null
+
     private fun ownsPendingPhoto(contactId: String): Boolean =
         ConversationOwnership.belongsTo(pendingPhotoContactId?.let(ConversationOwnership::contact), ConversationOwnership.contact(contactId))
 
@@ -918,6 +921,7 @@ class ChatViewModel @Inject constructor(
      * nor sends them. What was staged in this chat stays.
      */
     private fun claimContactComposer(contactId: String) {
+        composerContactId = contactId
         val key = ConversationOwnership.contact(contactId)
         if (!ConversationOwnership.belongsTo(feeRateOverrideOwner, key)) setFeeRateOverride(null)
         if (_replyingTo.value.let { it != null && it.contactId != contactId }) _replyingTo.value = null
@@ -1206,9 +1210,13 @@ class ChatViewModel @Inject constructor(
         } else {
             // The whole payload a send carries, reply envelope included, so the pill shows what
             // the send costs (iOS estimateMessageFee builds this payload to price it).
-            MessageProtocol.estimatedCommPayloadSize(textBytes + replyEnvelopeBytes(reply))
+            // The setup this text would carry is in its price too, about 0.003 KAS once per chat (iOS 02665da9).
+            MessageProtocol.estimatedCommPayloadSize(
+                textBytes + replyEnvelopeBytes(reply),
+                composerContactId?.let(chatRepository::quantumSafeSealOverhead) ?: MessageProtocol.ECIES_OVERHEAD,
+            )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     private data class PreviewInput(
         val textBytes: Int,

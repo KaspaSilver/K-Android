@@ -55,6 +55,14 @@ internal class GroupsAwaitingRoot(private val context: Context) {
     fun turnedAway(wallet: String, groupId: String, epoch: Long, currentEpoch: Long) {
         val top = top(currentEpoch)
         if (epoch <= currentEpoch || epoch > top) return
+        awaiting(wallet, groupId, epoch, currentEpoch)
+    }
+
+    /** [groupId]'s messages of [epoch] are read again, the epoch held or an earlier one too: another root came for it (iOS
+     *  02665da9 `noteAwaitingRoot`, audit 2027-01-01). */
+    @Synchronized
+    fun awaiting(wallet: String, groupId: String, epoch: Long, currentEpoch: Long) {
+        val top = top(currentEpoch)
         val newer = load(newerKey(wallet), wallet)
         val later = load(laterKey(wallet), wallet)
         val lowest = (listOfNotNull(newer[groupId], later[groupId]).filter { it <= top } + epoch).distinct().sorted()

@@ -474,6 +474,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         } ?: return false
         val (enabled, soundEnabled, vibrationEnabled) = settings
         if (!enabled) return true
+        // a copy of a request already read: K doesn't list it, so nothing rings (iOS 02665da9, audit 2027-01-01)
+        if (com.kachat.app.services.covenants.GiftRequestSeals.isCopy(applicationContext, data["payload"]?.trim(), data["tx_id"]?.trim())) return true
         if (!mayRingUncheckedGiftRequest(data["payload"])) return true
         val channel = NotificationHelper.channelFor(soundEnabled, vibrationEnabled)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -546,6 +548,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // who asked: their chat opens from the tap (iOS bf7867f7, audit 2026-12-07 L11)
         var asker: String? = null
         val payloadHex = data["payload"]?.trim()?.takeIf { it.isNotEmpty() }
+        // a copy of a request already read: K doesn't list it, so nothing rings (iOS 02665da9, audit 2027-01-01)
+        if (com.kachat.app.services.covenants.GiftRequestSeals.isCopy(applicationContext, payloadHex, txId)) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
         val privateKey = payloadHex?.let { runCatching { walletManager.getPrivateKeyBytes() }.getOrNull() }
         // With the account's key out of reach nothing can be checked: the generic line rings rather than nothing (iOS
         // 65001a63 `loadPrivateKey() != nil`).

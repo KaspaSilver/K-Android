@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d ungelesen</string>
     <string name="s57_newest_message">Zur neuesten Nachricht</string>
+    <string name="s57_next_text">Quantensicher ab deinem nächsten Text</string>
+    <string name="s57_still_reading">K liest diesen Chat noch. Versuche es gleich noch einmal.</string>
+    <string name="s57_post_gone">Dieser Beitrag ist nicht verfügbar. Er wurde vielleicht gelöscht.</string>
+    <string name="s57_edit_too_long">Bearbeitung zu lang</string>
+    <string name="s57_edit_too_long_body">Eine bearbeitete Nachricht kann bis zu %1$s Zeichen haben. Diese hat %2$s.</string>
+    <string name="s57_cant_reply_yet">Antworten noch nicht möglich</string>
+    <string name="s57_storage_unavailable">Deine Nachrichten konnten nicht geöffnet oder gespeichert werden. Versuche es gleich noch einmal.</string>
+    <string name="s57_archive_key">Auf den Verschlüsselungsschlüssel des Wallets konnte nicht zugegriffen werden.</string>
+    <string name="s57_backup_key">Der zum Verschlüsseln der Sicherung nötige Wallet-Schlüssel ist nicht verfügbar.</string>
 </resources>

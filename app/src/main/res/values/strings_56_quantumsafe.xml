@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">Quantum-Safe</string>
-    <string name="qs56_next_message">Quantum-Safe From Your Next Message</string>
     <string name="qs56_standard">Standard</string>
     <string name="qs56_title">Quantum-Safe Chats</string>
     <string name="qs56_intro">Private chats are sealed with keys today\'s computers can\'t break. A large quantum computer may break them one day, and someone could keep today\'s messages until then. Quantum-safe chats add post-quantum keys (ML-KEM and ML-DSA), which it can\'t break.</string>

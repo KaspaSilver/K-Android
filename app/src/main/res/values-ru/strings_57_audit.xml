@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">Непрочитанных: %1$d</string>
     <string name="s57_newest_message">Перейти к последнему сообщению</string>
+    <string name="s57_next_text">Квантово-устойчиво с вашего следующего текста</string>
+    <string name="s57_still_reading">K ещё читает этот чат. Попробуйте снова чуть позже.</string>
+    <string name="s57_post_gone">Этот пост недоступен. Возможно, он был удалён.</string>
+    <string name="s57_edit_too_long">Слишком длинная правка</string>
+    <string name="s57_edit_too_long_body">Изменённое сообщение может содержать до %1$s символов. В этом %2$s.</string>
+    <string name="s57_cant_reply_yet">Пока нельзя ответить</string>
+    <string name="s57_storage_unavailable">Не удалось открыть или сохранить ваши сообщения. Повторите попытку чуть позже.</string>
+    <string name="s57_archive_key">Не удалось получить доступ к ключу шифрования кошелька.</string>
+    <string name="s57_backup_key">Ключ кошелька, нужный для шифрования резервной копии, недоступен.</string>
 </resources>

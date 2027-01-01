@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d chưa đọc</string>
     <string name="s57_newest_message">Đến tin nhắn mới nhất</string>
+    <string name="s57_next_text">An toàn lượng tử từ văn bản tiếp theo của bạn</string>
+    <string name="s57_still_reading">K vẫn đang đọc cuộc trò chuyện này. Hãy thử lại sau giây lát.</string>
+    <string name="s57_post_gone">Bài viết này không có sẵn. Có thể nó đã bị xóa.</string>
+    <string name="s57_edit_too_long">Nội dung sửa quá dài</string>
+    <string name="s57_edit_too_long_body">Tin nhắn đã sửa có thể có tối đa %1$s ký tự. Tin này có %2$s.</string>
+    <string name="s57_cant_reply_yet">Chưa thể trả lời</string>
+    <string name="s57_storage_unavailable">Không thể mở hoặc lưu tin nhắn của bạn. Hãy thử lại sau giây lát.</string>
+    <string name="s57_archive_key">Không thể truy cập khóa mã hóa của ví.</string>
+    <string name="s57_backup_key">Không có khóa ví cần thiết để mã hóa bản sao lưu.</string>
 </resources>

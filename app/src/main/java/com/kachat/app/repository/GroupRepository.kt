@@ -737,7 +737,7 @@ class GroupRepository @Inject constructor(
         val senderId = try { entity.senderIdHex.hexToByteArray() } catch (e: Exception) { return null }
         val msgId = try { entity.msgIdHex.hexToByteArray() } catch (e: Exception) { return null }
         val ciphertext = try { entity.contentEncryptedHex.hexToByteArray() } catch (e: Exception) { return null }
-        val plaintext = GroupCipher.decryptMessage(ciphertext, root, groupIdBytes, entity.epoch, senderId, msgId) ?: return null
+        val plaintext = openGroupMessage(ciphertext, listOf(root), bag, groupIdBytes, entity.epoch, senderId, msgId) ?: return null
         return GroupMessage(
             txId = entity.txId, groupId = entity.groupId, senderAddress = entity.senderAddress, senderIdHex = entity.senderIdHex,
             content = plaintext, blockTimestamp = entity.blockTimestamp, isOutgoing = entity.isOutgoing, deliveryStatus = entity.deliveryStatus
@@ -1360,11 +1360,13 @@ class GroupRepository @Inject constructor(
         // The self-addressed root each rotation sends is what carries the change between our own
         // devices; this is the read side of it. Best effort - offline, we proceed on what we
         // have, which is no worse than before.
-        runCatching {
-            networkService.indexerApi.value?.let { syncGroupControlByRecipient(it, walletAddress) }
-        }
+        val isCurrent = runCatching {
+            networkService.indexerApi.value?.let { syncGroupControlByRecipient(it, walletAddress) } ?: false
+        }.getOrDefault(false)
         // Nothing rotated, saved or sent once another account is signed in.
         refuseIfAccountChanged(walletAddress)
+        // the automatic one waits: nobody asked for it, and another device may have just changed the group (iOS 02665da9, M3)
+        if (requireQuantumSafe && !isCurrent) throw IllegalStateException("The group's latest changes couldn't be read.")
         if (requireQuantumSafe && isQuantumSafe(groupId, walletAddress)) throw IllegalStateException("This group is quantum-safe already.")
         // Whether the new keys go out the quantum-safe way: everyone who'll hold them has a published key. Looked up first,
         // since it waits on the network. A quantum-safe group refuses anyone without one (iOS, owner 2026-12-19).
@@ -2095,7 +2097,7 @@ class GroupRepository @Inject constructor(
         suspend fun storeEdit(editTxId: String?, deliveryStatus: String) {
             val edit = com.kachat.app.models.MessageEditEntity(
                 targetTxId = targetTxId, walletAddress = walletAddress, editorAddress = walletAddress,
-                text = clean.take(com.kachat.app.util.MessageEdit.MAX_LENGTH), editTxId = editTxId,
+                text = com.kachat.app.util.MessageEdit.clip(clean), editTxId = editTxId,
                 blockTimestamp = now, groupId = groupId, deliveryStatus = deliveryStatus
             )
             database.messageEditDao().upsertEdit(edit)
@@ -2394,7 +2396,7 @@ class GroupRepository @Inject constructor(
                 }
                 return
             }
-            val plaintext = GroupCipher.decryptMessage(parsed.ciphertext, root, groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
+            val plaintext = openGroupMessage(parsed.ciphertext, listOf(root), bag, groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
             if (plaintext == null) {
                 refreshRejections?.let { it.decryptFailed++ }
                 // A newer epoch's key from the seed (the admin's other device) is wrong when that epoch went out
@@ -2483,7 +2485,7 @@ class GroupRepository @Inject constructor(
                         database.messageEditDao().upsertEdit(
                             com.kachat.app.models.MessageEditEntity(
                                 targetTxId = edit.targetTxId, walletAddress = walletAddress, editorAddress = senderAddress,
-                                text = edit.text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH), editTxId = txId,
+                                text = com.kachat.app.util.MessageEdit.clip(edit.text), editTxId = txId,
                                 blockTimestamp = blockTimestamp, groupId = group.groupId
                             )
                         )
@@ -2715,7 +2717,7 @@ class GroupRepository @Inject constructor(
                 database.messageEditDao().upsertEdit(
                     com.kachat.app.models.MessageEditEntity(
                         targetTxId = edit.targetTxId, walletAddress = walletAddress, editorAddress = edit.senderAddress,
-                        text = edit.text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH), editTxId = edit.editTxId,
+                        text = com.kachat.app.util.MessageEdit.clip(edit.text), editTxId = edit.editTxId,
                         blockTimestamp = edit.blockTime, groupId = groupId
                     )
                 )
@@ -2847,8 +2849,8 @@ class GroupRepository @Inject constructor(
                 val aad = GroupCipher.buildMessageAAD(groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
                 val signingPayload = GroupCipher.buildMessageSigningPayload(aad, parsed.ciphertext)
                 if (!GroupCipher.verify(parsed.signature, signingPayload, parsed.senderPubKey)) return GroupMessagePush.Unreadable
-                val root = groupRootEpochFor(parsed.epoch, bag, groupIdBytes) ?: return GroupMessagePush.Unreadable
-                val plaintext = GroupCipher.decryptMessage(parsed.ciphertext, root, groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
+                val root = groupRootEpochFor(parsed.epoch, bag, groupIdBytes)
+                val plaintext = openGroupMessage(parsed.ciphertext, listOfNotNull(root), bag, groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
                     ?: return GroupMessagePush.Unreadable
 
                 if (senderAddress == walletAddress) return GroupMessagePush.Silent
@@ -3151,9 +3153,26 @@ class GroupRepository @Inject constructor(
             // group when that invite is accepted ([joinGroupInvite]). As [completeJoin]: a held group with no admin takes the root's.
             val heldAdmin = database.groupDao().getGroup(rootPayload.groupId, walletAddress)?.adminXOnlyPubKeyHex?.lowercase()?.takeIf { it.isNotEmpty() }
             if (openedQuantumSafe && openedKind == (if (isAdminHere) com.kachat.app.services.quantumsafe.QuantumSafeCipher.SELF_SEALED
-                    else com.kachat.app.services.quantumsafe.QuantumSafeCipher.BOX)) {
-                if (isHeldInvite) QuantumSafeGroupEpochs.note(inviteKey, rootPayload.epoch, walletAddress)
-                else if (heldAdmin == null || heldAdmin == rootPayload.adminSigningPub) QuantumSafeGroupEpochs.note(rootPayload.groupId, rootPayload.epoch, walletAddress)
+                    else com.kachat.app.services.quantumsafe.QuantumSafeCipher.BOX) &&
+                (isHeldInvite || heldAdmin == null || heldAdmin == rootPayload.adminSigningPub)
+            ) {
+                val noteId = if (isHeldInvite) inviteKey else rootPayload.groupId
+                // Anyone holding the admin's signed root can box it to you too, so only a box from the admin counts (iOS 02665da9,
+                // audit 2027-01-01). A blank sender passes, as for a photo; the block scan's is settled by the inputs.
+                if (!isAdminHere && !GroupCipher.rootSenderAllowed(senderAddress, rootPayload.adminSigningPub, com.kachat.app.util.KaspaNetwork.hrp)) {
+                    Log.i("GroupRepository", "Root for ${rootPayload.groupId.take(12)} not boxed by its admin: not marked quantum-safe")
+                } else if (!isAdminHere && fromBlockScan && txId != null && !QuantumSafeGroupEpochs.contains(noteId, rootPayload.epoch, walletAddress)) {
+                    senderProofScope.launch {
+                        if (networkService.chainHistory.provenSender(txId, senderAddress, walletAddress) != SenderProof.PROVEN) return@launch
+                        if (!signedInAs(walletAddress)) return@launch
+                        QuantumSafeGroupEpochs.note(noteId, rootPayload.epoch, walletAddress)
+                        if (!isHeldInvite && !isNewGroup && !wasQuantumSafe && isQuantumSafe(rootPayload.groupId, walletAddress)) {
+                            noteGroupTurnedQuantumSafe(rootPayload.groupId, walletAddress, rootPayload.epoch)
+                        }
+                    }
+                } else {
+                    QuantumSafeGroupEpochs.note(noteId, rootPayload.epoch, walletAddress)
+                }
             }
             if (isHeldInvite) {
                 holdGroupInvite(walletAddress, rootPayload, blockTime, txId)
@@ -3506,9 +3525,10 @@ class GroupRepository @Inject constructor(
             // re-walking the control stream actually repair a thread: without it a refresh
             // re-downloads pre-rotation ciphertext it still has no key for, which is why
             // refreshing appeared to do nothing.
-            if (payload.groupRootEpoch.isNotBlank() &&
-                existingBag.previousRoots?.get(payload.epoch) != payload.groupRootEpoch
-            ) {
+            val archived = existingBag.previousRoots?.get(payload.epoch)
+            if (payload.groupRootEpoch.isNotBlank() && !archived.isNullOrBlank() && archived != payload.groupRootEpoch) {
+                keepReplacedRoot(walletAddress, payload)
+            } else if (payload.groupRootEpoch.isNotBlank() && archived != payload.groupRootEpoch) {
                 groupSecretStore.updateBag(walletAddress, payload.groupId) { current ->
                     current?.takeIf { it.currentEpoch > payload.epoch }?.let {
                         it.copy(previousRoots = it.previousRoots.orEmpty() + (payload.epoch to payload.groupRootEpoch))
@@ -3522,11 +3542,17 @@ class GroupRepository @Inject constructor(
         // After a signed roster, an unsigned or older one can't change the name or members. A newer
         // epoch's keys still count, since only the admin can sign those: an admin device on an older
         // app would otherwise cut every member off from the group's new messages.
+        // Only for a group this phone holds: keys kept without it have a version above the one on the admin's own newest copy
+        // (each member's copy took a newer one), so none of the admin's groups came back (iOS 02665da9, audit 2027-01-01 H1).
         val pinned = existingBag?.rosterVersion
-        if (existingBag != null && pinned != null && (payload.rosterVersion ?: 0L) < pinned) {
-            val held = database.groupDao().getGroup(payload.groupId, walletAddress)
-            if (payload.epoch <= existingBag.currentEpoch || held == null) {
+        val held = if (pinned != null && (payload.rosterVersion ?: 0L) < pinned) {
+            database.groupDao().getGroup(payload.groupId, walletAddress)
+        } else null
+        if (existingBag != null && held != null) {
+            if (payload.epoch <= existingBag.currentEpoch) {
                 Log.w("GroupRepository", "Refused a root for ${payload.groupId.take(12)} with no newer signed roster")
+                // its keys may still be ones messages went out under
+                keepReplacedRoot(walletAddress, payload)
                 return
             }
             applyRootPayload(
@@ -3537,6 +3563,18 @@ class GroupRepository @Inject constructor(
             return
         }
         applyRootPayload(walletAddress, payload, blockTime)
+    }
+
+    /** A second root for an epoch this phone has one for ([com.kachat.app.services.GroupBag.replacedRoots]): what was sent under it was turned away,
+     *  so it's read again. */
+    private fun keepReplacedRoot(walletAddress: String, payload: GroupCipher.GroupRootPayload) {
+        var kept: GroupBag? = null
+        groupSecretStore.updateBag(walletAddress, payload.groupId) { current ->
+            current?.withReplacedRoot(payload.groupRootEpoch, payload.epoch).also { kept = it }
+        }
+        val bag = kept ?: return
+        groupsAwaitingRoot.awaiting(walletAddress, payload.groupId, payload.epoch, bag.currentEpoch)
+        Log.i("GroupRepository", "Kept another root of epoch ${payload.epoch} for ${payload.groupId.take(12)}")
     }
 
     /** Stores a root [completeJoin] has let through: the group's secrets, roster and name. */
@@ -3568,6 +3606,8 @@ class GroupRepository @Inject constructor(
         // A root re-delivered unchanged (every live pass re-reads control) writes nothing (iOS
         // 1c54aa68, audit 2026-12-10-2 M8).
         var bagUnchanged = false
+        // another root for the same epoch: messages went out under the one it replaces too (iOS 02665da9, M3)
+        var replacesRoot = false
         groupSecretStore.updateBag(walletAddress, payload.groupId) { previous ->
             existingBag = previous
             // completeJoin checked the epoch against an earlier read; never downgrade on this one.
@@ -3595,13 +3635,17 @@ class GroupRepository @Inject constructor(
                     it.previousRoots.orEmpty()
                 }
             } ?: emptyMap()
-            val next = GroupBag(
+            val applied = GroupBag(
                 groupId = payload.groupId, groupSeed = seedToKeep ?: previous?.groupSeed, groupRootEpoch = payload.groupRootEpoch,
                 blindingKey = payload.blindingKey, currentEpoch = payload.epoch, deviceId = deviceId, msgCounter = preservedCounter,
                 selfInviteEpoch = if (seedToKeep != null) payload.epoch else previous?.selfInviteEpoch,
                 previousRoots = carriedRoots.ifEmpty { null },
                 rosterVersion = payload.rosterVersion ?: previous?.rosterVersion,
+                replacedRoots = previous?.replacedRoots,
             )
+            val withReplaced = previous?.takeIf { it.currentEpoch == payload.epoch }?.let { applied.withReplacedRoot(it.groupRootEpoch, payload.epoch) }
+            replacesRoot = withReplaced != null
+            val next = withReplaced ?: applied
             if (previous != null && previous.copy(previousRoots = previous.previousRoots?.ifEmpty { null }) == next) {
                 bagUnchanged = true
                 return@updateBag null
@@ -3609,6 +3653,7 @@ class GroupRepository @Inject constructor(
             next
         }
         if (superseded) return
+        if (replacesRoot) groupsAwaitingRoot.awaiting(walletAddress, payload.groupId, payload.epoch, payload.epoch)
 
         val members = payload.members.mapNotNull { address ->
             val xOnlyPub = xOnlyPubKeyOrNull(address) ?: return@mapNotNull null
@@ -4034,6 +4079,7 @@ class GroupRepository @Inject constructor(
         rewindForQuantumSafeCatchUp(walletAddress)
         if (!signedInAs(walletAddress)) return null
         val restoringKeys = prepareToRestoreMissingGroupKeys(walletAddress)
+        rewalkForLostGroupsOnce(walletAddress)
 
         syncGroupControlByRecipient(api, walletAddress)
         // the account this pass is for, checked after every await of its first phase too (iOS 7d3fc478, audit 2026-12-08-4 L33)
@@ -4506,6 +4552,18 @@ class GroupRepository @Inject constructor(
         Log.i("GroupRepository", "Quantum-safe groups: every stream is read again, for keys an older K couldn't open")
     }
 
+    /** Until 2027-01-01 K refused the admin's own copies of its groups when it held keys without them ([completeJoin]) and read past
+     *  them: once per account they're read again, so those groups come back (iOS 02665da9 `rewalkForLostGroupsOnce`). */
+    private suspend fun rewalkForLostGroupsOnce(walletAddress: String) {
+        if (lostRewalkPrefs.getBoolean(walletAddress, false)) return
+        val key = "gctl-recipient|${walletAddress.lowercase()}"
+        database.groupDao().deleteGroupSyncCursorsWithPrefix(walletAddress, key)
+        deepBackfilledGroupKeys.removeWhere(walletAddress) { it == key }
+        lostRewalkPrefs.edit().putBoolean(walletAddress, true).apply()
+    }
+
+    private val lostRewalkPrefs by lazy { context.getSharedPreferences("kachat_group_lost_rewalk", Context.MODE_PRIVATE) }
+
     /** A message or invite an older K read past ([rewindForQuantumSafeCatchUp]): one whose keys came quantum-safe. */
     private fun wasReadPastQuantumSafe(id: String, epoch: Long, blockTime: Long?, walletAddress: String): Boolean =
         blockTime != null && QuantumSafeGroupEpochs.contains(id, epoch, walletAddress) &&
@@ -4788,9 +4846,10 @@ class GroupRepository @Inject constructor(
 
     /**
      * Discovers "you were added to a group" via recipient-addressed `gctl` - the only catch-up
-     * path that works before this device knows any group exists at all. See [syncGroups].
+     * path that works before this device knows any group exists at all. See [syncGroups]. False when it couldn't be read to
+     * its end.
      */
-    private suspend fun syncGroupControlByRecipient(api: KasiaIndexerApi, walletAddress: String) {
+    private suspend fun syncGroupControlByRecipient(api: KasiaIndexerApi, walletAddress: String): Boolean {
         val syncKey = "gctl-recipient|${walletAddress.lowercase()}"
         // Paged like the other two. This is the path a seedless import discovers groups through,
         // so a wallet in more than 50 lifetime invites would otherwise find only some of them.
@@ -4800,20 +4859,20 @@ class GroupRepository @Inject constructor(
         while (pagesLeft > 0) {
             pagesLeft -= 1
             // Log Out, a switch or Delete Account since this began: stop, and move nothing (D1).
-            if (!signedInAs(walletAddress)) return
+            if (!signedInAs(walletAddress)) return false
             val messages: List<GroupControlIndexerResponse> = try {
                 api.getGroupControlByRecipient(walletAddress, cursor = cursor)
             } catch (e: Exception) {
                 Log.w("GroupRepository", "Catch-up gctl-by-recipient fetch failed", e)
-                return
+                return false
             }
             if (messages.isEmpty()) {
                 markDeepBackfilled(walletAddress, syncKey)
-                return
+                return true
             }
             cursor = messages.lastOrNull()?.cursor
             for (msg in messages) {
-                if (!signedInAs(walletAddress)) return
+                if (!signedInAs(walletAddress)) return false
                 val payloadString = reconstructPayloadString("kchat:1:gctl:", msg.messagePayload) ?: continue
                 ingestRow("gctl", msg.txId) { handleIncomingControlMessage(payloadString, msg.sender, msg.blockTime, msg.txId, owner = walletAddress) }
             }
@@ -4821,10 +4880,10 @@ class GroupRepository @Inject constructor(
             // between the write and the ingest left the cursor sitting past messages that were
             // never stored, and ordinary sync only ever walks forward, so that page was gone for
             // good.
-            if (!advanceGroupSyncCursor(syncKey, walletAddress, cursor)) return
+            if (!advanceGroupSyncCursor(syncKey, walletAddress, cursor)) return false
             if (messages.size < 50) {
                 markDeepBackfilled(walletAddress, syncKey)
-                return
+                return true
             }
         }
         // Page budget spent mid-stream. The walk from the start up to `cursor` was contiguous,
@@ -4832,6 +4891,7 @@ class GroupRepository @Inject constructor(
         // makes that resume happen. Without this, a stream longer than 2000 items restarted from
         // nothing every run and could never reach its own newest end.
         markDeepBackfilled(walletAddress, syncKey)
+        return false
     }
 
     /**
@@ -4941,18 +5001,24 @@ class GroupRepository @Inject constructor(
                 messages = run {
                     val groupIdBytes = try { entity.groupId.hexToByteArray() } catch (e: Exception) { return@run emptyList() }
                     database.groupDao().getMessagesOnce(entity.groupId, walletAddress).mapNotNull { row ->
+                        // one that never went out isn't history
+                        if (row.txId.startsWith("pending_")) return@mapNotNull null
                         val decoded = decryptEntity(row, bag, groupIdBytes) ?: return@mapNotNull null
                         // Membership system lines are re-derived from roster changes on each device —
                         // don't ship them in the backup (they'd re-appear out of context on restore).
                         if (decoded.isSystemMessage()) return@mapNotNull null
                         ChatHistoryArchiveGroupMessage(
-                            msgIdHex = row.msgIdHex.ifEmpty { null }, txId = row.txId.takeUnless { it.startsWith("pending_") },
+                            msgIdHex = row.msgIdHex.ifEmpty { null }, txId = row.txId,
                             senderAddress = decoded.senderAddress, senderIdHex = row.senderIdHex.ifEmpty { null },
                             content = decoded.content, blockTime = decoded.blockTimestamp, isOutgoing = decoded.isOutgoing
                         )
                     }
                 },
-                photo = entity.photoHex
+                photo = entity.photoHex,
+                edits = com.kachat.app.models.ChatArchiveSides.edits(
+                    database.messageEditDao().getEditsForGroup(entity.groupId, walletAddress).first()),
+                reactions = com.kachat.app.models.ChatArchiveSides.reactions(
+                    database.reactionDao().getReactionsForGroup(entity.groupId, walletAddress).first()),
             )
         }
     }
@@ -4960,85 +5026,99 @@ class GroupRepository @Inject constructor(
     /**
      * Restore groups from a shared backup archive. Recovers admin groups (groupSeed present) as
      * well as member ones. Mints a fresh deviceId per group so this device's sends can't collide
-     * with msg_ids the exporting device already used; never downgrades a newer epoch.
+     * with msg_ids the exporting device already used; never downgrades a newer epoch. A group this
+     * phone is already further along with keeps its own keys, name and members; the archive adds its
+     * messages and the older keys (until 2027-01-01 it was passed over, its history with it, iOS 02665da9).
      */
     suspend fun importArchiveGroups(groups: List<ChatHistoryArchiveGroup>) {
         val walletAddress = walletManager.getAddress()
         if (walletAddress.isEmpty()) return
+        val deletedHere = withContext(Dispatchers.IO) {
+            com.kachat.app.services.DeletedMessageLog.all(context, com.kachat.app.services.DeletedMessageLog.Kind.GROUP, walletAddress)
+        }
         for (g in groups) {
+            if (!signedInAs(walletAddress)) throw accountChanged()
             // Never resurrect a group you deleted (tombstoned) — same rule as the on-chain path.
             if (groupSecretStore.isTombstoned(walletAddress, g.groupId, g.adminSigningPub)) continue
-            val groupRootEpoch = g.groupRootEpoch ?: continue
-            val blindingKey = g.blindingKey ?: continue
+            if (g.groupRootEpoch == null || g.blindingKey == null) continue
             // another admin's group under an id this phone already has is not that group (iOS `importArchiveGroups`)
             val held = database.groupDao().getGroup(g.groupId, walletAddress)
             if (held != null && !sameGroupAdmin(held.adminXOnlyPubKeyHex, g.adminSigningPub)) continue
             // In one step against the bag as stored (see applyRootPayload), so a send racing the
             // restore keeps the counter it reserved.
-            var newerHeld = false
-            groupSecretStore.updateBag(walletAddress, g.groupId) { existingBag ->
-                if (existingBag != null && existingBag.currentEpoch > g.currentEpoch) {
-                    newerHeld = true
-                    return@updateBag null
-                }
-                val deviceId = existingBag?.deviceId ?: GroupCipher.generateDeviceId().toHexString()
-                val msgCounter = if (existingBag != null && existingBag.currentEpoch == g.currentEpoch) existingBag.msgCounter else 0L
-                // MERGE the retired epoch roots; never replace them. [GroupBag.previousRoots] is the
-                // only way a NON-ADMIN decrypts epochs the group has already left (the re-derive
-                // fallback needs groupSeed, which only the admin holds). Rebuilding the bag from the
-                // archive without them silently made every pre-rotation message undecryptable: the
-                // ciphertext was still on the device, the key to read it had been thrown away. That
-                // is how connecting a cloud account could destroy group history a seed import had
-                // just rebuilt.
-                val mergedPreviousRoots = buildMap {
-                    existingBag?.previousRoots?.let { putAll(it) }
-                    g.previousRoots?.forEach { (epoch, root) -> putIfAbsent(epoch, root) }
-                    // Moving to a newer epoch retires the root we currently hold - keep it, or this
-                    // restore would lose the very history it is being asked to preserve.
-                    if (existingBag != null && existingBag.currentEpoch < g.currentEpoch) {
-                        put(existingBag.currentEpoch, existingBag.groupRootEpoch)
-                    }
-                }
-                GroupBag(
-                    groupId = g.groupId, groupSeed = g.groupSeed ?: existingBag?.groupSeed, groupRootEpoch = groupRootEpoch,
-                    blindingKey = blindingKey, currentEpoch = g.currentEpoch, deviceId = deviceId, msgCounter = msgCounter,
-                    selfInviteEpoch = existingBag?.selfInviteEpoch,
-                    previousRoots = mergedPreviousRoots.ifEmpty { null },
-                    rosterVersion = existingBag?.rosterVersion,
+            var keepsOwnKeys = false
+            val bag = groupSecretStore.updateBag(walletAddress, g.groupId) { existing ->
+                keepsOwnKeys = keepsOwnGroupKeys(existing, g)
+                bagFromArchive(existing, g, isHeld = held != null) { GroupCipher.generateDeviceId().toHexString() }
+            } ?: continue
+            // A root the seed doesn't make came the quantum-safe way: noted before anything can send the admin's own copy, which
+            // went out today's way until the chain was read (iOS 02665da9, audit 2027-01-01).
+            val seeded = bag.groupSeed?.let { seed ->
+                runCatching { GroupCipher.deriveGroupRootEpoch(seed.hexToByteArray(), g.groupId.hexToByteArray(), bag.currentEpoch).toHexString() }.getOrNull()
+            }
+            if (seeded != null && seeded != bag.groupRootEpoch.lowercase()) QuantumSafeGroupEpochs.note(g.groupId, bag.currentEpoch, walletAddress)
+
+            val archivedPhoto = g.photo?.takeIf { it.isNotEmpty() && groupPhotoIsStorable(it) }
+            if (held != null && keepsOwnKeys) {
+                if (archivedPhoto != null && held.photoHex == null) database.groupDao().upsertGroup(held.copy(photoHex = archivedPhoto))
+            } else {
+                val roster = g.members.map { GroupMember(it.address, it.xOnlyPubKeyHex ?: "", it.isAdmin, null) }
+                database.groupDao().upsertGroup(
+                    GroupEntity(
+                        groupId = g.groupId, walletAddress = walletAddress, name = g.name,
+                        adminAddress = g.adminAddress ?: "", adminXOnlyPubKeyHex = g.adminSigningPub ?: "",
+                        currentEpoch = bag.currentEpoch, isAdmin = g.isAdmin, membersJson = gson.toJson(roster),
+                        createdAt = held?.createdAt ?: System.currentTimeMillis(),
+                        // Restored history is never unread: advance lastReadAt past every message this
+                        // archive carries (never backward - a newer read marker this device already holds
+                        // wins). Without this, restoring onto a fresh install left lastReadAt null, so the
+                        // whole restored thread counted as unread (plus the "never opened" badge). A group
+                        // restored with no messages stamps "now" - a restore is history, not a new invite.
+                        lastReadAt = maxOf(
+                            held?.lastReadAt ?: 0L,
+                            g.messages.orEmpty().maxOfOrNull { it.blockTime } ?: 0L
+                        ).takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        photoHex = archivedPhoto ?: held?.photoHex
+                    )
                 )
             }
-            if (newerHeld) continue
-            val roster = g.members.map { GroupMember(it.address, it.xOnlyPubKeyHex ?: "", it.isAdmin, null) }
-            val existingEntity = database.groupDao().getGroup(g.groupId, walletAddress)
-            val entity = GroupEntity(
-                groupId = g.groupId, walletAddress = walletAddress, name = g.name,
-                adminAddress = g.adminAddress ?: "", adminXOnlyPubKeyHex = g.adminSigningPub ?: "",
-                currentEpoch = g.currentEpoch, isAdmin = g.isAdmin, membersJson = gson.toJson(roster),
-                createdAt = existingEntity?.createdAt ?: System.currentTimeMillis(),
-                // Restored history is never unread: advance lastReadAt past every message this
-                // archive carries (never backward - a newer read marker this device already holds
-                // wins). Without this, restoring onto a fresh install left lastReadAt null, so the
-                // whole restored thread counted as unread (plus the "never opened" badge). A group
-                // restored with no messages stamps "now" - a restore is history, not a new invite.
-                lastReadAt = maxOf(
-                    existingEntity?.lastReadAt ?: 0L,
-                    g.messages.orEmpty().maxOfOrNull { it.blockTime } ?: 0L
-                ).takeIf { it > 0L } ?: System.currentTimeMillis(),
-                photoHex = g.photo?.takeIf { groupPhotoIsStorable(it) } ?: existingEntity?.photoHex
-            )
-            database.groupDao().upsertGroup(entity)
 
             // Restore decrypted message history as negative-epoch sentinel rows (content hex =
             // UTF-8 plaintext), deduped by txId via the DAO's IGNORE-on-conflict insert.
+            val restored = HashSet<String>()
             for (m in g.messages.orEmpty()) {
                 val txId = m.txId?.takeIf { it.isNotEmpty() } ?: ("imported_" + (m.msgIdHex ?: java.util.UUID.randomUUID().toString()))
+                // one deleted on this phone stays deleted
+                if (txId in deletedHere) continue
                 val contentHex = m.content.toByteArray(Charsets.UTF_8).toHexString()
-                database.groupDao().insertMessage(
+                val row = database.groupDao().insertMessage(
                     GroupMessageEntity(
                         txId = txId, walletAddress = walletAddress, groupId = g.groupId,
                         senderAddress = m.senderAddress, senderIdHex = m.senderIdHex ?: "", epoch = -1L,
                         msgIdHex = m.msgIdHex ?: "", contentEncryptedHex = contentHex,
                         blockTimestamp = m.blockTime, isOutgoing = m.isOutgoing, deliveryStatus = "sent"
+                    )
+                )
+                if (row != -1L) restored += txId
+            }
+            for (edit in g.edits.orEmpty()) {
+                if (edit.targetTxId in deletedHere) continue
+                val target = database.groupDao().getMessage(edit.targetTxId, walletAddress)?.takeIf { it.groupId == g.groupId } ?: continue
+                if (!com.kachat.app.models.ChatArchiveSides.isNewer(edit, database.messageEditDao().getEdit(edit.targetTxId, walletAddress))) continue
+                database.messageEditDao().upsertEdit(
+                    com.kachat.app.models.MessageEditEntity(
+                        targetTxId = edit.targetTxId, walletAddress = walletAddress, editorAddress = target.senderAddress ?: "",
+                        text = com.kachat.app.util.MessageEdit.clip(edit.text), editTxId = edit.editTxId, blockTimestamp = edit.blockTime, groupId = g.groupId,
+                    )
+                )
+            }
+            // a message this phone already had keeps its own: one taken back since isn't put back
+            for (reaction in g.reactions.orEmpty()) {
+                if (reaction.targetTxId !in restored) continue
+                database.reactionDao().upsertReaction(
+                    com.kachat.app.models.ReactionEntity(
+                        targetTxId = reaction.targetTxId, walletAddress = walletAddress, reactorAddress = reaction.reactorAddress,
+                        emoji = reaction.emoji, reactionTxId = reaction.reactionTxId, blockTimestamp = reaction.blockTime, groupId = g.groupId,
                     )
                 )
             }
@@ -5065,6 +5145,7 @@ class GroupRepository @Inject constructor(
         database.groupDao().deleteGroupSyncCursorsForWallet(walletAddress)
         deepBackfilledGroupKeys.clearWallet(walletAddress)
         groupsAwaitingRoot.clear(walletAddress)
+        lostRewalkPrefs.edit().remove(walletAddress).apply()
         // late arrivals held unread (iOS 46bde0ad `groupLateUnreadKey`, audit 2026-12-01-3 C2)
         updateLateUnread(walletAddress) { emptyMap() }
         groupSecretStore.clearInviteData(walletAddress)
@@ -5273,3 +5354,49 @@ internal fun pushWatchesAllGroups(groupIds: List<String>, silent: Set<String>, q
 
 /** Whether an archive's group is the one held: the same admin (iOS `importArchiveGroups`). */
 internal fun sameGroupAdmin(held: String, archived: String?): Boolean = held.equals(archived.orEmpty(), ignoreCase = true)
+
+/** A message opened with its epoch's root, else with another root that epoch had ([GroupBag.replacedRoots], iOS 02665da9 `openMessage`). */
+internal fun openGroupMessage(
+    ciphertext: ByteArray, roots: List<ByteArray>, bag: GroupBag, groupId: ByteArray, epoch: Long, senderId: ByteArray, msgId: ByteArray,
+): String? {
+    val others = bag.replacedRoots?.get(epoch).orEmpty().mapNotNull { runCatching { it.hexToByteArray() }.getOrNull() }
+    return (roots + others).firstNotNullOfOrNull { GroupCipher.decryptMessage(ciphertext, it, groupId, epoch, senderId, msgId) }
+}
+
+/** Whether the keys held are the archive's or newer: they stay the current ones (iOS 02665da9). */
+internal fun keepsOwnGroupKeys(existing: GroupBag?, g: ChatHistoryArchiveGroup): Boolean =
+    existing != null && existing.groupRootEpoch.isNotBlank() && existing.currentEpoch >= g.currentEpoch
+
+/**
+ * The keys held after an archive's group is read in (iOS 02665da9 `restoreArchiveGroups`). Every root either side has is kept:
+ * [GroupBag.previousRoots] is the only way a NON-ADMIN decrypts epochs the group has already left (the re-derive fallback needs
+ * groupSeed, which only the admin holds), and a second one for an epoch goes in [GroupBag.replacedRoots].
+ */
+internal fun bagFromArchive(existing: GroupBag?, g: ChatHistoryArchiveGroup, isHeld: Boolean, newDeviceId: () -> String): GroupBag? {
+    val root = g.groupRootEpoch ?: return null
+    val blindingKey = g.blindingKey ?: return null
+    val roots = buildMap {
+        existing?.previousRoots?.let { putAll(it) }
+        g.previousRoots?.forEach { (epoch, other) -> putIfAbsent(epoch, other) }
+        // Moving to a newer epoch retires the root we currently hold - keep it, or this
+        // restore would lose the very history it is being asked to preserve.
+        if (existing != null && existing.currentEpoch < g.currentEpoch) put(existing.currentEpoch, existing.groupRootEpoch)
+    }.toMutableMap()
+    // Without the group on the phone, the saved version would refuse the chain's newer members (`completeJoin`).
+    val rosterVersion = if (isHeld) existing?.rosterVersion else null
+    var bag = if (existing != null && keepsOwnGroupKeys(existing, g)) {
+        if (existing.currentEpoch > g.currentEpoch) roots.putIfAbsent(g.currentEpoch, root)
+        existing.copy(groupSeed = existing.groupSeed ?: g.groupSeed, rosterVersion = rosterVersion, previousRoots = roots.ifEmpty { null })
+    } else {
+        GroupBag(
+            groupId = g.groupId, groupSeed = g.groupSeed ?: existing?.groupSeed, groupRootEpoch = root,
+            blindingKey = blindingKey, currentEpoch = g.currentEpoch, deviceId = existing?.deviceId ?: newDeviceId(),
+            msgCounter = if (existing != null && existing.currentEpoch == g.currentEpoch) existing.msgCounter else 0L,
+            selfInviteEpoch = existing?.selfInviteEpoch, previousRoots = roots.ifEmpty { null }, rosterVersion = rosterVersion,
+            replacedRoots = existing?.replacedRoots,
+        )
+    }
+    // another root the archive has for an epoch messages also went out under
+    for ((epoch, other) in listOf(g.currentEpoch to root) + g.previousRoots.orEmpty().toList()) bag = bag.withReplacedRoot(other, epoch) ?: bag
+    return bag
+}

@@ -88,7 +88,7 @@ enum class QuantumSafeChatStatus {
     val labelRes: Int
         get() = when (this) {
             PROTECTED -> R.string.qs56_quantum_safe
-            NEXT_MESSAGE -> R.string.qs56_next_message
+            NEXT_MESSAGE -> R.string.s57_next_text
             STANDARD -> R.string.qs56_standard
         }
 

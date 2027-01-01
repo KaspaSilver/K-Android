@@ -519,6 +519,8 @@ fun GroupChatThreadScreen(
         val typed = chatViewModel.takeGroupTextBeforeEdit(groupId)
         if (typed.isNotBlank() && draftState.value.text.isEmpty()) draftState.value = TextFieldValue(typed, TextRange(typed.length))
     }
+    /** An edit past the limit: said before anything is sent, and the words stay (iOS 02665da9). */
+    var editTooLong by remember { mutableStateOf<String?>(null) }
     /** The composer's Send for its text: an edit, or a new message at the text's speed. */
     val sendGroupText: () -> Unit = send@{
         // Each member with a username: "@alice" or "@alice.kachat" (any case) becomes "@<their address>", the group
@@ -530,6 +532,10 @@ fun GroupChatThreadScreen(
         val typed = draft.text.trim()
         // Editing: the composer's text replaces the message being edited - one edit transaction, no new bubble.
         val editing = groupEditingMessage
+        if (editing != null && !com.kachat.app.util.MessageEdit.fits(text)) {
+            editTooLong = text
+            return@send
+        }
         // a speed with no current estimate (one waiting for a pause in typing, or none): Send waits for it, so the
         // question below is asked about the real fee, as 1:1's (iOS 7612c310, audit 2026-12-08-6 M2)
         if (editing == null && !textFeeTyped && com.kachat.app.util.FeeSpeed.isFaster(feeSpeeds.textScale) &&
@@ -1493,6 +1499,7 @@ fun GroupChatThreadScreen(
 
     // "Fee Too High" and "Use a High Fee?": the app's panels, never system alerts (iOS 7d3fc478, audit 2026-12-08-4 L28)
     com.kachat.app.ui.components.FeeTooHighNotice(showFeeTooHigh) { showFeeTooHigh = false }
+    com.kachat.app.ui.components.EditTooLongNotice(editTooLong) { editTooLong = null }
 
     pendingHighFeeSompi.let { highFeeSompi ->
         com.kachat.app.ui.components.HighFeeQuestion(

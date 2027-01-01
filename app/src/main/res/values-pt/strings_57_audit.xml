@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d não lidas</string>
     <string name="s57_newest_message">Ir para a mensagem mais recente</string>
+    <string name="s57_next_text">À prova de quântico a partir do seu próximo texto</string>
+    <string name="s57_still_reading">O K ainda está lendo este chat. Tente novamente em instantes.</string>
+    <string name="s57_post_gone">Esta publicação não está disponível. Talvez tenha sido excluída.</string>
+    <string name="s57_edit_too_long">Edição longa demais</string>
+    <string name="s57_edit_too_long_body">Uma mensagem editada pode ter até %1$s caracteres. Esta tem %2$s.</string>
+    <string name="s57_cant_reply_yet">Ainda não é possível responder</string>
+    <string name="s57_storage_unavailable">Não foi possível abrir ou salvar suas mensagens. Tente novamente em instantes.</string>
+    <string name="s57_archive_key">Não foi possível acessar a chave de criptografia da carteira.</string>
+    <string name="s57_backup_key">A chave da carteira necessária para criptografar o backup não está disponível.</string>
 </resources>

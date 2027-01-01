@@ -884,11 +884,22 @@ class WalletService @Inject constructor(
         if (owner != null && !me.equals(owner, ignoreCase = true)) throw SendAccountChangedException()
         val key = walletManager.getPrivateKeyBytes()
         if (!com.kachat.app.util.AccountKey.belongsTo(key, me)) throw SendAccountChangedException()
-        // this account's quantum-safe keys worked out, so which chats are quantum-safe is known before anything is sealed
-        // (never back to today's way once a chat has a key)
-        withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }
+        val wasWalletOnly = WalletOnly.isOn
+        // Right before something to one person is sealed: still from the account it was written in, and with that account's
+        // keys at hand, so which chats are quantum-safe is known (never back to today's way once a chat has a key). Left
+        // meanwhile, it was sealed today's way, or as the other account (iOS 02665da9 `refuseIfCannotSeal`, audit 2027-01-01).
+        suspend fun refuseIfCannotSeal() {
+            if (walletManager.isLoggedOut || !walletManager.getAddress().equals(me, ignoreCase = true) || WalletOnly.isOn != wasWalletOnly) {
+                throw SendAccountChangedException()
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }
+            }
         }
+        refuseIfCannotSeal()
+        quantumSafeKeysLazy.get().waitForHistory(
+            toContactId, me, carriesSetup = startsQuantumSafe && com.kachat.app.util.ContextualMediaFrame.frameForEnvelope(text) == null,
+        )
         // Writing to someone is consent: their chat is accepted, and a block on them lifts
         // (NO_HANDSHAKE_MESSAGING.md §4).
         if (!toContactId.equals(me, ignoreCase = true)) chatRepository.acceptChat(toContactId)
@@ -911,8 +922,10 @@ class WalletService @Inject constructor(
         // Sealed so the seed can read it back on any device (iOS bfe9f022, MESSAGING.md "Reading
         // back your own sends"); to the recipient it's an ordinary message.
         suspend fun build(): ByteArray {
+            // every build: a send that didn't go waited on the network between two
+            refuseIfCannotSeal()
             val encrypted = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                MessageProtocol.encryptContextual(text, recipientPubKey, senderPrivateKey = key, setupOffer = setupOffer)
+                MessageProtocol.encryptContextual(text, recipientPubKey, senderPrivateKey = key, setupOffer = setupOffer, sender = me)
             }
             return MessageProtocol.buildCommPayload(alias, encrypted, inboxTag)
         }

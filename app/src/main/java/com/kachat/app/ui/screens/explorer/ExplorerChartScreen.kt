@@ -153,7 +153,8 @@ internal fun ExplorerChartScreen(viewModel: ExplorerViewModel, metric: ExplorerC
             ExplorerChartMetric.BLOCK_REWARD -> ExplorerDemo.rewardSeries(wanted, now)
         }
         if (wanted != period) return@LaunchedEffect
-        points = fresh
+        // a server's number the chart's scale can't take is left out (iOS 02665da9)
+        points = fresh.filter { it.isDrawable }
         loading = false
     }
 

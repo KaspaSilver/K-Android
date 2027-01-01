@@ -310,7 +310,10 @@ enum class ExplorerChartMetric(
         else ExplorerKPeriod.entries
 }
 
-data class ExplorerChartPoint(val date: Long, val value: Double)
+data class ExplorerChartPoint(val date: Long, val value: Double) {
+    /** A number and a date the chart's scale can take (iOS 02665da9). */
+    val isDrawable: Boolean get() = value.isFinite() && value >= 0 && value < 1e30 && date > -100_000_000_000_000L && date < 100_000_000_000_000L
+}
 
 /** The point under the finger on a chart (iOS 01f71184 `ExplorerChartSelection`), found by binary
  *  search: the points are oldest first. */

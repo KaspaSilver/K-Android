@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qs56_quantum_safe">क्वांटम-सुरक्षित</string>
-    <string name="qs56_next_message">आपके अगले संदेश से क्वांटम-सुरक्षित</string>
     <string name="qs56_standard">सामान्य</string>
     <string name="qs56_title">क्वांटम-सुरक्षित चैट</string>
     <string name="qs56_intro">निजी चैट ऐसी कुंजियों से सील होती हैं जिन्हें आज के कंप्यूटर तोड़ नहीं सकते। कोई बड़ा क्वांटम कंप्यूटर एक दिन इन्हें तोड़ सकता है, और कोई तब तक आज के संदेश रख सकता है। क्वांटम-सुरक्षित चैट पोस्ट-क्वांटम कुंजियाँ (ML-KEM और ML-DSA) जोड़ती हैं, जिन्हें वह तोड़ नहीं सकता।</string>

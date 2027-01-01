@@ -157,11 +157,11 @@ object MessageProtocol {
      * is sealed to the recipient; with [senderPrivateKey] the seed reads it back on another device
      * too ([decryptSentPayment], iOS bfe9f022).
      */
-    fun buildPaymentPayload(note: String, amountSompi: Long, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null): ByteArray {
+    fun buildPaymentPayload(note: String, amountSompi: Long, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null, sender: String? = null): ByteArray {
         val json = com.google.gson.Gson().toJson(
             PaymentPayload(message = note, amount = amountSompi, timestamp = System.currentTimeMillis())
         )
-        return PAY_PREFIX_BYTES + sealPaymentRecord(json, recipientXOnlyPubKey, senderPrivateKey)
+        return PAY_PREFIX_BYTES + sealPaymentRecord(json, recipientXOnlyPubKey, senderPrivateKey, sender)
     }
 
     /**
@@ -170,11 +170,11 @@ object MessageProtocol {
      * field (iOS `KasiaTransactionBuilder.sealedPaymentHex`, KAPOSTS_INDEXER.md 5.11). The same
      * bytes [buildPaymentPayload] puts after `kchat:1:pay:`.
      */
-    fun sealedPaymentHex(note: String, amountSompi: Long, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null): String {
+    fun sealedPaymentHex(note: String, amountSompi: Long, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null, sender: String? = null): String {
         val json = com.google.gson.Gson().toJson(
             PaymentPayload(message = note, amount = amountSompi, timestamp = System.currentTimeMillis())
         )
-        return sealPaymentRecord(json, recipientXOnlyPubKey, senderPrivateKey).joinToString("") { "%02x".format(it) }
+        return sealPaymentRecord(json, recipientXOnlyPubKey, senderPrivateKey, sender).joinToString("") { "%02x".format(it) }
     }
 
     // -------------------------------------------------------------------------
@@ -222,8 +222,8 @@ object MessageProtocol {
      * chat as a Message Request instead of filing it in their self-chat (NO_HANDSHAKE_MESSAGING.md
      * section 4, iOS 1eb4708). On read, an empty message is no memo.
      */
-    fun paymentMemoPayload(memo: String, amountSompi: Long, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null): ByteArray =
-        buildPaymentPayload(memo.trim(), amountSompi, recipientXOnlyPubKey, senderPrivateKey)
+    fun paymentMemoPayload(memo: String, amountSompi: Long, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null, sender: String? = null): ByteArray =
+        buildPaymentPayload(memo.trim(), amountSompi, recipientXOnlyPubKey, senderPrivateKey, sender)
 
     /** True for a payment payload of any root (new or legacy) - and a KaPosts tip, which is a chat
      *  payment to the post's author that names the post (iOS a6bd60a). */
@@ -309,12 +309,15 @@ object MessageProtocol {
         return PAY_PREFIX_BYTES.size + 12 + 33 + json.toByteArray(Charsets.UTF_8).size + 16
     }
 
+    /** nonce(12) + compressed ephemeral key(33) + Poly1305 tag(16). */
+    const val ECIES_OVERHEAD = 12 + 33 + 16
+
     /** The on-chain size of a [buildCommPayload] message of [plaintextBytes] bytes, for the chat's
      *  fee pill (iOS estimateMessageFee prices this payload). A first-contact message's inbox tag
-     *  is left out, as iOS's estimate leaves it out. */
-    fun estimatedCommPayloadSize(plaintextBytes: Int): Int {
-        // nonce(12) + compressed ephemeral key(33) + ciphertext + Poly1305 tag(16), in base64
-        val base64 = ((12 + 33 + plaintextBytes + 16 + 2) / 3) * 4
+     *  is left out, as iOS's estimate leaves it out. [sealOverhead]: what sealing adds to the text; a quantum-safe chat's
+     *  setup is in the price too, about 0.003 KAS once per chat (iOS 02665da9, audit 2027-01-01). */
+    fun estimatedCommPayloadSize(plaintextBytes: Int, sealOverhead: Int = ECIES_OVERHEAD): Int {
+        val base64 = ((plaintextBytes + sealOverhead + 2) / 3) * 4
         return "$PREFIX:$VERSION:$TYPE_COMM:".length + COMM_ALIAS_LENGTH + 1 + base64
     }
 
@@ -333,11 +336,13 @@ object MessageProtocol {
         content: String, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null,
         /** The setup a text may carry, when the chat has no quantum-safe key yet ([QuantumSafeSealing]). */
         setupOffer: com.kachat.app.services.quantumsafe.QuantumSafeSetupOffer? = null,
+        /** The address it goes out from: another account signed in meanwhile never seals it. */
+        sender: String? = null,
     ): KasiaCipher.EncryptedMessage {
         // quantum-safe when the chat has a key, or this text carries its setup (iOS `buildContextualMessagePayload`);
         // the same base64 field either way
         val plain = ContextualMediaFrame.frameForEnvelope(content) ?: content.toByteArray(Charsets.UTF_8)
-        com.kachat.app.services.quantumsafe.QuantumSafeSealing.seal(plain, recipientXOnlyPubKey, senderPrivateKey, setupOffer)?.let {
+        com.kachat.app.services.quantumsafe.QuantumSafeSealing.seal(plain, recipientXOnlyPubKey, senderPrivateKey, setupOffer, sender)?.let {
             return KasiaCipher.EncryptedMessage(ByteArray(0), ByteArray(0), ByteArray(0), it)
         }
         return ContextualMediaFrame.frameForEnvelope(content)?.let { KasiaCipher.encrypt(it, recipientXOnlyPubKey, senderPrivateKey) }
@@ -345,8 +350,8 @@ object MessageProtocol {
     }
 
     /** A payment record sealed to its recipient: with the chat's quantum-safe key when it has one (never a setup), else today's way. */
-    private fun sealPaymentRecord(json: String, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray?): ByteArray =
-        com.kachat.app.services.quantumsafe.QuantumSafeSealing.seal(json.toByteArray(Charsets.UTF_8), recipientXOnlyPubKey, senderPrivateKey)
+    private fun sealPaymentRecord(json: String, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray?, sender: String?): ByteArray =
+        com.kachat.app.services.quantumsafe.QuantumSafeSealing.seal(json.toByteArray(Charsets.UTF_8), recipientXOnlyPubKey, senderPrivateKey, sender = sender)
             ?: encrypt(json, recipientXOnlyPubKey, senderPrivateKey).toBytes()
 
     fun decrypt(encrypted: KasiaCipher.EncryptedMessage, privateKey: ByteArray, quantumSafe: QuantumSafeReader.Context? = null): String {

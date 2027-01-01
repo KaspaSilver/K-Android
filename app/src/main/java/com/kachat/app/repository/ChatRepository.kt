@@ -34,6 +34,7 @@ import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KasiaCipher
 import com.kachat.app.util.KaspaUnit
 import com.kachat.app.util.MessageProtocol
+import com.kachat.app.util.newestBlockTime
 import com.kachat.app.util.MessageReaction
 import com.kachat.app.util.MessageReply
 import kotlinx.coroutines.CoroutineScope
@@ -168,6 +169,10 @@ class ChatRepository @Inject constructor(
         runCatching { quantumSafeKeysLazy.get().prefetch(contactId) }
     }
 
+    /** What sealing a text to [contactId] adds to its size now ([com.kachat.app.services.quantumsafe.QuantumSafeKeyService.sealOverhead]). */
+    fun quantumSafeSealOverhead(contactId: String): Int =
+        runCatching { quantumSafeKeysLazy.get().sealOverhead(contactId) }.getOrDefault(MessageProtocol.ECIES_OVERHEAD)
+
     private fun noteQuantumSafeWaiting(myAddress: String, contactId: String, blockTime: Long) =
         QuantumSafeCatchUp.noteWaiting(myAddress, contactId, blockTime)
 
@@ -218,26 +223,19 @@ class ChatRepository @Inject constructor(
         }
     }
 
-    /** Accounts [rewindForQuantumSafeCatchUp] took back this run. */
-    private val quantumSafeCatchUps = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
-
     /**
      * Quantum-safe messages this account read past without being able to open them (K Desktop 5.6 (26), owner 2026-12-21):
      * a K from before 5.6, or this account without its words here, took them for someone else's and moved every cursor on,
      * the setup with the chat's key included, so what this account's other device sent and got that way never showed here.
      * Once per account all of it goes back to the day before the first one could be sent: chats both ways, handshakes, the
      * inbox (groups: `GroupRepository`). What's here already is skipped by its txid, and what was read past comes in read
-     * and silent ([isBackfill]). True while the account is being caught up; [runSync] marks it done after a clean full read.
+     * and silent ([isBackfill]). True while the account is being caught up; [runSync] marks it done once every chat was read to its end.
      */
     private suspend fun rewindForQuantumSafeCatchUp(myAddress: String): Boolean {
         if (!canReadQuantumSafe(myAddress)) return false
         if (!QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS)) return false
-        if (myAddress.lowercase() in quantumSafeCatchUps) return true
-        // taken back in an earlier launch: the cursors moved on from there as their messages were saved
-        if (!QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS_REWOUND)) {
-            quantumSafeCatchUps.add(myAddress.lowercase())
-            return true
-        }
+        // taken back before: the cursors moved on from there as their messages were saved
+        if (!QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS_REWOUND)) return true
         val floor = QuantumSafeCatchUp.BEGAN_MS
         // saved before anything moves: a run cut short here starts over, and never lowers it
         QuantumSafeCatchUp.noteReadTo(
@@ -255,7 +253,6 @@ class ChatRepository @Inject constructor(
         // own sends too, whatever lane they're in, with this read
         outgoingSyncedAt.keys.removeAll { it.startsWith("$myAddress|") }
         legacyOutgoingAliasPolledAt.keys.removeAll { it.startsWith("$myAddress|") }
-        quantumSafeCatchUps.add(myAddress.lowercase())
         QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.CHATS_REWOUND)
         Log.i("ChatRepository", "Quantum-safe chats: $rewound stream(s) read again from December 18, for messages an older K couldn't open")
         return true
@@ -766,6 +763,38 @@ class ChatRepository @Inject constructor(
         return database.messageDao().getAllMessagesForWallet(walletManager.getAddress())
     }
 
+    /** Every private chat's edits and reactions, for a chat archive (iOS 02665da9 `fetchArchiveSides`). */
+    suspend fun archiveEdits(wallet: String): List<com.kachat.app.models.MessageEditEntity> =
+        database.messageEditDao().getAllEditsOnce(wallet).filter { it.contactId != null }
+
+    suspend fun archiveReactions(wallet: String): List<ReactionEntity> = database.reactionDao().getAllContactReactionsOnce(wallet)
+
+    /** An archive's edits and reactions for one chat. An edit this phone has already, as new or newer, stays. */
+    suspend fun importArchiveSides(
+        contactId: String, wallet: String,
+        edits: List<com.kachat.app.models.ChatHistoryArchiveEdit>, reactions: List<com.kachat.app.models.ChatHistoryArchiveReaction>,
+    ) {
+        for (edit in edits) {
+            val target = getMessage(edit.targetTxId, wallet) ?: continue
+            if (!com.kachat.app.models.ChatArchiveSides.isNewer(edit, database.messageEditDao().getEdit(edit.targetTxId, wallet))) continue
+            database.messageEditDao().upsertEdit(
+                com.kachat.app.models.MessageEditEntity(
+                    targetTxId = edit.targetTxId, walletAddress = wallet, editorAddress = if (target.direction == "sent") wallet else contactId,
+                    text = com.kachat.app.util.MessageEdit.clip(edit.text), editTxId = edit.editTxId, blockTimestamp = edit.blockTime, contactId = contactId,
+                )
+            )
+        }
+        for (reaction in reactions) {
+            if (database.reactionDao().getReaction(reaction.targetTxId, wallet, reaction.reactorAddress) != null) continue
+            database.reactionDao().upsertReaction(
+                ReactionEntity(
+                    targetTxId = reaction.targetTxId, walletAddress = wallet, reactorAddress = reaction.reactorAddress, emoji = reaction.emoji,
+                    reactionTxId = reaction.reactionTxId, blockTimestamp = reaction.blockTime, contactId = contactId,
+                )
+            )
+        }
+    }
+
     fun getUnreadCounts(): Flow<List<UnreadCount>> = unreadCountsShared
 
     /** One row per contact - their newest reaction across every message in that conversation,
@@ -954,7 +983,7 @@ class ChatRepository @Inject constructor(
             // known), nor one whose sender's history didn't come in: those are asked for again
             // next time, or that sender would never be found (iOS 5d1f724, 4f8e14bb). Moved only
             // now, after the fetches.
-            val resolvedNewest = resolved.maxOfOrNull { it.blockTime }
+            val resolvedNewest = resolved.map { it.blockTime }.newestBlockTime()
             val nextCursor = (unresolved.map { it.blockTime } + unfetchedTimes).minOrNull()
                 ?.let { minOf((it - 1).coerceAtLeast(0L), resolvedNewest ?: 0L) }
                 ?: resolvedNewest
@@ -2497,7 +2526,7 @@ class ChatRepository @Inject constructor(
             targetTxId = targetTxId,
             walletAddress = myAddress,
             editorAddress = myAddress,
-            text = text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH),
+            text = com.kachat.app.util.MessageEdit.clip(text),
             editTxId = editTxId,
             blockTimestamp = blockTimestamp,
             contactId = contactId,
@@ -2536,7 +2565,7 @@ class ChatRepository @Inject constructor(
             existing.blockTimestamp > blockTime && existing.editTxId != editTxId) return
         // This very edit, applied already (audit 2026-11-25 S11): the rewind window serves it again
         // on every fetch, and each write re-ran the edits queries of the thread and the chat list.
-        val text = edit.text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH)
+        val text = com.kachat.app.util.MessageEdit.clip(edit.text)
         if (existing != null && existing.editTxId == editTxId && existing.deliveryStatus == "sent" &&
             existing.text == text && existing.blockTimestamp == blockTime
         ) return
@@ -2545,7 +2574,7 @@ class ChatRepository @Inject constructor(
                 targetTxId = edit.targetTxId,
                 walletAddress = myAddress,
                 editorAddress = if (editorIsMe) myAddress else contactId,
-                text = edit.text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH),
+                text = text,
                 editTxId = editTxId,
                 blockTimestamp = blockTime,
                 contactId = contactId,
@@ -2941,7 +2970,7 @@ class ChatRepository @Inject constructor(
         if (full || selfConversationEnsured.add(myAddress.lowercase())) ensureSelfConversation(myAddress)
         if (full) dropOtherNetworkChats(myAddress)
         // quantum-safe messages an older K read past, once per account: this read starts from before them
-        val catchingUpQuantumSafe = (full || pass == PollPass.CATCH_UP) && rewindForQuantumSafeCatchUp(myAddress)
+        if (full || pass == PollPass.CATCH_UP) rewindForQuantumSafeCatchUp(myAddress)
         if (!isStillWanted()) return false
 
         // Handshakes and the inbox once per sweep, not on the open chat's tick (audit S1).
@@ -2980,9 +3009,13 @@ class ChatRepository @Inject constructor(
         if (fullFetch && indexerErrorCount.get() == indexerErrorsBefore) {
             // nor while one sent waits for the network: its row would say Failed, and be paid again by hand (iOS 5.7)
             if (settingsRepository.heldPayments(heldSentKey(myAddress)).isEmpty()) failPendingSendsFromBeforeThisRun(myAddress)
-            // a clean read from the rewound places; a chat past the catch-up's 40 keeps its own until a sweep gets to it
-            if (catchingUpQuantumSafe) QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.CHATS)
         }
+        // Every chat read to its end from the rewound places, however many passes it took: one with more than a read's pages, or
+        // past the catch-up's 40, keeps the rest waiting, or its key was never looked for (iOS 02665da9, audit 2027-01-01).
+        if (sweeping && pass != PollPass.BACKGROUND && QuantumSafeCatchUp.isReadingChats(myAddress) &&
+            indexerErrorCount.get() == indexerErrorsBefore && canReadQuantumSafe(myAddress) &&
+            syncableContacts(myAddress).all { QuantumSafeCatchUp.hasReadChat(myAddress, it.id) }
+        ) QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.CHATS)
         if (fullFetch) {
             // chats whose key came in while they couldn't be read again
             for (peer in QuantumSafeCatchUp.owedRereads(myAddress)) refetchAfterQuantumSafeKey(peer, myAddress)
@@ -3422,7 +3455,7 @@ class ChatRepository @Inject constructor(
             }
         }
 
-        val maxBlockTime = handshakes.maxOfOrNull { it.blockTime }
+        val maxBlockTime = handshakes.map { it.blockTime }.newestBlockTime()
         if (maxBlockTime != null && maxBlockTime > (cursor ?: 0L)) {
             settingsRepository.setHandshakeOutSyncCursor(myAddress, maxBlockTime)
         }
@@ -3473,7 +3506,7 @@ class ChatRepository @Inject constructor(
             }
         }
 
-        val maxBlockTime = handshakes.maxOfOrNull { it.blockTime }
+        val maxBlockTime = handshakes.map { it.blockTime }.newestBlockTime()
         val nextCursor = listOfNotNull(maxBlockTime, unresolvedFloor).minOrNull()
         if (nextCursor != null && nextCursor > (cursor ?: 0L)) {
             settingsRepository.setHandshakeSyncCursor(myAddress, nextCursor)
@@ -3692,6 +3725,15 @@ class ChatRepository @Inject constructor(
         }
     }
 
+    private suspend fun chatsToSync(myAddress: String): List<ContactEntity> =
+        database.contactDao().getContactsByStatus("active", myAddress) + database.contactDao().getContactsByStatus("pending", myAddress)
+
+    /** The chats a sync reads: every one but those still deleted. */
+    private suspend fun syncableContacts(myAddress: String): List<ContactEntity> {
+        val stillDeleted = database.contactDao().getAllDeletedContactIds(myAddress).toSet()
+        return chatsToSync(myAddress).filter { it.id !in stillDeleted }
+    }
+
     /**
      * [onlyContactIds] (a wipe-and-resync scope) restricts the fetch to just those contacts;
      * null (every normal sync) syncs them all. [onContactDone] fires after each contact's
@@ -3726,8 +3768,9 @@ class ChatRepository @Inject constructor(
         // and its history was then never requested at all — the thread stayed empty forever.
         // "Pending" still gates DISPLAY (the stranger banner hides messages until accepted);
         // rejected contacts stay excluded.
-        var syncableContacts = database.contactDao().getContactsByStatus("active", myAddress) +
-            database.contactDao().getContactsByStatus("pending", myAddress)
+        var syncableContacts = chatsToSync(myAddress)
+        // Chats read for the catch-up's sake count as read only where what's in them could be opened.
+        val catchingUp = QuantumSafeCatchUp.isReadingChats(myAddress) && canReadQuantumSafe(myAddress)
         // Old-style aliases of ours that more than one chat holds: see [fileOwnSend].
         val sharedLegacyAliases = syncableContacts.mapNotNull { it.myAlias?.trim()?.takeIf { alias -> alias.isNotEmpty() } }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
@@ -3808,7 +3851,9 @@ class ChatRepository @Inject constructor(
                     emptyList()
                 }
 
+                var readToEnd = true
                 for (aliasHex in (listOfNotNull(legacyAliasHex, deterministicAliasHex) + knownAliasHexes).distinct()) {
+                    var aliasEnded = false
                     // Every alias here is one the contact sends to us on, and every one is queried on
                     // every sync: anyone in the chat list must always be found, whichever alias their
                     // app sends on (an old client, or a reinstall that started over on an old-style
@@ -3861,7 +3906,10 @@ class ChatRepository @Inject constructor(
                             Log.w("ChatRepository", "Failed to fetch messages for ${contact.id.takeLast(8)}", e)
                             break
                         }
-                        if (messages.isEmpty()) break
+                        if (messages.isEmpty()) {
+                            aliasEnded = true
+                            break
+                        }
 
                         for (message in messages) {
                             // A switch of account mid-fetch: the rest is the next sync's, and the
@@ -3886,7 +3934,8 @@ class ChatRepository @Inject constructor(
                             }
                         }
 
-                        val maxBlockTime = messages.maxOf { it.blockTime }
+                        aliasEnded = messages.size < pageLimit
+                        val maxBlockTime = messages.map { it.blockTime }.newestBlockTime() ?: break
                         // The stored cursor only ever advances on its own (the recovery path is the
                         // one thing that moves it back).
                         if (maxBlockTime > newest) {
@@ -3919,11 +3968,14 @@ class ChatRepository @Inject constructor(
                         }
                         fetchFrom = maxBlockTime
                     }
+                    if (!aliasEnded) readToEnd = false
                 }
+                if (catchingUp && readToEnd) QuantumSafeCatchUp.noteChatRead(myAddress, contact.id, incoming = true)
                 // Phase isolation, as iOS: a failed incoming pass must not starve the outgoing one -
                 // each alias moves only its own cursor.
                 if (!incomingOnly) try {
-                    syncOutgoingContextualMessages(myAddress, contact, api, privateKey, pollShaped, sharedLegacyAliases, deleted)
+                    val ended = syncOutgoingContextualMessages(myAddress, contact, api, privateKey, pollShaped, sharedLegacyAliases, deleted, catchingUp)
+                    if (catchingUp && ended) QuantumSafeCatchUp.noteChatRead(myAddress, contact.id, incoming = false)
                 } catch (e: Exception) {
                     noteChatFetchFailed(contact.id, e)
                     Log.w("ChatRepository", "Outgoing sync failed for ${contact.id.takeLast(8)}", e)
@@ -4035,6 +4087,8 @@ class ChatRepository @Inject constructor(
      * tick and the others every [OUTGOING_SWEEP_INTERVAL_MS]: Android has no live UTXO subscription
      * to hear a send from another device (the own-send push is the other way, [noteOwnSentPush]),
      * and two more GETs per contact per sweep would double the poll's traffic.
+     *
+     * True when every alias was read to its end. While [catchingUp], a chat not read to its end yet is read whatever its lane.
      */
     private suspend fun syncOutgoingContextualMessages(
         myAddress: String,
@@ -4044,19 +4098,21 @@ class ChatRepository @Inject constructor(
         pollShaped: Boolean,
         sharedLegacyAliases: Set<String>,
         deleted: DeletedContactEntity?,
-    ) {
+        catchingUp: Boolean,
+    ): Boolean {
         // A script address holds no key anything could have been sealed to (iOS KaspaAddress.publicKey).
-        if (contact.id == myAddress || isScriptAddress(contact.id)) return
+        if (contact.id == myAddress || isScriptAddress(contact.id)) return true
         val now = System.currentTimeMillis()
+        val readAgain = catchingUp && !QuantumSafeCatchUp.hasReadChat(myAddress, contact.id)
         if (pollShaped && contact.id != notificationHelper.currentContactId) {
             val key = "$myAddress|${contact.id}"
-            if (now - (outgoingSyncedAt[key] ?: 0L) < OUTGOING_SWEEP_INTERVAL_MS) return
+            if (now - (outgoingSyncedAt[key] ?: 0L) < OUTGOING_SWEEP_INTERVAL_MS) return false
             outgoingSyncedAt[key] = now
         }
-        val recipientKey = runCatching { KaspaAddress.decode(contact.id).second }.getOrNull() ?: return
+        val recipientKey = runCatching { KaspaAddress.decode(contact.id).second }.getOrNull() ?: return true
         val deterministicAlias = runCatching {
             KasiaCipher.deriveDeterministicAlias(privateKey, recipientKey, contextXOnlyPubKey = recipientKey)
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return true
         val currentAlias = com.kachat.app.util.HandshakeAliasPolicy.messageAlias(contact.handshakeComplete, contact.myAlias, deterministicAlias)
         val aliases = listOfNotNull(deterministicAlias, contact.myAlias?.trim()?.takeIf { it.isNotEmpty() }).distinct()
         // The once-per-account look for chat keys goes back to its floor whatever Message Retention says: a chat's key is in
@@ -4065,11 +4121,13 @@ class ChatRepository @Inject constructor(
             if (QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS)) minOf(it, QuantumSafeCatchUp.BEGAN_MS) else it
         }
 
+        var readToEnd = true
         for (alias in aliases) {
+            var aliasEnded = false
             val aliasHex = hexEncodeAscii(alias)
             val cursorKey = OUTGOING_CURSOR_PREFIX + aliasHex
             val laneKey = "$myAddress|${contact.id}|$alias"
-            if (alias != deterministicAlias && alias != currentAlias) {
+            if (!readAgain && alias != deterministicAlias && alias != currentAlias) {
                 val polledAt = legacyOutgoingAliasPolledAt[laneKey]
                 if (polledAt != null && now - polledAt in 0 until LEGACY_OUTGOING_ALIAS_POLL_INTERVAL_MS) continue
             }
@@ -4092,19 +4150,23 @@ class ChatRepository @Inject constructor(
                     break
                 }
                 legacyOutgoingAliasPolledAt[laneKey] = now
-                if (messages.isEmpty()) break
+                if (messages.isEmpty()) {
+                    aliasEnded = true
+                    break
+                }
                 // The spinner only for an own send not settled yet (audit S15).
                 if (messages.any { "$myAddress|${it.txId}" !in ownSendsHandled }) markChatFetchLoading(contact.id)
                 for (message in messages.sortedWith(compareBy({ it.blockTime }, { it.txId }))) {
                     try {
                         // A switch of account mid-fetch: the rest is the next sync's.
-                        if (!isActiveWalletAddress(myAddress)) return
+                        if (!isActiveWalletAddress(myAddress)) return false
                         fileOwnSend(myAddress, contact, message.txId, message.blockTime, message.messagePayload, recipientKey, privateKey, alias in sharedLegacyAliases, deleted)
                     } catch (e: Exception) {
                         Log.w("ChatRepository", "Failed to process own send ${message.txId.take(12)}…", e)
                     }
                 }
-                val maxBlockTime = messages.maxOf { it.blockTime }
+                aliasEnded = messages.size < pageLimit
+                val maxBlockTime = messages.map { it.blockTime }.newestBlockTime() ?: break
                 if (maxBlockTime > newest) {
                     advanceMessageSyncCursor(contact.id, myAddress, cursorKey, from = newest, to = maxBlockTime)
                     newest = maxBlockTime
@@ -4126,7 +4188,9 @@ class ChatRepository @Inject constructor(
                 }
                 fetchFrom = maxBlockTime
             }
+            if (!aliasEnded) readToEnd = false
         }
+        return readToEnd
     }
 
     /**
@@ -5726,6 +5790,8 @@ class ChatRepository @Inject constructor(
         // Moving your own money between your own addresses is not a conversation (iOS
         // processPayments). Checked before the contact lookup, as iOS does: an own address CAN
         // also be a saved contact, and it is still not a conversation.
+        // Checking the signatures can outlast the account: everything from here files it (iOS 02665da9, audit 2027-01-01).
+        if (!isActiveWalletAddress(myAddress)) return false
         if (isOwnMoveSender(sender, myAddress)) return true
 
         // Same tombstone check as processHandshake/syncContextualMessages — an auto-detected
@@ -5748,12 +5814,13 @@ class ChatRepository @Inject constructor(
         // paymentContent). A payload that can't be opened just leaves the memo out.
         val memo = if (isPaymentPayload) {
             runCatching {
-                val key = walletManager.getPrivateKeyBytes()
+                val key = accountKey(myAddress) ?: return false
                 MessageProtocol.decryptPaymentPayload(payloadBytes, key, quantumSafeContext(key, sender))
                     ?.also { QuantumSafeLedger.noteIfSealed(tx.transactionId, tx.payload) }?.message
             }
                 .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         } else null
+        if (!isActiveWalletAddress(myAddress)) return false
         if (memo == null && isPaymentPayload) notePaymentMemoWaiting(myAddress, sender, payloadBytes, blockTime)
         var displayText = "Received ${formatKas(receivedSompi)} ${KaspaUnit.symbol}" + (memo?.let { " — $it" } ?: "")
         // A KaPost tip (`kchat:1:tip:` naming the post), known from its payload or the ledger: filed in Your Address, never
@@ -5871,6 +5938,7 @@ class ChatRepository @Inject constructor(
         amountSompi: Long,
     ): Boolean {
         if (amountSompi <= 0 || !KaspaAddress.isValid(recipient)) return true
+        if (!isActiveWalletAddress(myAddress)) return false
         if (isOwnAccountAddress(recipient) || isOwnSpendingAddress(recipient)) return true
         if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(recipient)) return true
         val blockTime = tx.blockTime ?: System.currentTimeMillis()
@@ -5894,6 +5962,7 @@ class ChatRepository @Inject constructor(
                     ?.message?.trim()?.takeIf { it.isNotEmpty() }
             } else null
         } else null
+        if (!isActiveWalletAddress(myAddress)) return false
         if (memo == null && payloadBytes != null) notePaymentMemoWaiting(myAddress, recipient, payloadBytes, blockTime)
 
         // A tip sent from another device: filed in Your Address, never a chat with the poster (iOS c0c4ee64

@@ -3,4 +3,13 @@
 <resources>
     <string name="s57_unread_n">%1$d non letti</string>
     <string name="s57_newest_message">Vai al messaggio più recente</string>
+    <string name="s57_next_text">A prova di quantistico dal tuo prossimo testo</string>
+    <string name="s57_still_reading">K sta ancora leggendo questa chat. Riprova tra un momento.</string>
+    <string name="s57_post_gone">Questo post non è disponibile. Potrebbe essere stato eliminato.</string>
+    <string name="s57_edit_too_long">Modifica troppo lunga</string>
+    <string name="s57_edit_too_long_body">Un messaggio modificato può avere fino a %1$s caratteri. Questo ne ha %2$s.</string>
+    <string name="s57_cant_reply_yet">Non puoi ancora rispondere</string>
+    <string name="s57_storage_unavailable">Non è stato possibile aprire o salvare i tuoi messaggi. Riprova tra poco.</string>
+    <string name="s57_archive_key">Impossibile accedere alla chiave di crittografia del wallet.</string>
+    <string name="s57_backup_key">La chiave del wallet necessaria per cifrare il backup non è disponibile.</string>
 </resources>
