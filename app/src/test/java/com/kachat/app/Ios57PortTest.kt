@@ -1,6 +1,7 @@
 package com.kachat.app
 
 import com.kachat.app.models.MessageEditEntity
+import com.kachat.app.models.KaPostDraft
 import com.kachat.app.repository.ChatRepository
 import com.kachat.app.services.AccountKind
 import com.kachat.app.services.AddressActivityNotifier
@@ -8,6 +9,7 @@ import com.kachat.app.services.AskedAddresses
 import com.kachat.app.services.OutgoingEdits
 import com.kachat.app.services.ScanPastFloor
 import com.kachat.app.services.WalletOnly
+import com.kachat.app.services.wordsOnly
 import com.kachat.app.ui.AppTab
 import com.kachat.app.ui.screens.KaPostComposerThread
 import com.kachat.app.ui.screens.KaPostTextCuts
@@ -15,12 +17,13 @@ import com.kachat.app.util.UtxoMath
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** iOS 5.7 (6a7f2fe9 to 2d31512f): account kinds, threads being written, failed edits, scans and waiting payments. */
+/** iOS 5.7 (6a7f2fe9 to 712ac6ae): account kinds, threads being written, failed edits, scans and waiting payments. */
 class Ios57PortTest {
 
     // MARK: account kinds
@@ -226,5 +229,38 @@ class Ios57PortTest {
         assertTrue(UtxoMath.isPlausibleDaaScore(300_000_000L))
         assertFalse(UtxoMath.isPlausibleDaaScore(-1L))
         assertFalse(UtxoMath.isPlausibleDaaScore(Long.MAX_VALUE))
+    }
+
+    // MARK: poll votes and translations (iOS 712ac6ae)
+
+    private fun poll(counts: List<Int>, myVote: Int? = null) =
+        KaPostDraft.KaPostPoll(options = listOf("a", "b", "c"), counts = counts, closesAtMs = Long.MAX_VALUE, myVote = myVote)
+
+    @Test
+    fun `a poll vote counts once and moves an earlier one`() {
+        val voted = poll(listOf(2, 0, 0)).votedFor(1)
+        assertEquals(listOf(2, 1, 0), voted.counts)
+        assertEquals(1, voted.myVote)
+        assertEquals("already in what the feed brought", voted, voted.votedFor(1))
+        assertEquals(listOf(2, 0, 1), voted.votedFor(2).counts)
+    }
+
+    @Test
+    fun `a poll's numbers from the server are never trusted to be in range`() {
+        assertEquals(listOf(0, 1), poll(listOf(0, 0), myVote = 0).votedFor(1).counts)
+        assertEquals(listOf(1), poll(listOf(0), myVote = 9).votedFor(0).counts)
+        val outside = poll(listOf(4), myVote = 0).votedFor(2)
+        assertEquals(listOf(3), outside.counts)
+        assertEquals(2, outside.myVote)
+        assertEquals(listOf(KaPostDraft.KaPostPoll.MAX_COUNT), poll(listOf(Int.MAX_VALUE)).votedFor(0).counts)
+    }
+
+    @Test
+    fun `a translation with the same words is none`() {
+        assertEquals(wordsOnly("Carpe diem \uD83C\uDF1E, quam minimum!"), wordsOnly("carpe diem quam  minimum"))
+        assertEquals("a letter with its accent apart", wordsOnly("caf\u00E9"), wordsOnly("Cafe\u0301"))
+        assertEquals("1 heart, drawn as an emoji", wordsOnly("1"), wordsOnly("1 \u2764\uFE0F"))
+        assertNotEquals(wordsOnly("bom dia"), wordsOnly("good morning"))
+        assertNotEquals("an accent is part of its word", wordsOnly("\u0915\u093F"), wordsOnly("\u0915\u0940"))
     }
 }

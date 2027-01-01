@@ -2067,6 +2067,10 @@ class GroupRepository @Inject constructor(
         } catch (e: GroupSendAccountChangedException) {
             // Signed in as someone else now: nothing more of this reaction is written.
             throw e
+        } catch (unknown: com.kachat.app.services.SendOutcomeUnknownException) {
+            // It may have gone out: left as it is, as in public chats, with no Retry that could pay twice. Its copy
+            // from the chain settles it (iOS 712ac6ae).
+            throw unknown
         } catch (e: Exception) {
             markFailed()
             throw e

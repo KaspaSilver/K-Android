@@ -134,6 +134,17 @@ data class KaPostDraft(
             fun clampedCount(count: Int): Int = count.coerceIn(0, MAX_COUNT)
         }
 
+        /** With this account's vote for [option]: one vote per person, so it moves an earlier one. One the feed brought
+         *  with this vote already in it isn't counted twice (iOS 712ac6ae). */
+        fun votedFor(option: Int): KaPostPoll {
+            if (myVote == option) return this
+            val votes = counts.toMutableList()
+            // Counts come from the indexer: never trust them to be in range.
+            myVote?.takeIf { it in votes.indices }?.let { votes[it] = (votes[it] - 1).coerceAtLeast(0) }
+            if (option in votes.indices) votes[option] = clampedCount(clampedCount(votes[option]) + 1)
+            return copy(counts = votes, myVote = option)
+        }
+
         /** A failed poll's retry length: its chosen length, else closesAt minus the post's time,
          *  at least a minute (iOS IOS-093 / df4aba6). */
         fun retryLengthMs(postTimestampMs: Long): Long =

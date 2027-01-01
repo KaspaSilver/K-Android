@@ -3127,6 +3127,11 @@ class ChatViewModel @Inject constructor(
                 if (action == "add") {
                     chatRepository.upsertReaction(targetTxId, myAddress, contactId, emoji, result.txId, System.currentTimeMillis())
                 }
+            } catch (unknown: com.kachat.app.services.SendOutcomeUnknownException) {
+                // It may have gone out: left as it is, as in public chats, with no Retry that could pay twice. Its
+                // copy from the chain settles it (iOS 712ac6ae).
+                if (walletManager.getAddress() != myAddress) return@launch
+                onError(UserFacingError.message(unknown, "Reaction failed"))
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Reaction $action $emoji on ${targetTxId.take(12)} failed: ${e.message}", e)
                 if (walletManager.getAddress() != myAddress) return@launch

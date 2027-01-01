@@ -3078,30 +3078,28 @@ class KaPostsViewModel @Inject constructor(
         // The account the vote is made as: never signed by one signed in meanwhile (iOS f954738).
         val owner = myAddress() ?: return
         showUndoToast(UndoToast(key, post.id, System.currentTimeMillis() + UNDO_DELAY_MS, appContext.getString(R.string.l53_undo_voting)))
+        // Every copy, the indexer's included: your own new poll is drawn with that one's numbers.
+        val showVote = {
+            mutateWhere({ it.id == post.id || it.remoteId == remoteId }) { current ->
+                current.poll?.let { current.copy(poll = it.votedFor(optionIndex)) } ?: current
+            }
+        }
         scheduleUndoable(key) {
             clearUndoToast(key)
             if (KaPostsActionHolds.isPollVoting(remoteId)) return@scheduleUndoable
             KaPostsActionHolds.beginPollVote(remoteId)
             try {
                 val txId = kaPostsService.submitPollVote(remoteId, optionIndex, expectedOwner = owner)
-                // One vote per person, so a second vote moves the first.
-                // Every copy, the indexer's included: your own new poll is drawn with that one's numbers.
-                mutateWhere({ it.id == post.id || it.remoteId == remoteId }) { current ->
-                    val live = current.poll ?: return@mutateWhere current
-                    val counts = live.counts.toMutableList()
-                    val previous = live.myVote
-                    if (previous != null && previous in counts.indices) counts[previous] = (counts[previous] - 1).coerceAtLeast(0)
-                    // Counts come from the indexer: never trust them to be in range.
-                    if (optionIndex in counts.indices) {
-                        counts[optionIndex] = KaPostDraft.KaPostPoll.clampedCount(counts[optionIndex] + 1)
-                    }
-                    current.copy(poll = live.copy(counts = counts, myVote = optionIndex))
-                }
+                showVote()
                 showActionToast(appContext.getString(R.string.feed54_vote_posted), txId)
             } catch (e: Exception) {
                 // The card only moves once the vote has gone out, so there's nothing to undo.
                 Log.w(TAG, "Poll vote failed", e)
-                if (e is com.kachat.app.services.SendOutcomeUnknownException) return@scheduleUndoable
+                // it may have gone out: shown, as a like is, or the live buttons ask for a second one (iOS 712ac6ae)
+                if (e is com.kachat.app.services.SendOutcomeUnknownException) {
+                    showVote()
+                    return@scheduleUndoable
+                }
                 showActionToast(failureText(appContext.getString(R.string.kaposts_couldnt_post_vote), e), txId = "", isFailure = true)
             } finally {
                 KaPostsActionHolds.endPollVote(remoteId)
@@ -3771,17 +3769,23 @@ class KaPostsViewModel @Inject constructor(
     private val _repliedTo = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
     val repliedTo: kotlinx.coroutines.flow.SharedFlow<String> = _repliedTo
 
+    /**
+     * A post still sending, failed or not confirmed has nothing on chain to reply to: a comment kept on this phone only,
+     * shown as sent, would never reach anyone (iOS 33095ac). Says so, before the composer opens: asked only at Post, the
+     * words were lost (iOS 712ac6ae `canReply`).
+     */
+    fun canReply(post: KaPostDraft): Boolean {
+        if (post.remoteId != null) return true
+        _actionError.value = REPLY_NOT_ON_NETWORK
+        return false
+    }
+
     /** False when it was refused before anything was kept of it: the words stay where they were typed. */
     fun submitReply(parent: KaPostDraft, text: String): Boolean {
         // the composer's speed for its reply; a thread's reply bar has none, so Normal (iOS 7d3fc478, audit
         // 2026-12-08-3 L4)
         val feeScale = takeComposerFeeScale()
-        // A post still sending, failed or not confirmed has nothing on chain to reply to: a
-        // comment kept on this phone only, shown as sent, would never reach anyone (iOS 33095ac).
-        if (parent.remoteId == null) {
-            _actionError.value = REPLY_NOT_ON_NETWORK
-            return false
-        }
+        if (!canReply(parent)) return false
         val myAddress = myAddress() ?: return false
         _repliedTo.tryEmit(parent.id)
         // Newest first, the order the indexer returns replies in - so a new comment appears

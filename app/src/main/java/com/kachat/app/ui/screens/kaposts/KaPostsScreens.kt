@@ -945,6 +945,8 @@ private fun KaPostsFeedScreen(
      * itself - X has both shapes, each where it fits.
      */
     var replyComposerTarget by remember { mutableStateOf<KaPostDraft?>(null) }
+    /** Every reply button's: only on a post that's on chain, or the words typed would be lost (iOS 712ac6ae). */
+    val openReplyComposer: (KaPostDraft) -> Unit = { if (viewModel.canReply(it)) replyComposerTarget = it }
     /** The post a reopened reply or quote draft was about, once resolved from its stored txid. */
     var draftSourcePost by remember { mutableStateOf<KaPostDraft?>(null) }
     /** The stored txid that could not be resolved, so Post stays off and the composer says why. */
@@ -1563,7 +1565,7 @@ private fun KaPostsFeedScreen(
                         onViewEngagement = { engagementTarget = it },
                         onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Mine, it) },
                         onOpenFollowList = { followListPubkey = null; followListKind = it },
-                        onReply = { replyComposerTarget = it },
+                        onReply = openReplyComposer,
                         onOpenAuthor = { openRepostedAuthor(it) },
                         bottomInset = dockInset,
                         shareInHeaderRow = false,
@@ -1834,7 +1836,7 @@ private fun KaPostsFeedScreen(
                                     truncatesLongText = true,
                                     // The reply bubble opens the Reply composer; the card opens
                                     // the thread (iOS feed cells).
-                                    onReply = { replyComposerTarget = post },
+                                    onReply = { openReplyComposer(post) },
                                     onTip = { tip(post) },
                                 )
                                 // X-style "View thread" under a thread root - opens the detail,
@@ -2312,7 +2314,7 @@ private fun KaPostsFeedScreen(
             viewModel = viewModel,
             ancestors = ancestors,
             onJumpToAncestor = { ancestor -> jumpToAncestor(ancestor) },
-            onReplyToComment = { target -> replyComposerTarget = target },
+            onReplyToComment = openReplyComposer,
             onClose = { if (posterProfile != null) deletedUnderneath = deletedUnderneath + topId else closeTopThread() },
             onOpenNested = { nested -> openThread(nested) },
             onOpenProfile = { address, pubkey -> viewModel.openPosterProfile(address, pubkey) },
@@ -2347,7 +2349,7 @@ private fun KaPostsFeedScreen(
             onViewEngagement = { engagementTarget = it },
             onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Mine, it) },
             onOpenFollowList = { followListPubkey = null; followListKind = it },
-            onReply = { replyComposerTarget = it },
+            onReply = openReplyComposer,
             onOpenAuthor = { openRepostedAuthor(it) },
         )
     }
@@ -2371,7 +2373,7 @@ private fun KaPostsFeedScreen(
             onOpenQuoted = { openSharedFromProfile(KaPostsProfileReturn.Poster(profile.address, profile.pubkey, profile.openedId), it) },
             onOpenFollowList = { followListPubkey = profile.pubkey; followListKind = it },
             onTip = { tip(it) },
-            onReply = { replyComposerTarget = it },
+            onReply = openReplyComposer,
             onOpenAuthor = { openRepostedAuthor(it) },
             // Tip beside Chat: a tip to the person, no post named (owner, 2026-12-01; iOS 46bde0ad).
             // The sheet is a window composed after this profile's, so it opens over it (P1).
@@ -2447,7 +2449,7 @@ private fun KaPostsFeedScreen(
             onClose = { showBookmarks = false },
             // Bookmarks can reply; it has no thread surface of its own, so the card tap stays
             // inert and the reply bubble opens the Reply composer (iOS).
-            onReply = { replyComposerTarget = it },
+            onReply = openReplyComposer,
             // Post Activity and the repost icon were silent no-ops in bookmarks (the cell's
             // defaults); the overlays they raise are Dialog windows, which stack above the
             // bookmarks Dialog, so they open in place.

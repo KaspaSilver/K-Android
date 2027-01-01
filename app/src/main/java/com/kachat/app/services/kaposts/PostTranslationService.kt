@@ -263,6 +263,11 @@ class PostTranslationService @Inject constructor(
             }
             val translated = entry.optString("text").takeIf { it.isNotBlank() }
                 ?: throw TranslationException("Unexpected response from the translation service")
+            // A language the server doesn't know (Latin) comes back as it was, under a guessed source: "Translated
+            // from Romanian" over the same words looked broken (iOS 712ac6ae).
+            if (wordsOnly(translated) == wordsOnly(text)) {
+                throw TranslationException("Translation unavailable", "UNCHANGED", terminal = true)
+            }
             Result(translated, entry.optString("source").takeIf { it.isNotBlank() })
         }
     }
@@ -485,4 +490,20 @@ internal fun serverLanguage(tag: String): String? = when (val bare = tag.substri
     "iw" -> "he"
     "ji" -> "yi"
     else -> bare
+}
+
+/** Letters and digits alone, with their accents: the server can drop an emoji or a space from text it didn't translate
+ *  (iOS `wordsOnly`). */
+internal fun wordsOnly(text: String): String {
+    val kept = StringBuilder()
+    var keptLast = false
+    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFC).codePoints().forEach { code ->
+        keptLast = when (Character.getType(code).toByte()) {
+            Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> keptLast
+            Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true
+            else -> Character.isLetter(code)
+        }
+        if (keptLast) kept.appendCodePoint(code)
+    }
+    return kept.toString()
 }
