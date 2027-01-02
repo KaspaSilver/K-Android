@@ -288,11 +288,12 @@ class GroupScanningService @Inject constructor(
         if (!notificationHelper.isAppInForeground) return
         val now = System.currentTimeMillis()
         val interval = sweepGroupCatchUpIntervalMs(isLiveDeliveryActive)
-        if (!sweepGroupCatchUpTurnCame(lastSweepCatchUpAt, interval, now)) return
+        val failures = groupRepository.catchUpFailuresInARow()
+        if (failures == 0 && !sweepGroupCatchUpTurnCame(lastSweepCatchUpAt, interval, now)) return
         // its own coroutine: the 1:1 open chat's tick doesn't wait for a catch-up of every group
         scope.launch {
             if (groupRepository.activeWalletAddress.first() == null) return@launch
-            if (!sweepGroupCatchUpIsDue(lastCompletedLivePassAt, lastSweepCatchUpAt, interval, pushCoversGroupTraffic(), now)) return@launch
+            if (!sweepGroupCatchUpIsDue(lastCompletedLivePassAt, lastSweepCatchUpAt, interval, pushCoversGroupTraffic(), now, failures)) return@launch
             lastSweepCatchUpAt = now
             try {
                 groupRepository.runGroupCatchUp()
@@ -303,6 +304,17 @@ class GroupScanningService @Inject constructor(
             }
         }
     }
+
+    /** The group catch-up now, for a pull (iOS `performCatchUpSync`). */
+    suspend fun catchUpNow() {
+        groupRepository.runGroupCatchUp()
+    }
+
+    /** Invites read again over the last [days]; false when they couldn't all be (iOS `lookForInvitesAgain`). */
+    suspend fun lookForInvitesAgain(days: Int): Boolean = groupRepository.lookForInvitesAgain(days)
+
+    /** Invites that were passed over, now that something changed (iOS `readPassedOverInvites`). */
+    suspend fun readPassedOverInvites() = groupRepository.readPassedOverInvites()
 
     @Synchronized
     private fun onWalletActiveChanged(active: Boolean) {

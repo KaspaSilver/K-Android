@@ -653,31 +653,16 @@ class ChatPaymentSender @Inject constructor(
             )
         )
         scope.launch(NonCancellable) {
-            try {
-                // Queued under the account that paid: never signed by another (iOS 4f8e14bb). An
-                // account switched meanwhile keeps it under the payer, for when it's back (iOS 5b7c772c).
-                if (walletManager.getAddress() != owner) {
-                    paymentNoticeOutbox.keep(
-                        PaymentNoticeOutbox.UnsentPaymentNotice(contactAddress = contactId, payload = payload, txId = txId),
-                        owner = owner,
-                    )
-                    return@launch
-                }
+            // Queued under the account that paid: never signed by another (iOS 4f8e14bb). An account switched meanwhile
+            // keeps it under the payer, for when it's back (iOS 5b7c772c). Kept before it goes, so K closed meanwhile still
+            // sends it (iOS e0b9b90f).
+            paymentNoticeOutbox.sendKeeping(
+                PaymentNoticeOutbox.UnsentPaymentNotice(contactAddress = contactId, payload = payload, txId = txId),
+                owner = owner,
+            ) {
+                check(walletManager.getAddress() == owner) { "another account is active" }
                 // Untagged, like iOS sendEnvelopeInternal: kchat:1:comm:, never a first-contact dm.
                 walletService.sendKasiaMessage(contactId, payload, firstContactTag = false, owner = owner)
-                Log.i(TAG, "Sent payment_notice for ${txId.take(12)}")
-            } catch (e: SendOutcomeUnknownException) {
-                // It may have landed: not kept, so it is never sent twice (audit 2026-11-25 P6).
-                Log.w(TAG, "payment_notice for ${txId.take(12)} not confirmed; not resent")
-            } catch (e: Exception) {
-                // usually an empty chatting address: kept, and sent once it has KAS (IOS-086)
-                Log.w(TAG, "payment_notice send failed for ${txId.take(12)}, kept for later: ${e.message}")
-                paymentNoticeOutbox.keep(
-                    PaymentNoticeOutbox.UnsentPaymentNotice(
-                        contactAddress = contactId, payload = payload, txId = txId
-                    ),
-                    owner = owner,
-                )
             }
         }
     }

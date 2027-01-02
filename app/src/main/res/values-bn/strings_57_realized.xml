@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">বাস্তবায়িত লাভ/ক্ষতি</string>
+    <string name="s57_sold_for">বিক্রয়মূল্য</string>
+    <string name="s57_cost">খরচ</string>
+    <string name="s57_sells">বিক্রি</string>
+    <string name="s57_no_past_sells">আগের বছরগুলোতে কোনো বিক্রি নেই।</string>
+    <string name="s57_fifo_note">প্রতিটি বিক্রি আগে আপনার সবচেয়ে পুরোনো কেনার সঙ্গে মেলানো হয় (FIFO)। স্থানান্তর ও নেটওয়ার্ক ফি গণনা করা হয় না।</string>
+</resources>

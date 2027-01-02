@@ -156,6 +156,8 @@ class GroupRepository @Inject constructor(
     private val unreadReactions: com.kachat.app.services.UnreadReactions,
     /** Quantum-safe groups: members' published keys (iOS QuantumSafeKeyDirectory). */
     private val quantumSafeKeys: com.kachat.app.services.quantumsafe.QuantumSafeKeyService,
+    /** Whether a group's admin is somebody you already talk to ([isKnownAdmin]). */
+    private val chatRepositoryLazy: dagger.Lazy<ChatRepository>,
 ) {
     private val gson = Gson()
     /** For a block-scan root's sender check, which waits on the REST API off the scan's own path. */
@@ -1047,6 +1049,13 @@ class GroupRepository @Inject constructor(
             ?.takeIf { it.adminXOnlyPubKeyHex.equals(payload.adminSigningPub, ignoreCase = true) }
         if (held == null && groupSecretStore.loadInvites(walletAddress).none { it.id == key }) return
         if (!groupSecretStore.noteRemoval(walletAddress, key, payload.epoch)) return
+        // an invite not answered yet goes: accepted, it was a group nobody reads (iOS e0b9b90f, audit 2027-01-02 M7)
+        var inviteWent = false
+        groupSecretStore.updateInvites(walletAddress) { invites ->
+            invites.filterNot { it.id == key && it.rejected != true && it.latest.epoch < payload.epoch }.also { inviteWent = it.size < invites.size }
+        }
+        // invited again later, it's news again
+        if (inviteWent) notificationHelper.forgetGroupInviteAnnouncement(key)
         if (held != null && payload.epoch > held.currentEpoch) {
             insertGroupSystemMessage(groupId, walletAddress, "You were removed from the group chat", stableKey = "removed_${payload.epoch}")
         }
@@ -1063,6 +1072,45 @@ class GroupRepository @Inject constructor(
             groupId.hexToByteArray(), epoch, address, Schnorr.publicKeyXOnly(adminPrivateKey), adminPrivateKey)
         sendControlPayload(GroupCipher.removedPayloadToJson(payload), recipientXOnlyPub, adminPrivateKey, owner,
             groupId = groupId.takeIf { quantumSafe })
+    }
+
+    private val isSendingRemovals = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Tells whoever was taken out of a group and hasn't heard yet (iOS e0b9b90f `sendOwedRemovals`, audit 2027-01-02 L13).
+     * [isCatchUp]: only with K open, and never ahead of the keys of a change that's still going out.
+     */
+    private suspend fun sendOwedRemovals(walletAddress: String, privateKey: ByteArray, isCatchUp: Boolean) {
+        if (groupSecretStore.loadOwedRemovals(walletAddress).isEmpty() || !isSendingRemovals.compareAndSet(false, true)) return
+        try {
+            for (removal in groupSecretStore.loadOwedRemovals(walletAddress)) {
+                if (!signedInAs(walletAddress)) return
+                if (isCatchUp) {
+                    if (!com.kachat.app.util.AppActiveGate.isActive) return
+                    if (removal.groupId in memberChangesInFlight) continue
+                }
+                val group = database.groupDao().getGroup(removal.groupId, walletAddress)
+                val isMoot = group != null && (!group.isAdmin || membersOf(group).any { it.address == removal.address })
+                var settled = owedRemovalStep(isMoot, removal.at, System.currentTimeMillis()) == OwedRemovalStep.SETTLED
+                if (!settled) {
+                    try {
+                        sendRemovedControlMessage(removal.groupId, removal.epoch, removal.address, privateKey, removal.quantumSafe, walletAddress)
+                        settled = true
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("GroupRepository", "Removal notice not sent", e)
+                        if (groupSendHitsEveryMember(e)) return
+                        // one that may have gone isn't paid for again
+                        settled = e is com.kachat.app.services.SendOutcomeUnknownException
+                    }
+                }
+                if (!signedInAs(walletAddress)) return
+                if (settled) groupSecretStore.updateOwedRemovals(walletAddress) { it - removal }
+            }
+        } finally {
+            isSendingRemovals.set(false)
+        }
     }
 
     // ---- Keys owed to members (iOS 1c54aa68 `groupRootOwed`, audit 2026-12-10-5 M5) ----
@@ -1206,17 +1254,15 @@ class GroupRepository @Inject constructor(
         // Self-addressed root so the SAME account's OTHER devices pick up the new name.
         try { sendSelfRootControlMessage(updatedEntity, roster, bag, privateKey) } catch (e: Exception) {}
 
-        var failures = 0
-        for (member in roster) {
-            if (member.address == walletAddress) continue
-            try {
-                sendRootControlMessage(updatedEntity, roster, bag, member.address, privateKey)
-            } catch (e: Exception) {
-                failures++
-            }
+        // Owed to everyone until theirs goes, as a new key is: who couldn't be reached gets it later (iOS e0b9b90f, audit
+        // 2027-01-02 L13).
+        val recipients = roster.map { it.address }.filter { it != walletAddress }
+        setRootOwed(walletAddress, groupId, recipients)
+        val errors = deliverOwedRoots(walletAddress, groupId, recipients, report = null) { address ->
+            sendRootControlMessage(updatedEntity, roster, bag, address, privateKey)
         }
-        if (failures > 0) {
-            throw IllegalStateException("Renamed, but $failures member(s) may not have received the update yet.")
+        if (errors.isNotEmpty()) {
+            throw IllegalStateException("Renamed, but ${errors.size} member(s) may not have received the update yet.")
         }
         } finally {
             memberChangesInFlight.remove(groupId)
@@ -1393,9 +1439,10 @@ class GroupRepository @Inject constructor(
         val groupIdBytes = groupId.hexToByteArray()
 
         val previousRoster = membersOf(entity)
-        // whoever never joined isn't told they're out: it rang as an invite (iOS 38e3570e, audit 2026-12-28)
+        // told they're out, those who never answered too: they could still accept, and pay for messages nobody gets (iOS
+        // e0b9b90f, audit 2027-01-02 M7). Not whoever declined.
         val memberStatuses = groupSecretStore.loadMemberStatuses(walletAddress)[groupId].orEmpty()
-        val joined = previousRoster.map { it.address }.filterTo(HashSet()) { (memberStatuses[it] ?: GroupMemberStatus.JOINED) == GroupMemberStatus.JOINED }
+        val told = previousRoster.map { it.address }.filterTo(HashSet()) { memberStatuses[it] != GroupMemberStatus.DECLINED }
         val roster = previousRoster.toMutableList()
         mutateRoster(roster)
 
@@ -1437,6 +1484,16 @@ class GroupRepository @Inject constructor(
         // goes; whoever a removal took out isn't owed it (iOS 1c54aa68, audit 2026-12-10-5 M5).
         val recipients = roster.map { it.address }.filter { it != walletAddress }
         setRootOwed(walletAddress, groupId, recipients)
+        // and whoever this took out is owed the news, written down with it: K may close midway (iOS e0b9b90f, audit 2027-01-02 L13)
+        val staying = roster.mapTo(HashSet()) { it.address }
+        val gone = previousRoster.map { it.address }.filter { it !in staying && it in told && it != walletAddress }
+        if (gone.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            groupSecretStore.updateOwedRemovals(walletAddress) { owed ->
+                owed.filterNot { it.groupId == groupId && it.address in gone } +
+                    gone.map { com.kachat.app.services.OwedRemoval(groupId, it, newEpoch, wasQuantumSafe, now) }
+            }
+        }
 
         // FIRST, before any member delivery: the self-addressed root is how this account's other
         // devices learn what just changed. It used to be sent only by the catch-up backfill,
@@ -1454,17 +1511,7 @@ class GroupRepository @Inject constructor(
         // Another account is signed in now: nothing more goes out for this one (D2).
         sendErrors.firstOrNull { it is GroupSendAccountChangedException }?.let { throw it }
         // Whoever this took out is told, last: the keys of those who stay come first.
-        val staying = roster.mapTo(HashSet()) { it.address }
-        for (gone in previousRoster) {
-            if (gone.address in staying || gone.address !in joined || gone.address == walletAddress) continue
-            try {
-                sendRemovedControlMessage(groupId, newEpoch, gone.address, privateKey, wasQuantumSafe, walletAddress)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("GroupRepository", "Removal notice not sent", e)
-            }
-        }
+        sendOwedRemovals(walletAddress, privateKey, isCatchUp = false)
         // A newly-added member should also receive the current group photo (root doesn't carry it).
         // Not when every send just failed the same way; a failure is said, not dropped (audit 2026-12-10-5 L5).
         var photoError: Exception? = null
@@ -3254,6 +3301,10 @@ class GroupRepository @Inject constructor(
         val key = PendingGroupInvite.key(payload.groupId, payload.adminSigningPub)
         var isNewInvite = false
         var takenBack = false
+        var passedOver = false
+        val removedAtEpoch = groupSecretStore.loadRemovals(walletAddress)[key] ?: 0L
+        val isBlocked = adminAddress.lowercase() in chatRequestStore.state(walletAddress).blocked
+        val known = if (adminAddress.isEmpty()) emptySet() else knownAdmins(walletAddress, groupSecretStore.loadInvites(walletAddress).map { it.adminAddress } + adminAddress)
         val wrote = groupSecretStore.updateInvites(walletAddress) { invites ->
             val existing = invites.firstOrNull { it.id == key }
             if (existing != null && existing.invitedAt >= (blockTime ?: existing.invitedAt) &&
@@ -3279,15 +3330,13 @@ class GroupRepository @Inject constructor(
                     val updated = existing.copy(roots = roots, invitedAt = maxOf(existing.invitedAt, blockTime ?: existing.invitedAt))
                     invites.map { if (it === existing) updated else it }
                 }
-            } else if (includesMe && adminAddress.isNotEmpty() && !chatRequestStore.isBlocked(adminAddress)) {
-                // Someone you rejected stays ignored, in groups too. Anyone can name you in a root
-                // for the price of a transaction, and each one sits in this store and in Message
-                // Requests until it's answered (iOS 4f8e14bb).
-                val waiting = invites.filter { it.rejected != true }
-                if (waiting.size >= MAX_PENDING_GROUP_INVITES ||
-                    waiting.count { it.adminAddress == adminAddress } >= MAX_PENDING_GROUP_INVITES_PER_ADMIN
-                ) {
-                    Log.w("GroupRepository", "Too many group invites waiting; dropped one from ${adminAddress.takeLast(10)}")
+            } else if (includesMe && adminAddress.isNotEmpty() && payload.epoch >= removedAtEpoch) {
+                // (not when taken out of it again since: iOS e0b9b90f, audit 2027-01-02 M7)
+                // Someone you rejected stays ignored, in groups too, and strangers' invites have limits. Passed over:
+                // remembered, and read again once there's room or they're unblocked (iOS e0b9b90f, audit 2027-01-02 M3).
+                val waiting = invites.filter { it.rejected != true }.map { it.adminAddress }
+                if (isBlocked || !com.kachat.app.services.GroupInviteLimits.canHold(adminAddress, waiting) { it in known }) {
+                    passedOver = true
                     invites
                 } else {
                     isNewInvite = true
@@ -3301,6 +3350,10 @@ class GroupRepository @Inject constructor(
                 invites
             }
         }
+        if (passedOver) {
+            Log.i("GroupRepository", "Passed over a group invite from ${adminAddress.takeLast(10)} for now")
+            groupSecretStore.notePassedOverInvite(walletAddress, adminAddress)
+        }
         if (!wrote) return
         inviteStateChanged()
         // Invited again later, it's news again.
@@ -3313,12 +3366,91 @@ class GroupRepository @Inject constructor(
                 isBackfill(blockTime, walletAddress) || wasReadPastQuantumSafe(key, payload.epoch, blockTime, walletAddress) ->
                     notificationHelper.markGroupInviteAnnounced(key)
                 !pushState.isActive -> notificationHelper.showGroupInvite(key, payload.name, dedupeTxId = txId)
+                // K is open and found it before any push did, or none is coming: it rings from here, and a push after it
+                // shows nothing (iOS e0b9b90f `announceInvite`, audit 2027-01-02 M9)
+                txId != null && com.kachat.app.util.AppActiveGate.isActive &&
+                    com.kachat.app.services.AddressActivityNotifier.isRecent(blockTime ?: 0L, System.currentTimeMillis()) &&
+                    !com.kachat.app.services.PushArrivalRecord.arrived(context, txId) ->
+                    notificationHelper.showGroupInvite(key, payload.name, dedupeTxId = txId)
                 txId != null -> {
                     if (invitesHeldByTx.size >= 256) invitesHeldByTx.clear()
                     invitesHeldByTx["$walletAddress|$txId"] = GroupControlPush.Invite(key, payload.name)
                 }
             }
         }
+    }
+
+    /** Those of [addresses] this account knows: a chat that isn't a request, or the admin of a group already shared (iOS
+     *  e0b9b90f `isKnownAdmin`, audit 2027-01-02 M3). */
+    private suspend fun knownAdmins(walletAddress: String, addresses: List<String>): Set<String> {
+        val shared = database.groupDao().getGroupsOnce(walletAddress).mapTo(HashSet()) { it.adminAddress }
+        return addresses.distinct().filterTo(HashSet()) { address ->
+            address in shared || database.contactDao().getContact(address, walletAddress)
+                ?.let { !chatRepositoryLazy.get().isMessageRequest(it, walletAddress) } == true
+        }
+    }
+
+    /**
+     * Every invite from the start, once one that was passed over would be held now. After an unblock too (iOS e0b9b90f
+     * `readPassedOverInvites`, audit 2027-01-02 M3).
+     */
+    suspend fun readPassedOverInvites() {
+        if (walletManager.isLoggedOut || com.kachat.app.services.WalletOnly.isOn) return
+        val api = networkService.indexerApi.value ?: return
+        val walletAddress = walletManager.getActiveAccount()?.address ?: return
+        val passed = groupSecretStore.loadPassedOverInvites(walletAddress)
+        if (passed.isEmpty()) return
+        val waiting = groupSecretStore.loadInvites(walletAddress).filter { it.rejected != true }.map { it.adminAddress }
+        val known = knownAdmins(walletAddress, passed + waiting)
+        val blocked = chatRequestStore.state(walletAddress).blocked
+        if (passed.none { it.lowercase() !in blocked && com.kachat.app.services.GroupInviteLimits.canHold(it, waiting) { a -> a in known } }) return
+        if (!signedInAs(walletAddress)) return
+        readLaneAgain(walletAddress, "gctl-recipient|${walletAddress.lowercase()}")
+        // noted again by the walk for the ones that still can't be held
+        groupSecretStore.clearPassedOverInvites(walletAddress)
+        syncGroupControlByRecipient(api, walletAddress)
+    }
+
+    /**
+     * Group invites and group traffic the ordinary reads went past (iOS e0b9b90f, owner 2027-01-02): the last [days] of what
+     * admins sent, 3 of messages at most, for what the indexer listed late; and every invite from the start once one that was
+     * passed over would be held now. On a pull and after K opens. False when it couldn't read it all.
+     */
+    suspend fun lookForInvitesAgain(days: Int): Boolean {
+        if (walletManager.isLoggedOut || com.kachat.app.services.WalletOnly.isOn || IndexerHealth.isDown.value) return false
+        val api = networkService.indexerApi.value ?: return false
+        val walletAddress = walletManager.getActiveAccount()?.address ?: return false
+        readPassedOverInvites()
+        if (!signedInAs(walletAddress)) return false
+        val now = System.currentTimeMillis()
+        var page = maxOf(0L, now - days * LookBack.DAY_MS)
+        val admins = database.groupDao().getGroupsOnce(walletAddress).map { it.adminAddress }.filter { it.isNotEmpty() }.distinct()
+        for (pageIndex in 0 until 20) {
+            val response = try {
+                api.getGroupControlSince(GroupControlSinceBody(admins, walletAddress, page, LIVE_POLL_PAGE))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: retrofit2.HttpException) {
+                // an indexer without this read: nothing more to do there
+                if (e.code() == 404 || e.code() == 405 || e.code() == 501) break else return false
+            } catch (e: Exception) {
+                return false
+            }
+            if (!signedInAs(walletAddress)) return false
+            val controls = response.controls.orEmpty()
+            for (msg in controls) {
+                val payloadString = reconstructPayloadString("kchat:1:gctl:", msg.messagePayload) ?: continue
+                ingestRow("gctl", msg.txId) { handleIncomingControlMessage(payloadString, msg.sender, msg.blockTime, msg.txId, owner = walletAddress) }
+            }
+            if (controls.size < LIVE_POLL_PAGE) break
+            val latest = response.latestBlockTime ?: controls.maxOf { it.blockTime }
+            if (latest <= page) break
+            page = latest
+        }
+        if (!signedInAs(walletAddress)) return false
+        // (rows nobody here can read aren't a failed read)
+        pollLiveGroupTraffic(onlyGroupId = null, includeControl = false, cursor = maxOf(0L, now - minOf(days, 3) * LookBack.DAY_MS), lookingBack = true)
+        return signedInAs(walletAddress)
     }
 
     /** Accept: the group is joined now and its history comes in with the catch-up. The answer goes
@@ -3344,6 +3476,9 @@ class GroupRepository @Inject constructor(
      *  holds one group per id, so another admin's offer of it goes too, unless it's only waiting to
      *  say you declined. */
     private suspend fun joinGroupInvite(walletAddress: String, invite: PendingGroupInvite) {
+        // what its admin sent is read from the start again: with another group of theirs here it was read past while this one
+        // was only an invite, its photo with it (iOS e0b9b90f, audit 2027-01-02 L10)
+        readLaneAgain(walletAddress, "gctl|${invite.adminAddress.lowercase()}")
         for (root in invite.roots.sortedByDescending { it.epoch }) {
             // the epochs this admin's invite came quantum-safe in (noted under the invite, iOS 75f61141, audit 2026-12-20 H1)
             if (QuantumSafeGroupEpochs.contains(invite.id, root.epoch, walletAddress)) QuantumSafeGroupEpochs.note(invite.groupId, root.epoch, walletAddress)
@@ -3800,8 +3935,14 @@ class GroupRepository @Inject constructor(
         catchUpRunningFor = runningFor
         catchUpReadAt = null
         try {
+            if (runningFor != null) catchUpFailures.begin(runningFor)
             val wallet = syncAllGroups() ?: return
             lastCatchUpDone = wallet to System.currentTimeMillis()
+            catchUpFailures.finished(wallet)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // a push's time ran out midway: not everything was read
+            if (runningFor != null && signedInAs(runningFor)) catchUpFailures.failed(runningFor)
+            throw e
         } finally {
             val readAt = catchUpReadAt
             if (runningFor != null && readAt != null) lastCatchUpReadAt = runningFor to readAt
@@ -3816,6 +3957,11 @@ class GroupRepository @Inject constructor(
     @Volatile private var catchUpReadAt: Long? = null
     @Volatile private var lastCatchUpReadAt: Pair<String, Long>? = null
 
+    private val catchUpFailures = GroupCatchUpFailures()
+
+    /** How many catch-ups in a row couldn't read everything; 0 when the last one did (iOS e0b9b90f, audit 2027-01-02 M6). */
+    fun catchUpFailuresInARow(): Int = catchUpFailures.inARow(walletManager.getActiveAccount()?.address)
+
     /** When the all-groups live pass last read everything it asked for, set by [GroupScanningService] (iOS 1c54aa68
      *  `lastCompletedLivePassAt`); null while it doesn't run. */
     @Volatile var lastCompletedLivePassAt: Long? = null
@@ -3826,6 +3972,11 @@ class GroupRepository @Inject constructor(
      * Battery 4), nor when a catch-up running or just done read it ([runGroupCatchUp]'s `recent`, audit 2026-12-21 B1).
      */
     suspend fun runGroupCatchUpOnOpen() {
+        // the last one couldn't read it all: again, whatever the live pass says (iOS e0b9b90f, audit 2027-01-02 M6)
+        if (catchUpFailuresInARow() > 0) {
+            runGroupCatchUp()
+            return
+        }
         val livePassAt = lastCompletedLivePassAt
         if (livePassAt != null && System.currentTimeMillis() - livePassAt in 0 until com.kachat.app.services.ForegroundBeat.intervalMs) return
         runGroupCatchUp(recent = true)
@@ -3889,6 +4040,9 @@ class GroupRepository @Inject constructor(
         /** Push watches every group: a message this pass finds itself should have had a push
          *  (iOS e0ecf6ec `judgingGroupPushes`, [com.kachat.app.services.PushKindReliability]). */
         judgePushes: Boolean = false,
+        /** A look back ([lookForInvitesAgain]) reads mostly what's here: that isn't checked and opened all over again, and the
+         *  live pass's own place stays. */
+        lookingBack: Boolean = false,
     ): LiveGroupPoll {
         if (walletManager.isLoggedOut) return LiveGroupPoll.Failed
         // a wallet-only account has no groups (iOS 8004db51: GroupChatService is given no wallet)
@@ -3974,9 +4128,13 @@ class GroupRepository @Inject constructor(
                     // The account may have changed during the read (iOS 47463893, audit 2026-12-17-2).
                     if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
                     val rows = response.messages.orEmpty()
+                    val handled = if (!lookingBack) emptySet() else withContext(Dispatchers.IO) {
+                        groupSeenMessages.claimedTxIds(walletAddress, rows.mapNotNull { it.txId })
+                    }
                     // one write for the page (iOS 1c54aa68 `performBatch`, audit 2026-12-10 M7)
                     val groupPage = newGroupPage()
                     for (msg in rows) {
+                        if (msg.txId in handled) continue
                         val payloadString = reconstructPayloadString("kchat:1:gcomm:", msg.messagePayload) ?: continue
                         val parsed = GroupCipher.parseGroupMessagePayload(payloadString) ?: continue
                         ingestRow("gcomm", msg.txId) {
@@ -4006,7 +4164,7 @@ class GroupRepository @Inject constructor(
             val rejected = oldestRejected
             val newest = liveCursorHeldForRejections(liveCursorAfterChunks(cursor, chunkReached, newestOfAll), rejected, nowMs)
             if (rejected != null) Log.i("GroupRepository", "Live pass held its cursor for rows it couldn't read yet")
-            if (onlyGroupId == null) allGroupsCursors[walletAddress] = newest
+            if (onlyGroupId == null && !lookingBack) allGroupsCursors[walletAddress] = newest
             LiveGroupPoll.Answered(newest, complete = rejected == null && !controlIncomplete)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -4027,7 +4185,10 @@ class GroupRepository @Inject constructor(
         if (walletManager.isLoggedOut) return null
         // a wallet-only account has no groups (iOS 8004db51: GroupChatService is given no wallet)
         if (com.kachat.app.services.WalletOnly.isOn) return null
-        val api = networkService.indexerApi.value ?: return null
+        val api = networkService.indexerApi.value ?: run {
+            walletManager.getActiveAccount()?.address?.let(catchUpFailures::failed)
+            return null
+        }
         // On a cold foreground before the user has logged in/imported a wallet there's no active
         // account yet, and getAddress() would throw IllegalStateException. Bail out the same way
         // as the missing-api guard above rather than crashing the on-foreground catch-up.
@@ -4072,6 +4233,7 @@ class GroupRepository @Inject constructor(
 
         // Not while the indexer is down: what's missed is read from the chain instead (iOS 4f8e14bb).
         if (IndexerHealth.isDown.value) {
+            catchUpFailures.failed(walletAddress)
             catchUpGroupsFromChain(walletAddress)
             return walletAddress
         }
@@ -4091,6 +4253,13 @@ class GroupRepository @Inject constructor(
         // 1c54aa68, audit 2026-12-10-5 M5).
         if (groupSecretStore.loadRootOwed(walletAddress).isNotEmpty()) {
             senderProofScope.launch { resendOwedRoots(walletAddress) }
+        }
+        // and whoever was taken out and couldn't be told (iOS e0b9b90f, audit 2027-01-02 L13)
+        if (mayPay && groupSecretStore.loadOwedRemovals(walletAddress).isNotEmpty()) {
+            senderProofScope.launch {
+                val privateKey = try { keyOf(walletAddress) } catch (e: Exception) { return@launch }
+                sendOwedRemovals(walletAddress, privateKey, isCatchUp = true)
+            }
         }
         // groups every member of which can now get quantum-safe keys
         senderProofScope.launch { upgradeGroupsToQuantumSafeIfReady(walletAddress) }
@@ -4134,6 +4303,7 @@ class GroupRepository @Inject constructor(
         // 2026-12-08-5 L17): never the old account's chain catch-up as the one switched to.
         if (!signedInAs(walletAddress)) return null
         if (IndexerHealth.isDown.value) {
+            catchUpFailures.failed(walletAddress)
             catchUpGroupsFromChain(walletAddress)
             return walletAddress
         }
@@ -4748,7 +4918,10 @@ class GroupRepository @Inject constructor(
             if (!signedInAs(walletAddress)) return
             val messages: List<GroupMessageIndexerResponse> = try {
                 api.getGroupMessagesByBlindedGroupId(blindedGroupIdHex, cursor = cursor)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (signedInAs(walletAddress)) catchUpFailures.failed(walletAddress)
                 Log.w("GroupRepository", "Catch-up gcomm fetch failed for group ${groupId.take(12)}", e)
                 return
             }
@@ -4801,6 +4974,7 @@ class GroupRepository @Inject constructor(
      */
     private suspend fun syncGroupControlBySender(api: KasiaIndexerApi, walletAddress: String, adminAddress: String) {
         val syncKey = "gctl|${adminAddress.lowercase()}"
+        val resets = laneResets(walletAddress, syncKey)
         // Deep-backfilled once, like gcomm - and it matters more here. A skipped control message
         // is a skipped epoch root, and a member holding no root for the epoch an old message was
         // sent at cannot DECRYPT it, however many times it is fetched.
@@ -4813,10 +4987,15 @@ class GroupRepository @Inject constructor(
             if (!signedInAs(walletAddress)) return
             val messages: List<GroupControlIndexerResponse> = try {
                 api.getGroupControlBySender(adminAddress, cursor = cursor)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (signedInAs(walletAddress)) catchUpFailures.failed(walletAddress)
                 Log.w("GroupRepository", "Catch-up gctl-by-sender fetch failed for admin ${adminAddress.takeLast(10)}", e)
                 return
             }
+            // to be read from its start again meanwhile: the next pass does
+            if (laneResets(walletAddress, syncKey) != resets) return
             if (messages.isEmpty()) {
                 markDeepBackfilled(walletAddress, syncKey)
                 return
@@ -4831,6 +5010,7 @@ class GroupRepository @Inject constructor(
             // between the write and the ingest left the cursor sitting past messages that were
             // never stored, and ordinary sync only ever walks forward, so that page was gone for
             // good.
+            if (laneResets(walletAddress, syncKey) != resets) return
             if (!advanceGroupSyncCursor(syncKey, walletAddress, cursor)) return
             if (messages.size < 50) {
                 markDeepBackfilled(walletAddress, syncKey)
@@ -4851,6 +5031,7 @@ class GroupRepository @Inject constructor(
      */
     private suspend fun syncGroupControlByRecipient(api: KasiaIndexerApi, walletAddress: String): Boolean {
         val syncKey = "gctl-recipient|${walletAddress.lowercase()}"
+        val resets = laneResets(walletAddress, syncKey)
         // Paged like the other two. This is the path a seedless import discovers groups through,
         // so a wallet in more than 50 lifetime invites would otherwise find only some of them.
         val deep = !deepBackfilledGroupKeys.contains(walletAddress, syncKey)
@@ -4862,10 +5043,15 @@ class GroupRepository @Inject constructor(
             if (!signedInAs(walletAddress)) return false
             val messages: List<GroupControlIndexerResponse> = try {
                 api.getGroupControlByRecipient(walletAddress, cursor = cursor)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (signedInAs(walletAddress)) catchUpFailures.failed(walletAddress)
                 Log.w("GroupRepository", "Catch-up gctl-by-recipient fetch failed", e)
                 return false
             }
+            // to be read from its start again meanwhile: the next pass does
+            if (laneResets(walletAddress, syncKey) != resets) return false
             if (messages.isEmpty()) {
                 markDeepBackfilled(walletAddress, syncKey)
                 return true
@@ -4880,6 +5066,7 @@ class GroupRepository @Inject constructor(
             // between the write and the ingest left the cursor sitting past messages that were
             // never stored, and ordinary sync only ever walks forward, so that page was gone for
             // good.
+            if (laneResets(walletAddress, syncKey) != resets) return false
             if (!advanceGroupSyncCursor(syncKey, walletAddress, cursor)) return false
             if (messages.size < 50) {
                 markDeepBackfilled(walletAddress, syncKey)
@@ -4942,6 +5129,17 @@ class GroupRepository @Inject constructor(
         return true
     }
 
+    /** A lane is read from its start again. One being read meanwhile doesn't write its own place over that ([laneResets], iOS
+     *  e0b9b90f `readLaneAgain`). */
+    private suspend fun readLaneAgain(walletAddress: String, syncKey: String) {
+        laneResetCounts.merge("$walletAddress|$syncKey", 1, Int::plus)
+        database.groupDao().deleteGroupSyncCursorsWithPrefix(walletAddress, syncKey)
+        deepBackfilledGroupKeys.removeWhere(walletAddress) { it == syncKey }
+    }
+
+    private val laneResetCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private fun laneResets(walletAddress: String, syncKey: String): Int = laneResetCounts["$walletAddress|$syncKey"] ?: 0
+
     /** [deepBackfilledGroupKeys]' mark, only while [walletAddress] is still signed in (see
      *  [advanceGroupSyncCursor]). */
     private fun markDeepBackfilled(walletAddress: String, syncKey: String) {
@@ -4984,6 +5182,8 @@ class GroupRepository @Inject constructor(
         val walletAddress = walletManager.getAddress()
         if (walletAddress.isEmpty()) return emptyList()
         return database.groupDao().getGroupsOnce(walletAddress).mapNotNull { entity ->
+            // keys that can't be read now throw here, and the export says so: never a group left out quietly (iOS e0b9b90f, audit
+            // 2027-01-02 L12). One whose keys are gone or damaged for good has nothing readable to keep.
             val bag = groupSecretStore.loadBag(walletAddress, entity.groupId) ?: return@mapNotNull null
             val members = try { gson.fromJson<List<GroupMember>>(entity.membersJson, membersListType) ?: emptyList() } catch (e: Exception) { emptyList() }
             ChatHistoryArchiveGroup(
@@ -5339,10 +5539,6 @@ private const val MAX_FORMER_MEMBERS_PER_GROUP = 64
 /** A removal's lane is read for this long after this device learned of it: long enough for the
  *  catch-up that found the removal to have read that lane past it (iOS formerMemberLaneMs). */
 private const val FORMER_MEMBER_LANE_MS = 30L * 24 * 60 * 60 * 1000
-
-private const val MAX_PENDING_GROUP_INVITES = 50
-
-private const val MAX_PENDING_GROUP_INVITES_PER_ADMIN = 5
 
 /**
  * Whether the push registration watches every one of [groupIds]: none is in [silent], and none

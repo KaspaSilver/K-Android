@@ -5,6 +5,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -2688,7 +2689,7 @@ private fun MessageRequestsRow(count: Int, onClick: () -> Unit) {
  * then Accept or Reject from inside it. Their messages never notify you beyond the first "New
  * message request". iOS `MessageRequestsView` - a sheet with Done, here its own page.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material.ExperimentalMaterialApi::class)
 @Composable
 fun MessageRequestsScreen(
     navController: NavController,
@@ -2701,6 +2702,8 @@ fun MessageRequestsScreen(
     val latestReactionByContact by chatViewModel.latestReactionByContact.collectAsState()
     val chatFetchStates by chatViewModel.chatFetchStates.collectAsState()
     val myAddress by walletViewModel.address.collectAsState()
+    val isRefreshing by chatViewModel.isRefreshingRequests.collectAsState()
+    val pullRefreshState = rememberPullRefreshState(refreshing = isRefreshing, onRefresh = { chatViewModel.refreshRequests() })
     // A sheet on iOS, not a pushed page.
     IosSheetPage(grouped = false) {
     val colors = LocalAppColors.current
@@ -2718,9 +2721,11 @@ fun MessageRequestsScreen(
             )
         }
     ) { padding ->
+        // a pull asks again for everyone who could be here, with nobody here too (iOS e0b9b90f)
+        Box(Modifier.fillMaxSize().padding(padding).pullRefresh(pullRefreshState)) {
         if (requests.isEmpty() && groupInvites.isEmpty()) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -2730,7 +2735,7 @@ fun MessageRequestsScreen(
                 Text(stringResource(R.string.message_requests_empty), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
                 if (groupInvites.isNotEmpty()) {
                     item {
                         GroupInvitesSection(groupInvites, groupMemberNames) { invite ->
@@ -2756,6 +2761,14 @@ fun MessageRequestsScreen(
                     }
                 }
             }
+        }
+            PullRefreshIndicator(
+                refreshing = isRefreshing,
+                state = pullRefreshState,
+                modifier = Modifier.align(Alignment.TopCenter),
+                backgroundColor = colors.surface,
+                contentColor = MaterialTheme.colorScheme.primary,
+            )
         }
     }
     }

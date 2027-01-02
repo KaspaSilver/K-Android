@@ -85,6 +85,19 @@ class GroupSeenMessageStore @Inject constructor(
         return held
     }
 
+    /** Which of these transactions were handled already ([claim], iOS e0b9b90f `claimedTxIds`). */
+    @Synchronized
+    fun claimedTxIds(walletAddress: String, txIds: List<String>): Set<String> {
+        val held = HashSet<String>()
+        for (chunk in txIds.distinct().chunked(500)) {
+            readableDatabase.query(
+                TABLE, arrayOf("txId"), "walletAddress = ? AND txId IN (${chunk.joinToString(",") { "?" }})",
+                arrayOf(walletAddress, *chunk.toTypedArray()), null, null, null,
+            ).use { cursor -> while (cursor.moveToNext()) held += cursor.getString(0) }
+        }
+        return held
+    }
+
     data class ClaimRow(val walletAddress: String, val messageKey: String, val groupId: String, val txId: String, val blockTime: Long)
 
     @Synchronized

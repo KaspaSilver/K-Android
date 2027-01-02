@@ -43,6 +43,9 @@ data class ChatRequestState(
      *  import) starts when Message Requests shipped, not today: a restore would otherwise take every stranger who ever wrote
      *  for a chat from before (iOS 75f61141, audit 2026-12-20 M4). */
     val startedAt: Long = SHIPPED,
+    /** When each block that was lifted ended, by address: what they wrote while it held isn't looked for again (iOS e0b9b90f
+     *  `blockedUntil`, audit 2027-01-02). */
+    val blockedUntil: Map<String, Long> = emptyMap(),
 ) {
     companion object {
         /** 2026-10-01 00:00 UTC, the day Message Requests came in (5.2). */
@@ -110,6 +113,7 @@ class ChatRequestStore @Inject constructor(
         val inboxTagged: List<String>? = null,
         val inboxCursor: Long? = null,
         val startedAt: Long? = null,
+        val blockedUntil: Map<String, Long>? = null,
     )
 
     private fun key(wallet: String) = "kachat_chat_requests_v1." + wallet.lowercase()
@@ -172,6 +176,7 @@ class ChatRequestStore @Inject constructor(
         val k = address.lowercase()
         val current = state()
         if (current.accepted.contains(k) && !current.blocked.contains(k)) return
+        noteBlockEnds(k)
         changePostsBlocked(k, blocks = false)
         update { it.copy(accepted = it.accepted + k, blocked = it.blocked - k) }
     }
@@ -183,9 +188,16 @@ class ChatRequestStore @Inject constructor(
         update { it.copy(blocked = it.blocked + k, accepted = it.accepted - k, privateChats = it.privateChats - k) }
     }
 
+    /** Before a block is lifted, however it is. */
+    private fun noteBlockEnds(k: String) {
+        if (!isBlocked(k)) return
+        update { it.copy(blockedUntil = it.blockedUntil + (k to System.currentTimeMillis() - DeletionMark.STARTING_NOW_MARGIN_MS)) }
+    }
+
     /** Unblock, wherever they were blocked. */
     fun unblock(address: String) {
         val k = address.lowercase()
+        noteBlockEnds(k)
         changePostsBlocked(k, blocks = false)
         if (stored(activeWallet()).blocked.contains(k)) update { it.copy(blocked = it.blocked - k) }
         else _revision.update { it + 1 }
@@ -193,6 +205,7 @@ class ChatRequestStore @Inject constructor(
 
     fun setPrivate(address: String, isPrivate: Boolean) {
         val k = address.lowercase()
+        noteBlockEnds(k)
         changePostsBlocked(k, blocks = false)
         update {
             it.copy(
@@ -220,6 +233,13 @@ class ChatRequestStore @Inject constructor(
     fun markInboxTagged(address: String, wallet: String? = activeWallet()) {
         val k = address.lowercase()
         update(wallet) { it.copy(inboxTagged = it.inboxTagged + k) }
+    }
+
+    /** The tagged first message to [address] never landed: the next one is tagged too, or they'd never find anything sent
+     *  after it (iOS e0b9b90f, audit 2027-01-02 L7). */
+    fun clearInboxTagged(address: String, wallet: String) {
+        val k = address.lowercase()
+        update(wallet) { it.copy(inboxTagged = it.inboxTagged - k) }
     }
 
     fun setInboxCursor(wallet: String, cursor: Long) {
@@ -258,12 +278,21 @@ class ChatRequestStore @Inject constructor(
         }
     }
 
+    /** This person's first message rings again: their chat was deleted (iOS e0b9b90f `forgetRequestRang`). */
+    fun forgetRequestRang(address: String, wallet: String) {
+        synchronized(lock) {
+            val set = prefs.getStringSet(notifiedKey(wallet), emptySet()).orEmpty()
+            val k = address.lowercase()
+            if (k in set) prefs.edit().putStringSet(notifiedKey(wallet), set - k).apply()
+        }
+    }
+
     companion object {
         private val gson = Gson()
 
         /** [Stored]'s field names, as Gson writes them. app/proguard-rules.pro keeps them in
          *  release builds; ChatRequestStoreTest checks the set against the class. */
-        internal val STORED_FIELDS = setOf("accepted", "privateChats", "blocked", "inboxTagged", "inboxCursor", "startedAt")
+        internal val STORED_FIELDS = setOf("accepted", "privateChats", "blocked", "inboxTagged", "inboxCursor", "startedAt", "blockedUntil")
 
         internal fun encode(state: ChatRequestState): String = gson.toJson(
             Stored(
@@ -273,6 +302,7 @@ class ChatRequestStore @Inject constructor(
                 inboxTagged = state.inboxTagged.toList(),
                 inboxCursor = state.inboxCursor,
                 startedAt = state.startedAt,
+                blockedUntil = state.blockedUntil,
             )
         )
 
@@ -292,6 +322,7 @@ class ChatRequestStore @Inject constructor(
                 inboxTagged = stored.inboxTagged.orEmpty().toSet(),
                 inboxCursor = stored.inboxCursor ?: 0L,
                 startedAt = stored.startedAt ?: ChatRequestState.SHIPPED,
+                blockedUntil = stored.blockedUntil.orEmpty(),
             )
         }
 

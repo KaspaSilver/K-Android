@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">実現損益</string>
+    <string name="s57_sold_for">売却額</string>
+    <string name="s57_cost">取得原価</string>
+    <string name="s57_sells">売却件数</string>
+    <string name="s57_no_past_sells">過去の年に売却はありません。</string>
+    <string name="s57_fifo_note">売却は古い購入から順に対応させます（FIFO）。移動とネットワーク手数料は含まれません。</string>
+</resources>

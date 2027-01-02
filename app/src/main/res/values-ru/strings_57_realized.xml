@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">Реализованная П/У</string>
+    <string name="s57_sold_for">Продано за</string>
+    <string name="s57_cost">Стоимость покупки</string>
+    <string name="s57_sells">Продажи</string>
+    <string name="s57_no_past_sells">В прошлые годы продаж не было.</string>
+    <string name="s57_fifo_note">Каждая продажа сопоставляется сначала с самыми ранними покупками (FIFO). Переводы и сетевые комиссии не учитываются.</string>
+</resources>

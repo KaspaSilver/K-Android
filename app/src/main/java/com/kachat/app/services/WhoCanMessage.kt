@@ -91,10 +91,12 @@ object HiddenRequestSenders {
         wallet: String,
         isRequest: (String) -> Boolean?,
         label: (String) -> String?,
-    ): Pair<List<String>, List<Pair<String, String>>> {
+        /** Back on Anyone: whoever was kept quiet rings too, named or not (iOS e0b9b90f, audit 2027-01-02 L28). */
+        takesAnyone: Boolean = false,
+    ): Pair<List<String>, List<Pair<String, String?>>> {
         val prefix = wallet.trim().lowercase() + "|"
         val remaining = ArrayList<String>(entries.size)
-        val ring = ArrayList<Pair<String, String>>()
+        val ring = ArrayList<Pair<String, String?>>()
         for (entry in entries) {
             if (!entry.startsWith(prefix)) {
                 remaining += entry
@@ -106,7 +108,7 @@ object HiddenRequestSenders {
                 false -> Unit // accepted, blocked or no longer a request: nothing to announce
                 true -> {
                     val name = label(address)?.takeIf { it.isNotEmpty() }
-                    if (name == null) remaining += entry else ring += address to name
+                    if (name == null && !takesAnyone) remaining += entry else ring += address to name
                 }
             }
         }

@@ -192,4 +192,18 @@ data class RealizedPL(
     val fiatCurrencyMismatch: Boolean = false,
 ) {
     val amount: Double get() = proceeds - costBasis
+
+    /** Buys or sells in another currency can't be netted against this one: the figures read "—". */
+    val isMixed: Boolean get() = fiatCurrencyMismatch && sellCount > 0
+
+    companion object {
+        /** What [years] come to together (iOS e0b9b90f `allTime`). */
+        fun allTime(years: List<RealizedPL>): RealizedPL = RealizedPL(
+            year = 0,
+            proceeds = years.sumOf { it.proceeds },
+            costBasis = years.sumOf { it.costBasis },
+            sellCount = years.sumOf { it.sellCount },
+            fiatCurrencyMismatch = years.any { it.isMixed },
+        )
+    }
 }

@@ -244,6 +244,10 @@ interface BroadcastDao {
     @Query("UPDATE broadcast_messages SET deliveryStatus = :status WHERE id = :id")
     suspend fun updateMessageStatus(id: String, status: String)
 
+    /** A failed send tried again takes the time it goes out now (iOS e0b9b90f, audit 2027-01-02 L20). */
+    @Query("UPDATE broadcast_messages SET blockTimestamp = :blockTimestamp WHERE id = :id")
+    suspend fun updateBlockTime(id: String, blockTimestamp: Long)
+
     /** Failed -> pending, only if it is still failed: returns 0 when another tap already took it. */
     @Query("UPDATE broadcast_messages SET deliveryStatus = 'pending' WHERE id = :id AND deliveryStatus = 'failed'")
     suspend fun claimFailedForRetry(id: String): Int

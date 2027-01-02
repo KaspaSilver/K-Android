@@ -65,4 +65,18 @@ class WhoCanMessageTest {
         assertEquals(listOf("w|nameless", "w|notloaded", "other|named"), remaining)
         assertEquals(listOf("named" to "alice"), ring)
     }
+
+    /** Back on Anyone, whoever was kept quiet rings, named or not (iOS e0b9b90f, audit 2027-01-02 L28). */
+    @Test
+    fun planRingsEveryoneOnceAnyoneMayWrite() {
+        val (remaining, ring) = HiddenRequestSenders.plan(
+            entries = listOf("w|named", "w|nameless", "w|accepted", "w|notloaded"),
+            wallet = "w",
+            isRequest = { if (it == "accepted") false else if (it == "notloaded") null else true },
+            label = { if (it == "named") "alice" else null },
+            takesAnyone = true,
+        )
+        assertEquals(listOf("w|notloaded"), remaining)
+        assertEquals(listOf("named" to "alice", "nameless" to null), ring)
+    }
 }

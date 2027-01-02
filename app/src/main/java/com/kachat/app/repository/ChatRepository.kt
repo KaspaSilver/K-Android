@@ -41,6 +41,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -521,6 +523,8 @@ class ChatRepository @Inject constructor(
                             // missed group messages and invites, while K sits open (iOS sweep; skipped while the live pass keeps up)
                             runCatching { groupScanningLazy.get().sweepCatchUpIfDue() }
                         }
+                        // what the indexer listed late, beside the loop
+                        scope.launch { lookBackIfDue() }
                         if (pass == PollPass.CATCH_UP) lastCatchUpAt = endedAt
                         val interval = ChatPollSchedule.sweepIntervalMs(
                             com.kachat.app.services.ForegroundBeat.intervalMs, pushState.isActive, consecutiveIndexerFailures
@@ -913,85 +917,455 @@ class ChatRepository @Inject constructor(
      * Finds people who wrote to this wallet first: asks the indexer for our inbox tag, then pulls
      * each new sender's whole history the normal way (sender + alias). Blocked senders are
      * skipped. Their chat lands in Message Requests ([isMessageRequest]).
+     *
+     * [lookingBack]: how long before the last one read to look again (ms), for a pull to refresh: one the indexer listed late,
+     * dated before it, was never asked for. Every look goes back an hour all the same (iOS e0b9b90f, audit 2027-01-02 M1).
+     * False when it couldn't all be read.
      */
     suspend fun syncInbox(
         myAddress: String = runCatching { walletManager.getAddress() }.getOrDefault(""),
         api: KasiaIndexerApi? = networkService.indexerApi.value,
-    ) {
-        if (myAddress.isEmpty() || api == null) return
+        lookingBack: Long = 0L,
+    ): Boolean {
+        if (myAddress.isEmpty() || api == null) return false
         // Called straight from a handshake push too (a process the poll loop never synced in):
         // the baseline must be this account's before anything is filed (audit C2).
         if (!liveBaselines.isKnown(myAddress)) loadLiveBaseline(myAddress)
         // Only the indexer can look a tag up: while it's down the block stream finds them instead
         // ([runInboxBlockScan]), and that isn't a failed read.
-        if (com.kachat.app.services.IndexerHealth.isDown.value) return
-        if (!inboxSupported()) return
-        if (!inboxSyncMutex.tryLock()) return
+        if (com.kachat.app.services.IndexerHealth.isDown.value) return false
+        // an indexer that never files them has nothing left to read: done, not failed
+        if (!inboxSupported()) return isInboxKnownUnsupported()
+        // a pull waits its turn, a minute at most: the look under way reads only what's new
+        var waits = if (lookingBack > 0) 240 else 0
+        while (!inboxSyncMutex.tryLock()) {
+            if (waits-- <= 0) return false
+            delay(250)
+        }
         try {
-            val since = chatRequestStore.state(myAddress).inboxCursor
-            val found = try {
-                api.getContextualMessagesByInbox(
-                    tag = com.kachat.app.util.InboxTag.compute(myAddress),
-                    blockTime = since.takeIf { it > 0 },
-                )
+            if (!isActiveWalletAddress(myAddress)) return false
+            val readThrough = chatRequestStore.state(myAddress).inboxCursor
+            val tag = com.kachat.app.util.InboxTag.compute(myAddress)
+            // to the end, whatever came in between (audit 2027-01-02 M2)
+            val read = try {
+                PagedRead.read<ContextualMessageIndexerResponse>(
+                    limit = InboxLook.PAGE_LIMIT, maxPages = InboxLook.PAGES * InboxLook.READS,
+                    from = InboxLook.since(readThrough, lookingBack).takeIf { it > 0 }, idOf = { it.txId }, timeOf = { it.blockTime },
+                ) { limit, from -> api.getContextualMessagesByInbox(tag = tag, limit = limit, blockTime = from) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 noteIndexerError()
                 Log.w("ChatRepository", "Inbox lookup failed", e)
-                return
+                return false
             }
-            if (!myAddress.equals(runCatching { walletManager.getAddress() }.getOrNull(), ignoreCase = true)) return
+            val found = read.items
+            if (!isActiveWalletAddress(myAddress)) return false
             // Gson can leave the field null, hence the nullable reads.
-            val (unresolved, resolved) = found.partition { (it.sender as String?).isNullOrBlank() }
+            val resolved = found.filterNot { (it.sender as String?).isNullOrBlank() }
             val senders = resolved.map { it.sender }
-                .filter { it.isNotBlank() && !it.equals(myAddress, ignoreCase = true) && KaspaAddress.isValid(it) }
+                .filter { !it.equals(myAddress, ignoreCase = true) && KaspaAddress.isValid(it) }
                 .filterNot { chatRequestStore.isBlocked(it) }
                 .distinct()
             // Someone already known is fetched by the ordinary sweep (it has their aliases); only
             // a new sender needs their whole history pulled once.
             val unfetchedTimes = mutableListOf<Long>()
+            val known = ArrayList<String>()
             for (sender in senders) {
-                if (!isActiveWalletAddress(myAddress)) return
+                if (!isActiveWalletAddress(myAddress)) return false
+                val rows = resolved.filter { it.sender == sender }
                 val deleted = database.contactDao().getDeletedContact(sender, myAddress)
-                if (deleted != null && !deleted.lifted) {
+                val wasDeleted = deleted != null && !deleted.lifted
+                if (wasDeleted) {
                     // deleted: only something sent since brings them back, and a bot only through Add Bot (iOS 03fbc59c,
                     // audit 2026-12-26 M2)
                     if (com.kachat.app.models.KaChatBot.isBot(sender)) continue
-                    if (resolved.none { it.sender == sender && !isTombstoned(deleted, it.txId, it.blockTime) }) continue
+                    if (rows.none { !isTombstoned(deleted, it.txId, it.blockTime) }) continue
                     liftDeletion(sender, myAddress)
                 }
-                if (database.contactDao().getContact(sender, myAddress) != null) continue
-                val senderPubKeyHex = runCatching {
-                    KaspaAddress.decode(sender).second.joinToString("") { "%02x".format(it) }
-                }.getOrNull()
-                database.contactDao().insert(
-                    ContactEntity(
-                        id = sender, walletAddress = myAddress, alias = null, knsName = null,
-                        publicKeyHex = senderPubKeyHex,
-                        // Not accepted yet: out of the push watch list until the user says so.
-                        conversationStatus = "pending",
-                    )
-                )
-                val errorsBefore = indexerErrorCount.get()
-                syncContextualMessages(myAddress, api, onlyContactIds = setOf(sender))
-                if (indexerErrorCount.get() != errorsBefore) {
-                    unfetchedTimes += resolved.filter { it.sender == sender }.map { it.blockTime }
+                // known with nothing held too: K was closed before their first messages were saved. Only for something new:
+                // looking back, a chat Message Retention emptied stays empty
+                val isNew = database.contactDao().getContact(sender, myAddress) == null
+                if (!isNew && (rows.none { it.blockTime >= readThrough } || database.messageDao().getFirstMessageForContact(sender, myAddress) != null)) {
+                    known += sender
+                    continue
+                }
+                val made = ensureInboxContact(sender, myAddress)
+                if (pullWholeHistory(sender, myAddress, api)) {
+                    rows.forEach { noteInboxRowSeen(myAddress, it.txId) }
+                } else {
+                    if (wasDeleted && deleted != null) keepDeletedIfNothingCame(deleted, myAddress, made)
+                    unfetchedTimes += rows.map { it.blockTime }
                 }
             }
-            if (!isActiveWalletAddress(myAddress)) return
-            // The cursor moves to the newest entry - but never past one whose sender the indexer
-            // hasn't resolved yet (it answers with an empty sender until the spent input is
-            // known), nor one whose sender's history didn't come in: those are asked for again
-            // next time, or that sender would never be found (iOS 5d1f724, 4f8e14bb). Moved only
-            // now, after the fetches.
-            val resolvedNewest = resolved.map { it.blockTime }.newestBlockTime()
-            val nextCursor = (unresolved.map { it.blockTime } + unfetchedTimes).minOrNull()
-                ?.let { minOf((it - 1).coerceAtLeast(0L), resolvedNewest ?: 0L) }
-                ?: resolvedNewest
-            if (nextCursor != null && nextCursor > since) chatRequestStore.setInboxCursor(myAddress, nextCursor)
+            // One from somebody already known that isn't here: listed late, behind something newer of theirs, where their own
+            // chat's reads don't go back to (audit 2027-01-02 M4).
+            var lateAreIn = true
+            for ((sender, start) in lateFirstMessages(resolved, known.toSet(), myAddress)) {
+                if (!isActiveWalletAddress(myAddress)) return false
+                if (readFromExactly(sender, (start - 1).coerceAtLeast(0L), myAddress, api)) {
+                    resolved.filter { it.sender == sender }.forEach { noteInboxRowSeen(myAddress, it.txId) }
+                } else {
+                    lateAreIn = false
+                }
+            }
+            if (!isActiveWalletAddress(myAddress)) return false
+            // Moved only now, after the fetches, and not when it was rewound meanwhile: what the rewind is for is still to be read.
+            val nextCursor = InboxLook.nextCursor(
+                found.map { InboxLook.Row(it.txId, (it.sender as String?).orEmpty(), it.blockTime) },
+                read.reachedEnd, unfetchedTimes, System.currentTimeMillis(),
+            )
+            if (nextCursor != null && nextCursor > readThrough && chatRequestStore.state(myAddress).inboxCursor == readThrough) {
+                chatRequestStore.setInboxCursor(myAddress, nextCursor)
+            }
+            return read.reachedEnd && unfetchedTimes.isEmpty() && lateAreIn
         } finally {
             inboxSyncMutex.unlock()
         }
     }
+
+    /** The configured indexer answered that it files no inbox tags ([inboxSupported]). */
+    private suspend fun isInboxKnownUnsupported(): Boolean =
+        inboxSupportByIndexer[runCatching { settingsRepository.indexerUrl.first() }.getOrNull().orEmpty()] == false
+
+    /** First messages the inbox listed that are dealt with, as "account|txid", this run: one listed late is told from them. */
+    private val inboxRowsSeen = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun noteInboxRowSeen(myAddress: String, txId: String) {
+        if (inboxRowsSeen.size > 20_000) inboxRowsSeen.clear()
+        inboxRowsSeen += "$myAddress|$txId"
+    }
+
+    /** A contact for somebody who wrote first; true when it was made now. */
+    private suspend fun ensureInboxContact(sender: String, myAddress: String): Boolean {
+        if (database.contactDao().getContact(sender, myAddress) != null) return false
+        val senderPubKeyHex = runCatching {
+            KaspaAddress.decode(sender).second.joinToString("") { "%02x".format(it) }
+        }.getOrNull()
+        database.contactDao().insert(
+            ContactEntity(
+                id = sender, walletAddress = myAddress, alias = null, knsName = null,
+                publicKeyHex = senderPubKeyHex,
+                // Not accepted yet: out of the push watch list until the user says so.
+                conversationStatus = "pending",
+            )
+        )
+        return true
+    }
+
+    /** First messages in the inbox from somebody already [known] that aren't held here, by sender, the earliest of each. One
+     *  Message Retention or a deletion took away isn't late (iOS `lateFirstMessages`). */
+    private suspend fun lateFirstMessages(
+        found: List<ContextualMessageIndexerResponse>, known: Set<String>, myAddress: String,
+    ): Map<String, Long> {
+        if (known.isEmpty()) return emptyMap()
+        val cutoff = settingsRepository.backupRetention.first().cutoffMillis(System.currentTimeMillis()) ?: 0L
+        val blockedUntil = chatRequestStore.state(myAddress).blockedUntil
+        val late = LinkedHashMap<String, Long>()
+        for (message in found) {
+            val sender = message.sender
+            if (sender !in known || "$myAddress|${message.txId}" in inboxRowsSeen) continue
+            val isLate = message.blockTime >= cutoff && message.blockTime >= (blockedUntil[sender.lowercase()] ?: 0L) &&
+                !com.kachat.app.services.DeletedMessageLog.contains(
+                    appContext, message.txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress,
+                ) &&
+                !isTombstoned(database.contactDao().getDeletedContact(sender, myAddress), message.txId, message.blockTime) &&
+                !database.messageDao().exists(message.txId, myAddress)
+            if (isLate) late[sender] = minOf(late[sender] ?: message.blockTime, message.blockTime) else noteInboxRowSeen(myAddress, message.txId)
+        }
+        return late
+    }
+
+    // MARK: - Reading a chat again (iOS e0b9b90f, audit 2027-01-02)
+
+    /** How one chat is read when it isn't from its stored places on ([syncContextualMessages]). */
+    private class HistoryRead(
+        /** From exactly here, keeping no place. */
+        val exactFrom: Long? = null,
+        /** From its first message, whatever its places say: an ordinary sync meanwhile may have moved them to today. */
+        val fromStart: Boolean = false,
+        /** Whether everything asked for was read, once a chat is done. */
+        val onRead: suspend (contactId: String, whole: Boolean) -> Unit,
+    )
+
+    /** [contactId]'s whole history. False when it didn't all come in. */
+    private suspend fun pullWholeHistory(contactId: String, myAddress: String, api: KasiaIndexerApi): Boolean {
+        var isWhole = false
+        syncContextualMessages(myAddress, api, onlyContactIds = setOf(contactId), reading = HistoryRead(fromStart = true) { _, whole -> isWhole = whole })
+        return isWhole
+    }
+
+    /** [contactId]'s chat from exactly [from] on. False when it couldn't all be read. */
+    private suspend fun readFromExactly(contactId: String, from: Long, myAddress: String, api: KasiaIndexerApi): Boolean {
+        var isWhole = false
+        syncContextualMessages(myAddress, api, onlyContactIds = setOf(contactId), reading = HistoryRead(exactFrom = from) { _, whole -> isWhole = whole })
+        return isWhole
+    }
+
+    /** [read] for each of [ids], [limit] at a time. False when one couldn't be read; none keeps the others from being. */
+    private suspend fun readEach(ids: List<String>, limit: Int, read: suspend (String) -> Boolean): Boolean = kotlinx.coroutines.coroutineScope {
+        val turns = kotlinx.coroutines.sync.Semaphore(limit)
+        ids.map { id ->
+            async {
+                turns.acquire()
+                try {
+                    read(id)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("ChatRepository", "Reading ${id.takeLast(8)} again failed", e)
+                    false
+                } finally {
+                    turns.release()
+                }
+            }
+        }.awaitAll().all { it }
+    }
+
+    /** The account whose chats may be read now, or null. */
+    private fun readingAccount(): String? =
+        runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() && isReadingAccount(it) }
+
+    /** When each deleted person was last asked about, this run, as "account|address". */
+    private val deletedSendersAskedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** People whose chat was deleted and who aren't blocked, the latest first: what they wrote since is a new request, and
+     *  their app marks only the first message it ever sends somebody, so nothing else would find it. */
+    suspend fun deletedPeopleToHear(wallet: String): List<DeletedContactEntity> =
+        database.contactDao().getDeletedPeople(wallet).filter {
+            !com.kachat.app.models.KaChatBot.isBot(it.contactId) && !isOwnAccountAddress(it.contactId) &&
+                !chatRequestStore.isBlocked(it.contactId) && com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(it.contactId)
+        }
+
+    /** The alias [address] writes to this account on, or null for an address none can be worked out for. */
+    fun deletedSenderAlias(address: String): String? {
+        val wallet = runCatching { walletManager.getAddress() }.getOrNull() ?: return null
+        val privateKey = accountKey(wallet) ?: return null
+        return runCatching {
+            com.kachat.app.util.DeterministicAliasMemo.myAlias(address, privateKey, wallet) {
+                walletManager.myDeterministicAlias(address, privateKey, wallet)
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * What people whose chat was deleted wrote since (iOS `lookForDeletedSenders`, audit 2027-01-02 H1). [everyone] on a pull
+     * and in the look back. Else four a look, each at most every ten minutes, and only where push doesn't tell of them and the
+     * connection and battery can take it. False when somebody's couldn't be read.
+     */
+    suspend fun lookForDeletedSenders(everyone: Boolean = false): Boolean {
+        val wallet = readingAccount() ?: return false
+        val api = networkService.indexerApi.value ?: return false
+        if (!everyone && (pushState.isActive || savesPower)) return true
+        val people = deletedPeopleToHear(wallet)
+        if (people.isEmpty()) return true
+        if (com.kachat.app.services.IndexerHealth.isDown.value) return false
+        val now = System.currentTimeMillis()
+        fun askedAt(person: DeletedContactEntity) = deletedSendersAskedAt["$wallet|${person.contactId}"]
+        val due = people.filter { person -> everyone || askedAt(person).let { it == null || now - it !in 0 until 600_000L } }
+            .sortedBy { askedAt(it) ?: 0L }.take(if (everyone) 200 else 4)
+        val byId = due.associateBy { it.contactId }
+        return readEach(due.map { it.contactId }, limit = 4) { id -> lookForMessagesFromDeleted(byId.getValue(id), wallet, api) }
+    }
+
+    private suspend fun lookForMessagesFromDeleted(person: DeletedContactEntity, wallet: String, api: KasiaIndexerApi): Boolean {
+        val address = person.contactId
+        if (!isActiveWalletAddress(wallet)) return false
+        val privateKey = accountKey(wallet) ?: return false
+        val alias = deletedSenderAlias(address) ?: return true
+        // (nothing older than Message Retention keeps)
+        val cutoff = settingsRepository.backupRetention.first().cutoffMillis(System.currentTimeMillis()) ?: 0L
+        val rows = try {
+            PagedRead.read<ContextualMessageIndexerResponse>(
+                limit = CONTEXTUAL_PAGE_LIMIT, maxPages = CONTEXTUAL_MAX_PAGES_PER_SWEEP,
+                from = maxOf(person.deletedAt, cutoff).takeIf { it > 0 }, idOf = { it.txId }, timeOf = { it.blockTime },
+            ) { limit, from -> api.getContextualMessagesBySender(address, hexEncodeAscii(alias), limit = limit, blockTime = from) }.items
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return false
+        }
+        if (!isActiveWalletAddress(wallet)) return false
+        deletedSendersAskedAt["$wallet|$address"] = System.currentTimeMillis()
+        val wrote = rows.any { row ->
+            if (isTombstoned(person, row.txId, row.blockTime)) return@any false
+            val text = runCatching {
+                KasiaCipher.EncryptedMessage.fromBytes(decodeContextualMessagePayload(row.messagePayload))
+                    ?.let { MessageProtocol.decrypt(it, privateKey, quantumSafeContext(privateKey, address)) }
+            }.getOrNull().orEmpty()
+            isMessageOfItsOwn(text)
+        }
+        // the mark as it is now: they may have been written to, blocked or deleted again meanwhile
+        val row = database.contactDao().getDeletedContact(address, wallet)
+        if (!wrote || row == null || row.lifted || chatRequestStore.isBlocked(address)) return true
+        liftDeletion(address, wallet)
+        val made = ensureInboxContact(address, wallet)
+        val isWhole = pullWholeHistory(address, wallet, api)
+        keepDeletedIfNothingCame(row, wallet, made)
+        return isWhole
+    }
+
+    /** Still no chat with them: deleted as before, so they go on being asked for (iOS `keepDeletedIfNothingCame`). */
+    private suspend fun keepDeletedIfNothingCame(row: DeletedContactEntity, wallet: String, madeContact: Boolean) {
+        if (!isActiveWalletAddress(wallet) || database.messageDao().getFirstMessageForContact(row.contactId, wallet) != null) return
+        database.contactDao().markContactDeleted(row)
+        if (!madeContact) return
+        database.messageDao().deleteSyncCursorsForContact(row.contactId, wallet)
+        database.contactDao().deleteContact(row.contactId, wallet)
+    }
+
+    /** A metered network, or Battery Saver: what can wait does. */
+    private val savesPower: Boolean
+        get() = meteredNetwork.isMetered ||
+            runCatching { appContext.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true }.getOrDefault(false)
+
+    private val lookBackPrefs by lazy { appContext.getSharedPreferences("kachat_look_back", android.content.Context.MODE_PRIVATE) }
+
+    private fun lookedBackKey(account: String) = "kachat_looked_back_${account.lowercase()}"
+    private fun resyncOwedKey(account: String) = "kachat_resync_owed_${account.lowercase()}"
+
+    private class LookedBack(val account: String, val at: Long, val failures: Int)
+    @Volatile private var lookedBack: LookedBack? = null
+    private val lookingBackNow = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Soon after K opens, and now and then while it's open, what's recent is asked for again ([LookBack]). */
+    private suspend fun lookBackIfDue() {
+        if (!lookingBackNow.compareAndSet(false, true)) return
+        try {
+            val wallet = readingAccount() ?: return
+            val now = System.currentTimeMillis()
+            val tried = lookedBack?.takeIf { it.account == wallet }
+            if (LookBack.isTooSoon(tried?.at, tried?.failures ?: 0, now)) return
+            val last = lookBackPrefs.getLong(lookedBackKey(wallet), 0L).takeIf { it > 0 }
+            val isDue = LookBack.isDue(last, savesPower, now)
+            if (!isDue && resyncOwed(wallet).isEmpty()) return
+            if (com.kachat.app.services.IndexerHealth.isDown.value) return
+            lookedBack = LookedBack(wallet, now, (tried?.failures ?: 0) + 1)
+            finishOwedResync(wallet)
+            if (!isDue) {
+                lookedBack = LookedBack(wallet, now, tried?.failures ?: 0)
+                return
+            }
+            val days = LookBack.days(last, now)
+            val back = days * LookBack.DAY_MS
+            val isWhole = readRecentMessagesAgain(days, limit = 2)
+            if (!isActiveWalletAddress(wallet)) return
+            val isInboxWhole = syncInbox(wallet, lookingBack = back)
+            val areDeletedWhole = lookForDeletedSenders(everyone = true)
+            if (!isActiveWalletAddress(wallet)) return
+            val areGroupsWhole = groupScanningLazy.get().lookForInvitesAgain(days)
+            if (giftRequestsLazy.get().registeredPots().isNotEmpty()) {
+                giftRequestsLazy.get().refresh(force = true, scansGifts = false, lookingBack = back)
+            }
+            if (!isActiveWalletAddress(wallet)) return
+            if (isWhole && isInboxWhole && areDeletedWhole && areGroupsWhole) {
+                lookedBack = LookedBack(wallet, now, 0)
+                lookBackPrefs.edit().putLong(lookedBackKey(wallet), now).apply()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ChatRepository", "Looking back failed", e)
+        } finally {
+            lookingBackNow.set(false)
+        }
+    }
+
+    /** Every chat something moved in during the last [days], read again over them: a message the indexer listed late stands
+     *  before a newer one of the same person, where no other read goes back to (audit 2027-01-02 M4). */
+    private suspend fun readRecentMessagesAgain(days: Int, limit: Int = 4): Boolean {
+        val wallet = readingAccount() ?: return false
+        val api = networkService.indexerApi.value ?: return false
+        if (com.kachat.app.services.IndexerHealth.isDown.value) return false
+        if (!liveBaselines.isKnown(wallet)) loadLiveBaseline(wallet)
+        val now = System.currentTimeMillis()
+        val since = maxOf(now - days * LookBack.DAY_MS, settingsRepository.backupRetention.first().cutoffMillis(now) ?: 0L)
+        val chats = database.messageDao().getLatestMessagePerContact(wallet, MessageEntity.HIDDEN_PLACEHOLDERS).first()
+            .filter { it.blockTimestamp >= since }.map { it.contactId }
+        val read = syncableContacts(wallet).mapTo(HashSet()) { it.id }
+        // the reactions and edits of those days are applied again too, all of them in their order: one remembered as done among
+        // others that aren't any more left an older one standing
+        handledSideTxIds.clear()
+        ownSendsHandled.clear()
+        val blockedUntil = chatRequestStore.state(wallet).blockedUntil
+        return readEach(chats.filter { it in read }, limit) { id ->
+            isActiveWalletAddress(wallet) && readFromExactly(id, maxOf(since, blockedUntil[id.lowercase()] ?: 0L), wallet, api)
+        }
+    }
+
+    @Volatile private var lookedForRequestsAt = 0L
+
+    /**
+     * Pull to refresh on Message & Gift Requests, and part of the one on Chats (iOS `lookForRequests`, owner 2027-01-02):
+     * everything that can put someone there, asked for at once. First messages from the last 30 days again, people whose chat
+     * was deleted, the gift request pot, group invites that were passed over, and with [everything] new messages, payments and
+     * new group invites too, which Chats' own pull reads itself. Chats' pull reads the last two days of its chats again. In
+     * this repository's own scope: leaving the screen doesn't end it. Pulled again within a minute, only what's new is read.
+     */
+    suspend fun lookForRequests(everything: Boolean) {
+        if (readingAccount() == null) return
+        val now = System.currentTimeMillis()
+        val isAgain = now - lookedForRequestsAt in 0 until 60_000L
+        if (!isAgain) lookedForRequestsAt = now
+        if (!everything && isAgain) return
+        suspend fun part(what: suspend () -> Unit) = try {
+            what()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ChatRepository", "Looking for requests: ${e.message}")
+        }
+        scope.launch {
+            val gifts = giftRequestsLazy.get()
+            val groups = groupScanningLazy.get()
+            // a pot that never held Kaspa can't have been asked; on the requests screen it's read all the same
+            launch { part { if (everything || gifts.registeredPots().isNotEmpty()) gifts.refresh(force = true, scansGifts = false, lookingBack = 7 * LookBack.DAY_MS) } }
+            if (everything) {
+                val invites = launch { part { groups.catchUpNow() } }
+                part { syncMessages() }
+                invites.join()
+            } else {
+                part { readRecentMessagesAgain(days = 2) }
+            }
+            if (isAgain) {
+                part { syncInbox() }
+                return@launch
+            }
+            part { syncInbox(lookingBack = 30 * LookBack.DAY_MS) }
+            part { lookForDeletedSenders(everyone = true) }
+            part { groups.lookForInvitesAgain(days = 7) }
+        }.join()
+    }
+
+    /** Chats a Wipe and re-sync emptied that weren't read from their start yet. */
+    private fun resyncOwed(account: String): Set<String> = lookBackPrefs.getStringSet(resyncOwedKey(account), emptySet()).orEmpty()
+
+    private fun changeResyncOwed(account: String, change: (Set<String>) -> Set<String>) = synchronized(lookingBackNow) {
+        val owed = change(resyncOwed(account)).toSet()
+        lookBackPrefs.edit().apply { if (owed.isEmpty()) remove(resyncOwedKey(account)) else putStringSet(resyncOwedKey(account), owed) }.commit()
+        Unit
+    }
+
+    /** They're read now, quietly (iOS `finishOwedResync`, audit 2027-01-02 M5). */
+    private suspend fun finishOwedResync(account: String) {
+        if (resyncRunning) return
+        val api = networkService.indexerApi.value ?: return
+        for (id in resyncOwed(account).sorted()) {
+            if (!isActiveWalletAddress(account) || com.kachat.app.services.IndexerHealth.isDown.value) return
+            // (its chat was deleted since: nothing is owed)
+            val isGone = syncableContacts(account).none { it.id == id }
+            if (isGone || pullWholeHistory(id, account, api)) changeResyncOwed(account) { it - id }
+        }
+    }
+
+    /** A Wipe and re-sync is under way: what it owes is its own to read. */
+    @Volatile private var resyncRunning = false
+
+    /** Whether [text] is a message: a reaction, an edit, a payment's notice, a gift's note or a call signal brings nobody back. */
+    private fun isMessageOfItsOwn(text: String): Boolean =
+        MessageReaction.parseOrNull(text) == null && com.kachat.app.util.MessageEdit.parseOrNull(text) == null &&
+            com.kachat.app.util.PaymentPoolProtocol.parse(text) == null &&
+            !com.kachat.app.services.covenants.KaspaGiftNote.isNote(text) && !com.kachat.app.util.CallSignal.isCallSignal(text)
 
     /**
      * A conversation someone else started that the user hasn't accepted - see
@@ -1080,8 +1454,23 @@ class ChatRepository @Inject constructor(
     /** Blocked, wherever it was done: a rejected request, a post, a room or User Info. */
     fun isChatBlocked(address: String): Boolean = chatRequestStore.isBlocked(address)
 
-    /** Settings' and User Info's Unblock: whichever list has them. */
-    fun unblock(address: String) = chatRequestStore.unblock(address)
+    /** Settings' and User Info's Unblock: whichever list has them. What they wrote while blocked stays out; a group they
+     *  invited you to meanwhile is looked for (iOS e0b9b90f). */
+    fun unblock(address: String) {
+        chatRequestStore.unblock(address)
+        scope.launch {
+            try {
+                val wallet = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@launch
+                val row = database.contactDao().getDeletedContact(KaspaAddress.normalizedCase(address.trim()), wallet)
+                row?.let { DeletionMark.hearingFromNow(it, System.currentTimeMillis()) }?.let { database.contactDao().markContactDeleted(it) }
+                groupScanningLazy.get().readPassedOverInvites()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ChatRepository", "After an unblock: ${e.message}")
+            }
+        }
+    }
 
     /** [address]'s chat holds a gift request of theirs: shown in Message Requests whatever Who Can Message says (iOS
      *  65001a63 `isHiddenRequest`, owner 2026-12-07: the referral link invites exactly them). Only while the chat is just
@@ -1107,6 +1496,25 @@ class ChatRepository @Inject constructor(
         }
     }
 
+    /** Everyone [wallet] blocked, for the push registration (`blocked_senders`, iOS e0b9b90f). */
+    fun blockedSendersForPush(wallet: String): List<String> = quietSenders(chatRequestStore.state(wallet).blocked)
+
+    /**
+     * Whose messages a push would keep quiet (`silent_senders`, iOS e0b9b90f `collectSilentSenders`): people waiting in
+     * Message Requests, contacts whose notifications are off, and bots that were deleted. Somebody new is on it only once K
+     * has them as a request, which has rung by then.
+     */
+    suspend fun silentSendersForPush(wallet: String): List<String> {
+        val contacts = database.contactDao().getContacts(wallet).first()
+        val silent = contacts.filter {
+            it.notificationOverride == com.kachat.app.models.ContactNotificationMode.OFF.name ||
+                (isMessageRequest(it, wallet) && database.messageDao().hasMessageFromContactIgnoringCase(it.id.lowercase(), wallet))
+        }.map { it.id } + com.kachat.app.models.KaChatBot.all.map { it.address }.filter { bot ->
+            bot.isNotEmpty() && contacts.none { it.id == bot } && database.contactDao().getDeletedContact(bot, wallet)?.lifted == false
+        }
+        return quietSenders(silent)
+    }
+
     /** Push: records [address] as rung with "New message request"; false when it already was. */
     fun markRequestNotified(address: String): Boolean = chatRequestStore.markRequestNotified(address)
 
@@ -1115,8 +1523,10 @@ class ChatRepository @Inject constructor(
      * message request", then stays silent until accepted. True when [contact] is a request, so
      * the caller's ordinary banner is skipped.
      */
-    private suspend fun notifyAsMessageRequest(contact: ContactEntity, myAddress: String, txId: String): Boolean {
+    private suspend fun notifyAsMessageRequest(contact: ContactEntity, myAddress: String, txId: String, isPayment: Boolean = false): Boolean {
         if (!isMessageRequest(contact, myAddress)) return false
+        // a payment isn't their first message: what they write next still rings (iOS e0b9b90f `hasWritten`, audit 2027-01-02 L3)
+        if (isPayment) return true
         val label = requestSenderLabel(contact.id)
         if (com.kachat.app.services.WhoCanMessage.hidesRequest(com.kachat.app.services.WhoCanMessage.current(appContext), label)) {
             // Who Can Message You? = usernames: hidden and silent until their name is known, then
@@ -1143,7 +1553,9 @@ class ChatRepository @Inject constructor(
      * audit 2026-11-24 #13). Run when names land and when chats change.
      */
     suspend fun announceNamedHiddenRequests() {
-        if (com.kachat.app.services.WhoCanMessage.current(appContext) != com.kachat.app.services.WhoCanMessage.USERNAMES) return
+        // switched back to Anyone, whoever was kept quiet rings once too: three at most, the rest wait in the list (iOS e0b9b90f,
+        // audit 2027-01-02 L28)
+        val takesAnyone = com.kachat.app.services.WhoCanMessage.current(appContext) != com.kachat.app.services.WhoCanMessage.USERNAMES
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
         val wallet = myAddress.lowercase()
         if (!com.kachat.app.services.HiddenRequestSenders.hasAny(appContext, wallet)) return
@@ -1168,12 +1580,21 @@ class ChatRepository @Inject constructor(
             wallet = wallet,
             isRequest = { isRequest[it] },
             label = { requestSenderLabel(it) },
+            takesAnyone = takesAnyone,
         )
         if (remaining == entries) return
         com.kachat.app.services.HiddenRequestSenders.removeEntries(appContext, entries - remaining.toSet())
+        var rung = 0
         for ((address, label) in ring) {
             if (!chatRequestStore.markRequestNotified(address, wallet)) continue
-            notificationHelper.showMessageRequest(address, displayName = com.kachat.app.models.KachatNameLabel.display(label))
+            if (takesAnyone) {
+                // one kept quiet long ago waits in the list without a sound
+                val contactId = database.contactDao().getContact(address, myAddress)?.id ?: address
+                val lastAt = database.messageDao().getMaxBlockTimestampForContact(contactId, myAddress) ?: 0L
+                if (rung >= 3 || lastAt < System.currentTimeMillis() - LookBack.DAY_MS) continue
+                rung++
+            }
+            notificationHelper.showMessageRequest(address, displayName = label?.let(com.kachat.app.models.KachatNameLabel::display))
         }
     }
 
@@ -1398,7 +1819,9 @@ class ChatRepository @Inject constructor(
         clearChatFetchState(contactId)
         // In blockTime clock domain, not wall-clock — see DeletedContactEntity's doc comment for
         // why mixing clocks here previously caused a genuinely new re-handshake to get dropped.
-        val lastKnownBlockTime = database.messageDao().getMaxBlockTimestampForContact(contactId, myAddress)
+        // (one dated more than a day ahead of this phone's clock would keep out everything until that day)
+        val lastKnownBlockTime = database.messageDao()
+            .getMaxBlockTimestampUpTo(contactId, myAddress, System.currentTimeMillis() + com.kachat.app.util.BlockTimes.FUTURE_MARGIN_MS)
         // Tie-breaker ids for isTombstoned — see DeletedContactEntity.deletedAtTxIds's doc comment.
         val lastKnownTxIds = lastKnownBlockTime
             ?.let { database.messageDao().getMessageIdsAtBlockTimestamp(contactId, myAddress, it) }
@@ -1414,6 +1837,8 @@ class ChatRepository @Inject constructor(
         // A deleted chat is no longer one you accepted: if they start a new one, it's a Message
         // Request like any stranger's. A block stays (iOS 4b00a5f).
         chatRequestStore.forgetChatAcceptance(contactId, myAddress)
+        // and its first message rings (iOS e0b9b90f)
+        chatRequestStore.forgetRequestRang(contactId, myAddress)
         database.messageDao().deleteAllForContact(contactId, myAddress)
         database.reactionDao().deleteAllForContact(contactId, myAddress)
         database.messageEditDao().deleteAllForContact(contactId, myAddress)
@@ -2616,6 +3041,8 @@ class ChatRepository @Inject constructor(
      */
     suspend fun wipeIncomingMessages(address: String, contactIds: List<String>?) {
         ensureStillActive(address)
+        requireIndexerAnswers(address)
+        resyncRunning = true
         // everything is read again, edits and reactions too (iOS 1c54aa68, audit 2026-12-10 H2)
         handledSideTxIds.clear()
         // K's own rows (gift request cards, gift and invite notes) come from nowhere else: nothing would file them again, so
@@ -2626,6 +3053,9 @@ class ChatRepository @Inject constructor(
         // still this account after that read, before anything is cleared (iOS 7d3fc478, audit 2026-12-07-4 L13; the rows
         // written back carry their own account, so the write-back stays right whoever is signed in by then)
         ensureStillActive(address)
+        // owed until each is read from its start, whatever fails or closes K from here on (audit 2027-01-02 M5)
+        val wiped = syncableContacts(address).map { it.id }.filter { contactIds == null || it in contactIds }
+        changeResyncOwed(address) { it + wiped }
         try {
             wipeIncomingOnly(address, contactIds)
         } finally {
@@ -2634,6 +3064,26 @@ class ChatRepository @Inject constructor(
             }
         }
     }
+
+    /** Nothing is deleted before the indexer answers itself: with it down the chain answers, which can't bring a long chat
+     *  back (iOS e0b9b90f, audit 2027-01-02 M5). */
+    private suspend fun requireIndexerAnswers(address: String) {
+        val api = networkService.indexerApi.value
+        fun isDown() = com.kachat.app.services.IndexerHealth.isDown.value
+        val answers = api != null && !isDown() && try {
+            api.getHandshakesByReceiver(address, blockTime = System.currentTimeMillis())
+            !isDown()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        if (!answers) throw IllegalStateException(appContext.getString(com.kachat.app.R.string.chats46_resync_indexer_unavailable))
+        ensureStillActive(address)
+    }
+
+    /** The wipe and re-sync is over, finished or not. */
+    fun endResync() { resyncRunning = false }
 
     private suspend fun wipeIncomingOnly(address: String, contactIds: List<String>?) {
         // the payments go too: owed from now until they're read whole, whatever fails or closes K before (iOS 38e3570e,
@@ -2677,11 +3127,15 @@ class ChatRepository @Inject constructor(
         syncOutgoingHandshakes(address, api)
         val chatCount = syncContextualMessages(
             address, api,
-            onlyContactIds = contactIds?.toSet()
+            onlyContactIds = contactIds?.toSet(),
+            reading = HistoryRead(fromStart = true) { id, whole -> if (whole) changeResyncOwed(address) { it - id } },
         ) { done, total ->
             ensureStillActive(address)
             onChatProgress(done, total)
         }
+        ensureStillActive(address)
+        // and whoever wrote first in the last month (iOS e0b9b90f)
+        syncInbox(address, api, lookingBack = 30 * LookBack.DAY_MS)
         ensureStillActive(address)
         // The whole payment history, back to the retention cutoff (iOS wipeAndResyncIncomingMessages
         // phase 3, `fetchIncomingPayments(blockTime: historyStart)`): the wiped payment bubbles are
@@ -2751,6 +3205,10 @@ class ChatRepository @Inject constructor(
         contactNotesLazy.get().removeAllData(address)
         settingsRepository.removeWalletData(address)
         forgetAliasDeepReads(address)
+        lookBackPrefs.edit().remove(lookedBackKey(address)).remove(resyncOwedKey(address)).apply()
+        lookedBack = null
+        deletedSendersAskedAt.clear()
+        inboxRowsSeen.clear()
         // What this process remembers of it too: a re-import in this same run reads it all again.
         ownSendsHandled.clear()
         handledSideTxIds.clear()
@@ -2983,6 +3441,9 @@ class ChatRepository @Inject constructor(
         // People writing to us for the first time, without a handshake (Message Requests) - its
         // own cursor, its own phase.
         if (sweeping) syncInbox(myAddress, api)
+        if (!isStillWanted()) return false
+        // somebody whose chat was deleted may have written since (iOS e0b9b90f)
+        if (sweeping && pass != PollPass.BACKGROUND) lookForDeletedSenders()
         if (!isStillWanted()) return false
         // Messages a push told us about that are not stored yet (iOS 60c9fd0).
         ingestPushedMessages(myAddress, api)
@@ -3754,6 +4215,7 @@ class ChatRepository @Inject constructor(
         api: KasiaIndexerApi,
         onlyContactIds: Set<String>? = null,
         pollPass: PollPass? = null,
+        reading: HistoryRead? = null,
         onContactDone: (suspend (done: Int, total: Int) -> Unit)? = null
     ): Int {
         // Safety net for an entry point that didn't load it (audit C2): "unknown" would file
@@ -3886,13 +4348,18 @@ class ChatRepository @Inject constructor(
                     // syncStartBlockTime after its unconditional-rewind fix.
                     val storedCursor = database.messageDao().getMessageSyncCursor(contact.id, myAddress, aliasHex)
                     val rewindMs = if (pollShaped) LIVE_TAIL_REORG_REWIND_MS else SYNC_REORG_REWIND_MS
-                    var fetchFrom: Long? = storedCursor?.let { (it - rewindMs).coerceAtLeast(0L) }
+                    val exactFrom = reading?.exactFrom
+                    var fetchFrom: Long? = when {
+                        exactFrom != null -> exactFrom.takeIf { it > 0 }
+                        reading?.fromStart == true -> null
+                        else -> storedCursor?.let { (it - rewindMs).coerceAtLeast(0L) }
+                    }
                     var newest = storedCursor ?: 0L
                     var page = 0
                     // Grown when a full page can't move the cursor (audit 2026-12-06 M6, below).
                     var pageLimit = CONTEXTUAL_PAGE_LIMIT
                     var stalledRetries = 0
-                    while (page < CONTEXTUAL_MAX_PAGES_PER_SWEEP) {
+                    while (page < (if (reading != null) CONTEXTUAL_MAX_PAGES_OF_A_CHAT else CONTEXTUAL_MAX_PAGES_PER_SWEEP)) {
                         page++
                         val messages = try {
                             api.getContextualMessagesBySender(
@@ -3938,7 +4405,7 @@ class ChatRepository @Inject constructor(
                         val maxBlockTime = messages.map { it.blockTime }.newestBlockTime() ?: break
                         // The stored cursor only ever advances on its own (the recovery path is the
                         // one thing that moves it back).
-                        if (maxBlockTime > newest) {
+                        if (maxBlockTime > newest && exactFrom == null) {
                             advanceMessageSyncCursor(contact.id, myAddress, aliasHex, from = newest, to = maxBlockTime)
                             newest = maxBlockTime
                         }
@@ -3970,16 +4437,21 @@ class ChatRepository @Inject constructor(
                     }
                     if (!aliasEnded) readToEnd = false
                 }
-                if (catchingUp && readToEnd) QuantumSafeCatchUp.noteChatRead(myAddress, contact.id, incoming = true)
+                if (catchingUp && readToEnd && reading?.exactFrom == null) QuantumSafeCatchUp.noteChatRead(myAddress, contact.id, incoming = true)
+                var ownReadToEnd = true
                 // Phase isolation, as iOS: a failed incoming pass must not starve the outgoing one -
                 // each alias moves only its own cursor.
                 if (!incomingOnly) try {
-                    val ended = syncOutgoingContextualMessages(myAddress, contact, api, privateKey, pollShaped, sharedLegacyAliases, deleted, catchingUp)
-                    if (catchingUp && ended) QuantumSafeCatchUp.noteChatRead(myAddress, contact.id, incoming = false)
+                    val ended = syncOutgoingContextualMessages(myAddress, contact, api, privateKey, pollShaped, sharedLegacyAliases, deleted, catchingUp, exactFrom = reading?.exactFrom)
+                    ownReadToEnd = ended
+                    if (catchingUp && ended && reading?.exactFrom == null) QuantumSafeCatchUp.noteChatRead(myAddress, contact.id, incoming = false)
                 } catch (e: Exception) {
+                    ownReadToEnd = false
                     noteChatFetchFailed(contact.id, e)
                     Log.w("ChatRepository", "Outgoing sync failed for ${contact.id.takeLast(8)}", e)
                 }
+                // (with its place kept, what's left of our own sends comes with the next sync)
+                reading?.onRead?.invoke(contact.id, readToEnd && (ownReadToEnd || reading.exactFrom == null))
             } finally {
                 endChatFetch(contact.id)
             }
@@ -4099,6 +4571,8 @@ class ChatRepository @Inject constructor(
         sharedLegacyAliases: Set<String>,
         deleted: DeletedContactEntity?,
         catchingUp: Boolean,
+        /** From exactly here, keeping no place ([HistoryRead.exactFrom]). */
+        exactFrom: Long? = null,
     ): Boolean {
         // A script address holds no key anything could have been sealed to (iOS KaspaAddress.publicKey).
         if (contact.id == myAddress || isScriptAddress(contact.id)) return true
@@ -4127,19 +4601,21 @@ class ChatRepository @Inject constructor(
             val aliasHex = hexEncodeAscii(alias)
             val cursorKey = OUTGOING_CURSOR_PREFIX + aliasHex
             val laneKey = "$myAddress|${contact.id}|$alias"
-            if (!readAgain && alias != deterministicAlias && alias != currentAlias) {
+            if (!readAgain && exactFrom == null && alias != deterministicAlias && alias != currentAlias) {
                 val polledAt = legacyOutgoingAliasPolledAt[laneKey]
                 if (polledAt != null && now - polledAt in 0 until LEGACY_OUTGOING_ALIAS_POLL_INTERVAL_MS) continue
             }
             val storedCursor = database.messageDao().getMessageSyncCursor(contact.id, myAddress, cursorKey)
             val rewindMs = if (pollShaped) LIVE_TAIL_REORG_REWIND_MS else SYNC_REORG_REWIND_MS
             // Nothing older than the retention window: it would be pruned again (iOS applyMessageRetention).
-            var fetchFrom: Long? = listOfNotNull(storedCursor?.let { (it - rewindMs).coerceAtLeast(0L) }, retentionCutoff).maxOrNull()
+            var fetchFrom: Long? = listOfNotNull(
+                if (exactFrom != null) exactFrom.takeIf { it > 0 } else storedCursor?.let { (it - rewindMs).coerceAtLeast(0L) }, retentionCutoff,
+            ).maxOrNull()
             var newest = storedCursor ?: 0L
             var page = 0
             var pageLimit = CONTEXTUAL_PAGE_LIMIT
             var stalledRetries = 0
-            while (page < CONTEXTUAL_MAX_PAGES_PER_SWEEP) {
+            while (page < (if (exactFrom != null) CONTEXTUAL_MAX_PAGES_OF_A_CHAT else CONTEXTUAL_MAX_PAGES_PER_SWEEP)) {
                 page++
                 val messages = try {
                     api.getContextualMessagesBySender(myAddress, aliasHex, limit = pageLimit, blockTime = fetchFrom)
@@ -4167,7 +4643,7 @@ class ChatRepository @Inject constructor(
                 }
                 aliasEnded = messages.size < pageLimit
                 val maxBlockTime = messages.map { it.blockTime }.newestBlockTime() ?: break
-                if (maxBlockTime > newest) {
+                if (maxBlockTime > newest && exactFrom == null) {
                     advanceMessageSyncCursor(contact.id, myAddress, cursorKey, from = newest, to = maxBlockTime)
                     newest = maxBlockTime
                 }
@@ -4273,6 +4749,10 @@ class ChatRepository @Inject constructor(
             if (existing != null) dao.deleteById(txId, myAddress)
             when {
                 edit != null -> applyIncomingEdit(edit, editorIsMe = true, contactId = contact.id, editTxId = txId, blockTime = blockTime, walletAddress = myAddress)
+                // one read again never undoes what came after it (iOS e0b9b90f)
+                reaction != null && ReactionOrder.isOutdated(
+                    database.reactionDao().getReaction(reaction.targetTxId, myAddress, myAddress), ReactionOrder.timeOf(blockTime),
+                ) -> Unit
                 reaction != null && reaction.action == "add" -> upsertReaction(reaction.targetTxId, myAddress, contact.id, reaction.emoji, txId, blockTime, walletAddress = myAddress)
                 reaction != null -> removeReaction(reaction.targetTxId, myAddress, walletAddress = myAddress)
                 poolEnvelope is com.kachat.app.util.PaymentPoolProtocol.Envelope.Notice -> handlePaymentNotice(
@@ -4452,6 +4932,11 @@ class ChatRepository @Inject constructor(
             // row, so every fetch whose rewind window covers it reads it again, and each write
             // re-ran the open thread's and the chat list's reaction queries.
             val stored = database.reactionDao().getReaction(reaction.targetTxId, myAddress, contact.id)
+            // one read again never undoes what came after it (iOS e0b9b90f, audit 2027-01-02)
+            if (ReactionOrder.isOutdated(stored, ReactionOrder.timeOf(message.blockTime))) {
+                handledSideTxIds.note(myAddress, message.txId)
+                return
+            }
             if (reaction.action == "add") {
                 val same = stored != null && stored.reactionTxId == message.txId && stored.emoji == reaction.emoji &&
                     stored.deliveryStatus == "sent" && stored.contactId == contact.id
@@ -4994,7 +5479,7 @@ class ChatRepository @Inject constructor(
         // the remote push is the only banner source while push is active (see PushState). An
         // unverified claim never rings (audit M2).
         if (!unverified && moving == null && !backfill && notificationHelper.mayBannerLocally(pushState.isActive, blockTime) &&
-            !notifyAsMessageRequest(contact, myAddress, noticeTxId)
+            !notifyAsMessageRequest(contact, myAddress, noticeTxId, isPayment = true)
         ) {
             notificationHelper.show(
                 contactId = contact.id,
@@ -5282,7 +5767,7 @@ class ChatRepository @Inject constructor(
         // One banner, keyed by the notice message's txid like its push; the wallet's own
         // "Received kUSDT" skips a coin a notice filed (TokenWallet.announceNewCoins).
         if (!backfill && notificationHelper.mayBannerLocally(pushState.isActive, blockTime) &&
-            !notifyAsMessageRequest(contact, myAddress, noticeTxId)
+            !notifyAsMessageRequest(contact, myAddress, noticeTxId, isPayment = true)
         ) {
             val what = if (status == "sent") com.kachat.app.services.tokens.TokenAmount.amount(notice.amount, token) else token.symbol
             notificationHelper.show(
@@ -6246,6 +6731,8 @@ class ChatRepository @Inject constructor(
             settingsRepository.handshakeOutSyncCursor(myAddress).first()?.takeIf { it > floor }?.let {
                 settingsRepository.setHandshakeOutSyncCursor(myAddress, floor)
             }
+            // first messages too: what the indexer missed is listed dated before where they were read to (audit 2027-01-02 M1)
+            chatRequestStore.rewindInboxCursor(myAddress, floor)
         }
         syncMessages()
     }
@@ -6810,6 +7297,8 @@ class ChatRepository @Inject constructor(
          */
         private const val CONTEXTUAL_PAGE_LIMIT = 50
         private const val CONTEXTUAL_MAX_PAGES_PER_SWEEP = 20
+        /** One chat read from its start, or again ([HistoryRead]): up to 10,000 messages of each alias, as iOS. */
+        private const val CONTEXTUAL_MAX_PAGES_OF_A_CHAT = 200
 
         /** Own sends' cursors sit beside the incoming ones, per (contact, alias) - see
          *  [syncOutgoingContextualMessages]. */
@@ -6891,3 +7380,10 @@ internal sealed class PaymentTxDirection {
     data class Incoming(val sender: String, val amountSompi: Long) : PaymentTxDirection()
     data class Outgoing(val recipient: String, val amountSompi: Long) : PaymentTxDirection()
 }
+
+/** The push service keeps the first 1,000 of each list of people kept quiet (iOS e0b9b90f `maxQuietSenders`). */
+internal const val MAX_QUIET_SENDERS = 1_000
+
+/** [addresses] as the push registration lists them: lowercased, each once, in order, the first [MAX_QUIET_SENDERS]. */
+internal fun quietSenders(addresses: Collection<String>): List<String> =
+    addresses.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().sorted().take(MAX_QUIET_SENDERS)

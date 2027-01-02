@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">רווח/הפסד ממומש</string>
+    <string name="s57_sold_for">נמכר תמורת</string>
+    <string name="s57_cost">עלות</string>
+    <string name="s57_sells">מכירות</string>
+    <string name="s57_no_past_sells">אין מכירות בשנים קודמות.</string>
+    <string name="s57_fifo_note">כל מכירה מותאמת קודם לקניות הוותיקות ביותר שלכם (FIFO). העברות ועמלות רשת לא נספרות.</string>
+</resources>

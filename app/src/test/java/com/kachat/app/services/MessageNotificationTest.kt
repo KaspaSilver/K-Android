@@ -36,8 +36,8 @@ class MessageNotificationTest {
         )
         // nobody hidden: left out
         assertEquals(emptyMap<String, List<String>>(), BroadcastRepository.hiddenSendersByRoom(listOf("kaspa"), emptyList()))
-        // blocked everywhere, no bell on: no room to list
-        assertEquals(emptyMap<String, List<String>>(), BroadcastRepository.hiddenSendersByRoom(emptyList(), listOf(hidden("kaspa:b", ""))))
+        // blocked everywhere, no bell on: a mention skips them by a room, so one is named (iOS e0b9b90f)
+        assertEquals(mapOf("kaspa" to listOf("kaspa:b")), BroadcastRepository.hiddenSendersByRoom(emptyList(), listOf(hidden("kaspa:b", ""))))
     }
 
     @Test

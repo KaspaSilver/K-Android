@@ -194,6 +194,9 @@ class PushRegistrationManager @Inject constructor(
         val kaPostsOn: Boolean = true,
         /** The gift and invite links waiting to be opened (iOS d866f750 `GiftLinkWatch.changed`). */
         val giftAddresses: List<String> = emptyList(),
+        /** Who was accepted, rejected or blocked, and whose notifications are off: it decides who the service leaves out
+         *  (iOS e0b9b90f `blocked_senders`, `silent_senders`). */
+        val quietInputs: Pair<com.kachat.app.repository.ChatRequestState?, Set<String>> = null to emptySet(),
         /** The account is wallet only (iOS 5.6): no chats, groups, rooms, pots or primary address; its Main Address
          *  among the Received KAS ones. Made one or back, it re-registers. */
         val kind: AccountKind = AccountKind.SOCIAL,
@@ -245,6 +248,14 @@ class PushRegistrationManager @Inject constructor(
         .combine(com.kachat.app.ui.KaPostsFeature.enabled) { inputs, on -> inputs.copy(kaPostsOn = on) }
         // A gift or invite given, opened or back updates `gift_addresses` (iOS d866f750).
         .combine(com.kachat.app.services.covenants.GiftLinkWatch.pushed) { inputs, gifts -> inputs.copy(giftAddresses = gifts) }
+        // An accept, a reject, a block or a chat's Notifications (iOS e0b9b90f): not the inbox's own place, which moves
+        // with every look.
+        .combine(
+            combine(chatRepository.chatRequestStateFlow(), chatRepository.getContacts()) { state, contacts ->
+                com.kachat.app.repository.ChatRequestState(accepted = state.accepted, blocked = state.blocked) to
+                    contacts.filter { it.notificationOverride == com.kachat.app.models.ContactNotificationMode.OFF.name }.map { it.id }.toSet()
+            }.distinctUntilChanged()
+        ) { inputs, quiet -> inputs.copy(quietInputs = quiet) }
         // An account made another kind re-registers at once (iOS 5.7 `AccountKind.set`).
         .combine(AccountKind.flow) { inputs, kind -> inputs.copy(kind = kind) }
 
@@ -349,6 +360,12 @@ class PushRegistrationManager @Inject constructor(
             lastRegisteredAddress.equals(address.trim(), ignoreCase = true)
         ) return
         registerAsync()
+    }
+
+    /** K leaving the screen: what changed in the last seconds (somebody accepted, a bell) goes out now, not when K next opens
+     *  (iOS e0b9b90f `sendWatchedChangesBeforeLeaving`, audit 2027-01-02 L8). Nothing is sent when nothing changed. */
+    fun sendWatchedChangesBeforeLeaving() {
+        if (lastRegisteredFingerprint != null) registerAsync()
     }
 
     /** False on a network with no push service, or a phone without Google Play services. */
@@ -673,13 +690,17 @@ class PushRegistrationManager @Inject constructor(
             val latest = chatRepository.latestMessageTimes(walletAddress)
             mostRecentFirst(activeContacts, { latest[it.id] ?: 0L }, { it.id })
         }
-        val watchedAddresses = if (walletOnly) emptyList() else cappedWatchedAddresses(walletAddress, contactsByLatest.map { it.id })
+        // then people whose chat was deleted: a message from one is a new request (iOS e0b9b90f, audit 2027-01-02 H1)
+        val deletedPeople = if (walletOnly) emptyList() else chatRepository.deletedPeopleToHear(walletAddress).map { it.contactId }
+        val watchedAddresses = if (walletOnly) emptyList() else
+            cappedWatchedAddresses(walletAddress, contactsByLatest.map { it.id } + deletedPeople)
         val watchedSet = watchedAddresses.toSet()
         // The aliases INCOMING messages from these contacts carry (same aliases the message sync
         // fetches with). Registering them narrows the server's alias filter to OUR conversations,
         // so a contact's messages to OTHER people don't match us (iOS: knownIncomingAliases).
         val aliases = wholeChatAliases(
-            contactsByLatest.filter { it.id in watchedSet }.map { aliasesByContact[it.id].orEmpty() }
+            contactsByLatest.filter { it.id in watchedSet }.map { aliasesByContact[it.id].orEmpty() },
+            deleted = deletedPeople.filter { it in watchedSet }.mapNotNull { chatRepository.deletedSenderAlias(it) },
         )
         // Blinded group ids to be pushed for (per group, per other non-muted member) — iOS parity.
         // Non-empty flips the registration to the TransitionalGroups auth shape.
@@ -819,6 +840,9 @@ class PushRegistrationManager @Inject constructor(
                     giftRequestPots = features.giftRequestPots,
                     // this account's vault addresses: a `vault_spent` push when one is spent (iOS 8004db51)
                     vaultAddresses = features.vaultAddresses,
+                    // whoever is blocked, and whose messages ring nothing (iOS e0b9b90f)
+                    blockedSenders = features.blockedSenders,
+                    silentSenders = features.silentSenders,
                     auth = auth,
                 )
             )
@@ -925,6 +949,9 @@ class PushRegistrationManager @Inject constructor(
             features.giftRequestPots.joinToString("+"),
             // the vault addresses (iOS 8004db51 `buildWatchedSignature`'s vaults)
             features.vaultAddresses.joinToString("+"),
+            // who is blocked or kept quiet (iOS e0b9b90f)
+            features.blockedSenders.joinToString("+"),
+            features.silentSenders.joinToString("+"),
         ).joinToString("\n")
     )
 
@@ -945,6 +972,9 @@ class PushRegistrationManager @Inject constructor(
         val giftRequestPots: List<String> = emptyList(),
         /** This account's vault addresses a withdrawal would be spent from (iOS 8004db51 `collectVaultAddresses`). */
         val vaultAddresses: List<String> = emptyList(),
+        /** Everyone this account blocked, and whose messages ring nothing (iOS e0b9b90f). */
+        val blockedSenders: List<String> = emptyList(),
+        val silentSenders: List<String> = emptyList(),
     )
 
     /**
@@ -988,7 +1018,10 @@ class PushRegistrationManager @Inject constructor(
             else runCatching { giftRequestManager.get().registeredPots() }.getOrDefault(emptyList())
         // the vault addresses a withdrawal would be spent from (iOS 8004db51 `collectVaultAddresses`)
         val vaults = PushVaultHooks.currentAddresses()
-        return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly, gifts, pots, vaults)
+        val blockedSenders = if (WalletOnly.isOn) emptyList() else chatRepository.blockedSendersForPush(walletAddress)
+        val silentSenders = if (WalletOnly.isOn) emptyList() else chatRepository.silentSendersForPush(walletAddress)
+        return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly, gifts, pots, vaults,
+            blockedSenders, silentSenders)
     }
 
     /**
@@ -1196,20 +1229,20 @@ class PushRegistrationManager @Inject constructor(
         internal fun <T> mostRecentFirst(items: List<T>, time: (T) -> Long, id: (T) -> String): List<T> =
             items.sortedWith(compareByDescending<T> { time(it) }.thenBy { id(it) })
 
-        /** Your own address, always, and the first of [contactsByLatest] that fit beside it. */
+        /** Your own address first, always, and the first of [contactsByLatest] that fit beside it. */
         internal fun cappedWatchedAddresses(ownAddress: String, contactsByLatest: List<String>, max: Int = MAX_WATCHED): List<String> =
-            (contactsByLatest.filter { it != ownAddress }.distinct().take(max - 1) + ownAddress)
+            listOf(ownAddress) + contactsByLatest.filter { it != ownAddress }.distinct().take(max - 1)
 
         /** Every chat's aliases, or past [max] those of the first chats, whole chats only: half a
-         *  chat's aliases would push some of its messages and not others. */
-        internal fun wholeChatAliases(byChat: List<Set<String>>, max: Int = MAX_WATCHED): List<String> {
+         *  chat's aliases would push some of its messages and not others. Then [deleted] people's that fit (iOS e0b9b90f). */
+        internal fun wholeChatAliases(byChat: List<Set<String>>, max: Int = MAX_WATCHED, deleted: List<String> = emptyList()): List<String> {
             val kept = LinkedHashSet<String>()
             for (aliases in byChat) {
                 val more = kept + aliases
-                if (more.size > max) break
+                if (more.size > max) return kept.toList()
                 kept += aliases
             }
-            return kept.toList()
+            return kept.toList() + deleted.filter { it !in kept }.distinct().sorted().take(max - kept.size)
         }
 
         /** How long an accepted registration stands for a new process before it is sent again

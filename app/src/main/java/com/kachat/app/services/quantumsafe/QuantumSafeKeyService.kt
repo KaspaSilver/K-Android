@@ -81,6 +81,7 @@ class QuantumSafeKeyService @Inject constructor(
     private val walletServiceLazy: dagger.Lazy<WalletService>,
     private val nodePoolLazy: dagger.Lazy<NodePoolManager>,
     private val walletEngineLazy: dagger.Lazy<KaspaWalletEngine>,
+    private val chatRequestStore: com.kachat.app.repository.ChatRequestStore,
 ) {
     sealed class Lookup {
         class Key(val record: QuantumSafeKeyRecord) : Lookup()
@@ -397,7 +398,11 @@ class QuantumSafeKeyService @Inject constructor(
 
     // Setups this phone sent, followed until they're on chain (iOS `QuantumSafeSetupWatch`, audit 2026-12-19)
 
-    private class Sent(val convId: String, val txId: String, val atMs: Long, var misses: Int, val inputs: List<String>)
+    /** [firstTo]: a first message, marked for this address to find. One that never landed: the next one is marked too
+     *  (iOS e0b9b90f, audit 2027-01-02 L7). [convId] is empty for one that carried no setup. */
+    private class Sent(
+        val convId: String, val txId: String, val atMs: Long, var misses: Int, val inputs: List<String>, val firstTo: String? = null,
+    )
 
     private fun watchKey(account: String) = "kachat_pq_setups_sent_${account.lowercase()}"
 
@@ -418,7 +423,7 @@ class QuantumSafeKeyService @Inject constructor(
             val sent = runCatching {
                 val ins = o.optJSONArray("inputs")
                 Sent(o.getString("convId"), o.getString("txId"), o.getLong("at"), o.optInt("misses"),
-                    List(ins?.length() ?: 0) { ins!!.getString(it) })
+                    List(ins?.length() ?: 0) { ins!!.getString(it) }, o.optString("firstTo").takeIf { it.isNotEmpty() })
             }.getOrNull()
             if (sent != null) out += sent else kept += o
         }
@@ -434,15 +439,25 @@ class QuantumSafeKeyService @Inject constructor(
         val array = JSONArray()
         for (o in kept) array.put(o)
         for (s in list) array.put(JSONObject().put("convId", s.convId).put("txId", s.txId).put("at", s.atMs).put("misses", s.misses)
-            .put("inputs", JSONArray(s.inputs)))
+            .put("inputs", JSONArray(s.inputs)).apply { s.firstTo?.let { put("firstTo", it) } })
         prefs.edit().putString(watchKey(a), array.toString()).apply()
     }
 
     /** A setup went out with [txId]: looked at again in ten minutes, and on every sweep after. */
-    fun setupSent(convId: ByteArray, txId: String, inputs: List<String>, account: String) {
+    fun setupSent(convId: ByteArray, txId: String, inputs: List<String>, account: String) = follow(convId, null, txId, inputs, account)
+
+    /** Somebody's tagged first message went out with [txId]: followed the same way. One message can be both. */
+    fun firstMessageSent(to: String, txId: String, inputs: List<String>, account: String) = follow(null, to.lowercase(), txId, inputs, account)
+
+    private fun follow(convId: ByteArray?, firstTo: String?, txId: String, inputs: List<String>, account: String) {
         synchronized(lock) {
-            val list = loadSent(account).filter { it.txId != txId.lowercase() }.toMutableList()
-            list += Sent(QuantumSafeCipher.hex(convId), txId.lowercase(), System.currentTimeMillis(), 0, inputs.map { it.lowercase() })
+            val saved = loadSent(account)
+            val known = saved.firstOrNull { it.txId == txId.lowercase() }
+            val list = saved.filter { it.txId != txId.lowercase() }.toMutableList()
+            list += Sent(
+                convId?.let { QuantumSafeCipher.hex(it) } ?: known?.convId.orEmpty(), txId.lowercase(), System.currentTimeMillis(), 0,
+                inputs.map { it.lowercase() }, firstTo ?: known?.firstTo,
+            )
             saveSent(account, list.takeLast(200))
         }
         scope.launch { delay(600_000); checkSetups(account) }
@@ -478,6 +493,8 @@ class QuantumSafeKeyService @Inject constructor(
                 item.misses += 1
                 if (item.misses >= 3 && now - item.atMs >= 1_800_000) {
                     if (runCatching { walletManager.getAddress() }.getOrNull()?.equals(account, true) != true) return
+                    item.firstTo?.let { chatRequestStore.clearInboxTagged(it, account) }
+                    if (item.convId.isEmpty()) continue
                     com.kachat.app.util.KasiaCipher.hexBytes(item.convId)?.let { QuantumSafeChatKeyStore.remove(it) }
                     Log.i(TAG, "a setup never landed (${item.txId.take(12)}…): its chat key goes, the next text starts again")
                     continue

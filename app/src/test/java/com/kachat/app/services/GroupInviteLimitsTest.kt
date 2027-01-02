@@ -102,4 +102,18 @@ class GroupInviteLimitsTest {
         val trimmed = GroupInviteLimits.trim(listOf(old, declined, newer, newest), maxTotalChars = one * 2)
         assertEquals(listOf(declined, newer, newest), trimmed)
     }
+
+    /** Strangers can't use up the room of people you know (iOS e0b9b90f, audit 2027-01-02 M3). */
+    @Test
+    fun `strangers' invites have limits of their own`() {
+        val knows = { address: String -> address.startsWith("friend") }
+        val strangers = (1..10).flatMap { s -> List(5) { "stranger$s" } }
+        assertTrue(GroupInviteLimits.canHold("new", strangers.dropLast(1), knows))
+        assertFalse("fifty strangers' in all", GroupInviteLimits.canHold("new", strangers, knows))
+        assertFalse("five from one", GroupInviteLimits.canHold("new", List(5) { "new" }, knows))
+        assertTrue(GroupInviteLimits.canHold("friend", strangers + List(49) { "friend" }, knows))
+        assertFalse(GroupInviteLimits.canHold("friend", List(50) { "friend" }, knows))
+        assertFalse(GroupInviteLimits.canHold("friend", List(200) { "friend$it" }, knows))
+        assertTrue("friends' don't count against strangers", GroupInviteLimits.canHold("new", List(100) { "friend$it" }, knows))
+    }
 }

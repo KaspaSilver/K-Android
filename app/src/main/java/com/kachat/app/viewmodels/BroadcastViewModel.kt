@@ -752,6 +752,7 @@ class BroadcastViewModel @Inject constructor(
         _indexerCheck.value = IndexerCheck.Checking
         indexerProbeJob = viewModelScope.launch {
             settings.setBroadcastIndexerOverride(channelName, trimmed)
+            broadcastRepository.roomIndexerChanged(channelName)
             com.kachat.app.ui.screens.IosToasts.show(
                 // translated (iOS audit 2026-11-24 #38)
                 if (trimmed.isEmpty()) appContext.getString(com.kachat.app.R.string.c54_room_follows_app_indexer)
@@ -1210,6 +1211,21 @@ class BroadcastViewModel @Inject constructor(
     private val _sendBroadcastState = MutableStateFlow(SendBroadcastUiState())
     val sendBroadcastState: StateFlow<SendBroadcastUiState> = _sendBroadcastState.asStateFlow()
 
+    /** What a text goes out as: a reply in the shared reply envelope (iOS e0b9b90f `roomPayload`). */
+    private fun roomPayload(content: String, reply: BroadcastMessageEntity?): String {
+        if (reply == null) return content
+        // The quote iOS builds (`MessageReplyCodec.previewText`): a reply's own text, and a
+        // photo, file, chess move or reaction by name - never its raw JSON.
+        val preview = replyPreviewText(reply.content)
+        return MessageReply.encode(replyToId = reply.id, replyToSender = reply.senderAddress, replyToPreview = preview, text = content)
+    }
+
+    /**
+     * The indexer takes room messages of up to 25,000 characters, a reply counted with its quote (a voice note has a limit of
+     * its own): longer, it read Sent, cost its fee and was gone minutes later (iOS e0b9b90f `fitsRoom`, audit 2027-01-02 L21).
+     */
+    fun fitsRoom(text: String): Boolean = BroadcastRepository.fitsRoom(roomPayload(text, _replyingTo.value))
+
     /** [isVoice]: a recorded voice note is never dropped because a text send is still going out
      *  (iOS doesn't block it on `isSending`); the send engine queues the two. [failurePrefix]
      *  starts the toast a failure shows (iOS: "Failed to send" / "Failed to send voice message"). */
@@ -1229,14 +1245,7 @@ class BroadcastViewModel @Inject constructor(
         // text (iOS sends voice without `feeOverride`); it goes at its own speed.
         val feeRate = if (isVoice) FeeSpeed.rate(feeScale) else (_feeRateOverride.value ?: FeeSpeed.rate(feeScale))
         if (!isVoice) _feeRateOverride.value = null
-        val payload = if (reply != null) {
-            // The quote iOS builds (`MessageReplyCodec.previewText`): a reply's own text, and a
-            // photo, file, chess move or reaction by name - never its raw JSON.
-            val preview = replyPreviewText(reply.content)
-            MessageReply.encode(replyToId = reply.id, replyToSender = reply.senderAddress, replyToPreview = preview, text = content)
-        } else {
-            content
-        }
+        val payload = roomPayload(content, reply)
         // The reply ends with the tap that sends it: the message carries its quote from here, a failed one's Retry
         // included, and reply mode doesn't wait over the room for the network (iOS 0cfb9cd4).
         _replyingTo.value = null

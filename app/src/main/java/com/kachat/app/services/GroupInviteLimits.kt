@@ -39,6 +39,22 @@ internal object GroupInviteLimits {
     fun keptRoots(roots: List<GroupCipher.GroupRootPayload>): List<GroupCipher.GroupRootPayload> =
         roots.filter { rootFits(it) }.sortedBy { it.epoch }.takeLast(MAX_ROOTS_PER_INVITE)
 
+    /** Invites one person you know may have waiting, and strangers' all together. */
+    const val MAX_WAITING = 50
+    const val MAX_WAITING_PER_STRANGER = 5
+
+    /**
+     * Whether an invite from [admin] has room beside those [waiting] (each one's admin, answered ones left out). Anyone can
+     * name you in a root for the price of a transaction, and each one waits in Message Requests until it's answered:
+     * strangers have limits, and can't use up the room of people you [isKnown] (iOS e0b9b90f `canHoldInvite`, audit
+     * 2027-01-02 M3).
+     */
+    fun canHold(admin: String, waiting: List<String>, isKnown: (String) -> Boolean): Boolean {
+        val theirs = waiting.count { it == admin }
+        if (isKnown(admin)) return theirs < MAX_WAITING && waiting.size < 4 * MAX_WAITING
+        return theirs < MAX_WAITING_PER_STRANGER && waiting.count { !isKnown(it) } < MAX_WAITING
+    }
+
     /** About how many characters [root] takes stored (its strings plus a fixed overhead). */
     fun estimatedChars(root: GroupCipher.GroupRootPayload): Int =
         200 + root.groupId.length + root.groupRootEpoch.length + root.blindingKey.length +

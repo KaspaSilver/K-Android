@@ -19,6 +19,7 @@ import com.kachat.app.services.kachatnames.KachatNamesService
 import com.kachat.app.util.AccountKey
 import com.kachat.app.util.KaspaTransactionId
 import com.kachat.app.util.StartupSafety
+import com.kachat.app.util.newestBlockTime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -382,10 +383,12 @@ class GiftRequestManager @Inject constructor(
     /** The pot's coins, then any request not read yet. [force] reads again within the half minute. */
     /** [scansGifts]: a forced read also looks for gifts at once; the Referral Link screen's beat reads the pot without it, so
      *  the 10-minute rule for people's histories holds (iOS 7d3fc478, audit 2026-12-08-3 L20). */
-    suspend fun refresh(force: Boolean = false, scansGifts: Boolean = true): Unit =
-        withContext(Dispatchers.Default) { refreshNow(force, scansGifts) }
+    /** [lookingBack]: how long before where it was read to (ms) it reads again. A request listed late, dated before that, was
+     *  never asked for (iOS e0b9b90f, audit 2027-01-02). */
+    suspend fun refresh(force: Boolean = false, scansGifts: Boolean = true, lookingBack: Long = LATE_BLOCKS_MS): Unit =
+        withContext(Dispatchers.Default) { refreshNow(force, scansGifts, lookingBack) }
 
-    private suspend fun refreshNow(force: Boolean, scansGifts: Boolean = true) {
+    private suspend fun refreshNow(force: Boolean, scansGifts: Boolean = true, lookingBack: Long = LATE_BLOCKS_MS) {
         val owner = load() ?: return
         confirmQuantumSafe(owner)
         if (!isStill(owner)) return
@@ -410,7 +413,7 @@ class GiftRequestManager @Inject constructor(
         try {
             readPot(owner, pot, address)
             // both pots' histories: a request to either is one (version 1's from K before 5.6, K Desktop, older K Android)
-            readRequests(owner, address, force && scansGifts, otherAddress = pot.other.address)
+            readRequests(owner, address, force && scansGifts, otherAddress = pot.other.address, lookingBack = lookingBack)
         } finally {
             synchronized(lock) {
                 if (refreshingFor == owner) {
@@ -473,12 +476,14 @@ class GiftRequestManager @Inject constructor(
         if (daa != null && isStill(owner) && coins.none { it.utxoEntry.fromRest }) keepCoins(worth, daa, owner, pot)
     }
 
-    private suspend fun readRequests(owner: String, address: String, force: Boolean = false, otherAddress: String? = null) {
+    private suspend fun readRequests(
+        owner: String, address: String, force: Boolean = false, otherAddress: String? = null, lookingBack: Long = LATE_BLOCKS_MS,
+    ) {
         // only what's newer than the newest request known (with room for late blocks), after the first read (audit
         // 2026-12-05-2 M6: never the whole history again each time)
         // and from how far it was read before, so a pot with no request stored isn't read whole each time (iOS bf7867f7,
         // audit 2026-12-07 L8)
-        val stop = readFrom(_requests.value.maxOfOrNull { it.at }, synchronized(lock) { readThrough })
+        val stop = readFrom(_requests.value.maxOfOrNull { it.at }, synchronized(lock) { readThrough }, lookingBack)
         // null: a page couldn't be read (iOS `history.complete` false)
         // up to 5,000 back: a spammed pot takes about 720 asks a day, so a week away reads in full (iOS 7d3fc478, audit
         // 2026-12-08-3 M10: 1,000 lost every request older than the newest thousand); a read that stops there is logged
@@ -500,7 +505,7 @@ class GiftRequestManager @Inject constructor(
         if (history != null) {
             ifStill(owner) {
                 lastRefresh = System.currentTimeMillis()
-                val latest = history.mapNotNull { it.blockTime }.maxOrNull()
+                val latest = history.mapNotNull { it.blockTime }.newestBlockTime()
                 if (latest != null && latest > (readThrough ?: 0L)) readThrough = latest
                 Unit
             }
@@ -1238,10 +1243,13 @@ class GiftRequestManager @Inject constructor(
          *  newest request known; 0 for the whole of it (iOS bf7867f7, audit 2026-12-07 L8). The block time actually read wins
          *  over a request's date: one dated by this phone's clock (a spend not in a block yet) could sit ahead of the chain
          *  and skip requests (iOS 7d3fc478 `readThrough ?? newest`, audit 2026-12-07-3 L3). */
-        internal fun readFrom(newestRequest: Long?, readThrough: Long?): Long {
+        internal fun readFrom(newestRequest: Long?, readThrough: Long?, lookingBack: Long = LATE_BLOCKS_MS): Long {
             val from = readThrough ?: newestRequest ?: return 0L
-            return if (from > 900_000L) from - 900_000L else 0L
+            return (from - maxOf(lookingBack, LATE_BLOCKS_MS)).coerceAtLeast(0L)
         }
+
+        /** Room for blocks the REST API lists late. */
+        internal const val LATE_BLOCKS_MS = 900_000L
 
         fun giftedSompi(requests: List<Request>): Long = requests.fold(0L) { sum, request ->
             val answer = request.answer

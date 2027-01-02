@@ -59,6 +59,9 @@ class GiftAudits7d3fB734Test {
         assertEquals(1_100_000L, GiftRequestManager.readFrom(3_000_000L, 2_000_000L))
         assertEquals(2_100_000L, GiftRequestManager.readFrom(3_000_000L, null))
         assertEquals(0L, GiftRequestManager.readFrom(null, null))
+        // looking back goes further, never less far (iOS e0b9b90f, audit 2027-01-02)
+        assertEquals(500_000L, GiftRequestManager.readFrom(null, 2_000_000L, lookingBack = 1_500_000L))
+        assertEquals(1_100_000L, GiftRequestManager.readFrom(null, 2_000_000L, lookingBack = 1L))
     }
 
     @Test

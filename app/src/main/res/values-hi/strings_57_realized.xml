@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">वास्तविक लाभ/हानि</string>
+    <string name="s57_sold_for">बिक्री राशि</string>
+    <string name="s57_cost">लागत</string>
+    <string name="s57_sells">बिक्री</string>
+    <string name="s57_no_past_sells">पिछले सालों में कोई बिक्री नहीं।</string>
+    <string name="s57_fifo_note">हर बिक्री पहले आपकी सबसे पुरानी खरीद से मिलाई जाती है (FIFO)। स्थानांतरण और नेटवर्क शुल्क नहीं गिने जाते।</string>
+</resources>

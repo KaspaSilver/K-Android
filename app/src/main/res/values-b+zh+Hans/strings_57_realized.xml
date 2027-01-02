@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">已实现盈亏</string>
+    <string name="s57_sold_for">卖出金额</string>
+    <string name="s57_cost">成本</string>
+    <string name="s57_sells">卖出笔数</string>
+    <string name="s57_no_past_sells">往年没有卖出。</string>
+    <string name="s57_fifo_note">每笔卖出优先匹配最早的买入（FIFO）。转移和网络手续费不计入。</string>
+</resources>

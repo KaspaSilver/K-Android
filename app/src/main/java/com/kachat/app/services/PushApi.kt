@@ -102,6 +102,13 @@ data class PushRegistrationRequest(
      * kachat-indexer docs/VAULT_SPENT_PUSH.md). K also checks every time it opens.
      */
     @SerializedName("vault_addresses") val vaultAddresses: List<String> = emptyList(),
+    /**
+     * People this account blocked: the service sends no message, payment or group invite of theirs (iOS e0b9b90f,
+     * kachat-indexer docs/SILENT_SENDERS.md). Each of the two replaces the stored one.
+     */
+    @SerializedName("blocked_senders") val blockedSenders: List<String> = emptyList(),
+    /** People whose messages ring nothing here; their payments and group invites still come. */
+    @SerializedName("silent_senders") val silentSenders: List<String> = emptyList(),
     @SerializedName("auth") val auth: PushAuthRequest? = null,
 )
 

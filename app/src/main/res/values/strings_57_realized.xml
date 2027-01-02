@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">Realized P&amp;L</string>
+    <string name="s57_sold_for">Sold For</string>
+    <string name="s57_cost">Cost</string>
+    <string name="s57_sells">Sells</string>
+    <string name="s57_no_past_sells">No sells in past years.</string>
+    <string name="s57_fifo_note">Each sell is matched with your oldest buys first (FIFO). Transfers and network fees aren\'t counted.</string>
+</resources>

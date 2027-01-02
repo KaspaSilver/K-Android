@@ -797,8 +797,24 @@ class ChatViewModel @Inject constructor(
                 }
             }
             launch { runCatching { walletService.refreshBalance() } }
+            // and who wrote for the first time, or whose chat was deleted, without holding the wheel (iOS e0b9b90f)
+            launch { fetch.join(); runCatching { chatRepository.lookForRequests(everything = false) } }
             kotlinx.coroutines.withTimeoutOrNull(REFRESH_SPINNER_CAP_MS) { fetch.join() }
             _isRefreshing.value = false
+        }
+    }
+
+    private val _isRefreshingRequests = MutableStateFlow(false)
+    val isRefreshingRequests: StateFlow<Boolean> = _isRefreshingRequests.asStateFlow()
+
+    /** Pull-to-refresh on Message & Gift Requests: everything that can put someone there (iOS e0b9b90f `lookForRequests`). */
+    fun refreshRequests() {
+        if (_isRefreshingRequests.value) return
+        viewModelScope.launch {
+            _isRefreshingRequests.value = true
+            val look = launch { runCatching { chatRepository.lookForRequests(everything = true) } }
+            kotlinx.coroutines.withTimeoutOrNull(REFRESH_SPINNER_CAP_MS) { look.join() }
+            _isRefreshingRequests.value = false
         }
     }
 

@@ -233,7 +233,7 @@ class PortfolioImportAmountsTest {
         assertEquals(110.0, back.holdingsKas, 1e-9)
         assertEquals(15.0, back.totalInvested, 1e-9)
         // a later sale is matched against the cost that stayed
-        val pl = PortfolioViewModel.computeRealizedPL(listOf(bought, out, at(4, "sell", 60, 12.0)), 1970, java.util.TimeZone.getTimeZone("UTC"))
+        val pl = PortfolioViewModel.computeRealizedPLByYear(listOf(bought, out, at(4, "sell", 60, 12.0)), 1970, "USD", java.util.TimeZone.getTimeZone("UTC")).single()
         assertEquals(6.0, pl.costBasis, 1e-9)
         assertEquals(1, pl.sellCount)
         assertEquals(0.0, pl.uncoveredKas, 1e-9)

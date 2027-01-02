@@ -22,6 +22,14 @@ internal object DeletionMark {
         else -> Answer.LIFT_AND_FILE
     }
 
+    /** [row] of somebody just unblocked, its floor moved up to now, or null when it's past that or lifted: what they wrote
+     *  while they were blocked stays out (iOS e0b9b90f `startHearingFromNow`, audit 2027-01-02). */
+    fun hearingFromNow(row: DeletedContactEntity, nowMs: Long): DeletedContactEntity? {
+        val floor = nowMs - STARTING_NOW_MARGIN_MS
+        if (row.lifted || floor <= row.deletedAt) return null
+        return row.copy(deletedAt = floor, deletedAtTxIds = "")
+    }
+
     /** [row] with its mark off, or null when it's off already. [startingNow] (a bot added back) moves the floor up to now:
      *  what came while it was deleted stays out too. */
     fun lifted(row: DeletedContactEntity, startingNow: Boolean, nowMs: Long): DeletedContactEntity? {

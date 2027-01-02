@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">L/R terealisasi</string>
+    <string name="s57_sold_for">Terjual Seharga</string>
+    <string name="s57_cost">Biaya</string>
+    <string name="s57_sells">Penjualan</string>
+    <string name="s57_no_past_sells">Tidak ada penjualan di tahun-tahun lalu.</string>
+    <string name="s57_fifo_note">Setiap penjualan dicocokkan dengan pembelian tertuamu lebih dulu (FIFO). Transfer dan biaya jaringan tidak dihitung.</string>
+</resources>

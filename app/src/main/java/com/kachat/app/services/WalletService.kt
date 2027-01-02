@@ -965,7 +965,11 @@ class WalletService @Inject constructor(
         }
         // The one tagged first message is out - recorded only after the submit, so a failed send
         // does not use the tag up. Into the account that sent it, even after a switch (iOS 7d3fc478, audit 2026-12-08-3 L8).
-        if (inboxTag != null) chatRepository.noteInboxTagged(toContactId, wallet = me)
+        if (inboxTag != null) {
+            chatRepository.noteInboxTagged(toContactId, wallet = me)
+            // followed: one that never lands is tagged again (iOS e0b9b90f, audit 2027-01-02 L7)
+            quantumSafeKeysLazy.get().firstMessageSent(toContactId, txId, walletEngine.lastSpentInputs(txId), me)
+        }
         return SendResult(txId, payloadBytes.toHexString())
     }
 

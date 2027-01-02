@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">실현 손익</string>
+    <string name="s57_sold_for">매도 금액</string>
+    <string name="s57_cost">원가</string>
+    <string name="s57_sells">매도 건수</string>
+    <string name="s57_no_past_sells">지난 연도에는 매도가 없습니다.</string>
+    <string name="s57_fifo_note">각 매도는 가장 오래된 매수부터 대응됩니다(FIFO). 이동과 네트워크 수수료는 포함되지 않습니다.</string>
+</resources>

@@ -431,7 +431,8 @@ fun PortfolioScreen(
                         // Realized P&L for the year and the network fees paid (iOS 61eff0f).
                         RealizedPLCard(
                             pl = realizedPL,
-                            currencyCode = currencyCode
+                            currencyCode = currencyCode,
+                            onClick = { navController.navigate(PortfolioRoutes.REALIZED_PL) },
                         )
                         FeesSpentCard(
                             fees = feeSummary,
@@ -3085,46 +3086,68 @@ private fun asciiNumberChar(c: Char): Char {
 
 /**
  * This calendar year's realized profit or loss in the active portfolio: this year's sells against
- * the cost of the KAS they sold, oldest buys first (FIFO - [PortfolioViewModel.computeRealizedPL]).
- * iOS 61eff0f `realizedPLCard`.
+ * the cost of the KAS they sold, oldest buys first (FIFO - [PortfolioViewModel.computeRealizedPLByYear]).
+ * iOS 61eff0f `realizedPLCard`. A tap opens every year's ([RealizedPLHistoryScreen], iOS e0b9b90f).
  */
 @Composable
-private fun RealizedPLCard(pl: com.kachat.app.models.RealizedPL, currencyCode: String) {
+private fun RealizedPLCard(pl: com.kachat.app.models.RealizedPL, currencyCode: String, onClick: () -> Unit) {
     val colors = LocalAppColors.current
-    val hidden = LocalPortfolioValuesHidden.current
-    val notes = buildList {
-        if (pl.sellCount == 0) {
-            add(stringResource(R.string.portfolio_no_sells_this_year))
-        } else {
-            add(stringResource(R.string.portfolio_sells_fifo, pl.sellCount))
-            if (pl.uncoveredKas > 0) {
-                add(stringResource(R.string.portfolio_sold_uncovered, kas(pl.uncoveredKas, grouped = true)))
-            }
-        }
-        if (pl.pendingPriceCount > 0) add(stringResource(R.string.portfolio_prices_loading))
-        // Buys or sells in another currency can't be netted against this one (iOS e0ecf6ec).
-        if (pl.fiatCurrencyMismatch && pl.sellCount > 0) add(stringResource(R.string.portfolio_entries_other_currency))
-    }
-    val mixed = pl.fiatCurrencyMismatch && pl.sellCount > 0
-    val valueText = when {
-        hidden -> MASKED_AMOUNT
-        mixed -> "—"
-        else -> formatPortfolioSignedFiat(pl.amount, currencyCode)
-    }
-    val shown = portfolioDisplayed(pl.amount, currencyCode)
-    val valueColor = when {
-        hidden || mixed || pl.sellCount == 0 || shown == 0.0 -> colors.textPrimary
-        shown > 0 -> colors.success
-        else -> colors.danger
-    }
-    PortfolioInfoCard(icon = com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val notes = listOf(
+        if (pl.sellCount == 0) stringResource(R.string.portfolio_no_sells_this_year)
+        else stringResource(R.string.portfolio_sells_fifo, pl.sellCount)
+    ) + realizedPLCaveats(pl)
+    PortfolioInfoCard(
+        icon = com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal,
+        onClick = {
+            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+            onClick()
+        },
+    ) {
         Text(
             stringResource(R.string.portfolio_realized_pl_year, pl.year.toString()),
             color = colors.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp
         )
-        Text(valueText, color = valueColor, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
+        Text(realizedPLAmount(pl, currencyCode), color = realizedPLColor(pl, currencyCode), fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
         Text(notes.joinToString(" "), color = colors.textSecondary, fontSize = 12.sp)
     }
+}
+
+/** How a year's realized profit or loss reads, on its card and in the history (iOS e0b9b90f `RealizedPLText`). */
+@Composable
+internal fun realizedPLAmount(pl: com.kachat.app.models.RealizedPL, currencyCode: String): String = when {
+    LocalPortfolioValuesHidden.current -> MASKED_AMOUNT
+    pl.isMixed -> "—"
+    else -> formatPortfolioSignedFiat(pl.amount, currencyCode)
+}
+
+@Composable
+internal fun realizedPLMoney(value: Double, of: com.kachat.app.models.RealizedPL, currencyCode: String): String = when {
+    LocalPortfolioValuesHidden.current -> MASKED_AMOUNT
+    of.isMixed -> "—"
+    else -> formatPortfolioFiat(value, currencyCode)
+}
+
+@Composable
+internal fun realizedPLColor(pl: com.kachat.app.models.RealizedPL, currencyCode: String): Color {
+    val colors = LocalAppColors.current
+    val shown = portfolioDisplayed(pl.amount, currencyCode)
+    return when {
+        LocalPortfolioValuesHidden.current || pl.isMixed || pl.sellCount == 0 || shown == 0.0 -> colors.textPrimary
+        shown > 0 -> colors.success
+        else -> colors.danger
+    }
+}
+
+/** What keeps the figure from being the whole story. */
+@Composable
+internal fun realizedPLCaveats(pl: com.kachat.app.models.RealizedPL): List<String> = buildList {
+    if (pl.sellCount > 0 && pl.uncoveredKas > 0) {
+        add(stringResource(R.string.portfolio_sold_uncovered, kas(pl.uncoveredKas, grouped = true)))
+    }
+    if (pl.pendingPriceCount > 0) add(stringResource(R.string.portfolio_prices_loading))
+    // Buys or sells in another currency can't be netted against this one (iOS e0ecf6ec).
+    if (pl.isMixed) add(stringResource(R.string.portfolio_entries_other_currency))
 }
 
 /**
@@ -3172,11 +3195,17 @@ private fun formatFeeKas(value: Double): String {
  * and a VStack(spacing: 3) of lines, padded 14 on the 18pt glass card.
  */
 @Composable
-private fun PortfolioInfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun PortfolioInfoCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    /** What a tap opens: the card ends in a chevron. */
+    onClick: (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .iosGlass(18.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(14.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -3185,5 +3214,6 @@ private fun PortfolioInfoCard(icon: androidx.compose.ui.graphics.vector.ImageVec
             Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(26.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
+        if (onClick != null) Box(Modifier.padding(top = 4.dp)) { com.kachat.app.ui.screens.IosDisclosureChevron() }
     }
 }

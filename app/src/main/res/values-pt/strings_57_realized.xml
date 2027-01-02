@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">L/P realizado</string>
+    <string name="s57_sold_for">Vendido por</string>
+    <string name="s57_cost">Custo</string>
+    <string name="s57_sells">Vendas</string>
+    <string name="s57_no_past_sells">Nenhuma venda em anos anteriores.</string>
+    <string name="s57_fifo_note">Cada venda é associada primeiro às suas compras mais antigas (FIFO). Transferências e taxas de rede não contam.</string>
+</resources>

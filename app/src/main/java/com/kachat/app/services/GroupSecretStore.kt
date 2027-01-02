@@ -83,6 +83,15 @@ data class FormerGroupMember(
     val recordedAt: Long,
 )
 
+/** Somebody taken out of a group who hasn't been told yet (iOS e0b9b90f `OwedRemoval`, audit 2027-01-02 L13): admin only. */
+data class OwedRemoval(
+    val groupId: String,
+    val address: String,
+    val epoch: Long,
+    val quantumSafe: Boolean,
+    val at: Long,
+)
+
 /**
  * Keystore-backed encrypted storage for group secrets - mirrors [WalletManager]'s own
  * EncryptedSharedPreferences setup (AES256-GCM master key, AES256-SIV/GCM pref encryption), but
@@ -391,12 +400,54 @@ class GroupSecretStore @Inject constructor(
         return true
     }
 
+    // Who was taken out of a group and hasn't been told yet, the newest [MAX_OWED_REMOVALS] (iOS `kachat_group_removals_owed`).
+    private fun removalsOwedKey(walletAddress: String) = "group_removals_owed_$walletAddress"
+    private val removalsOwedType = object : TypeToken<List<OwedRemoval>>() {}.type
+
+    @Synchronized
+    fun loadOwedRemovals(walletAddress: String): List<OwedRemoval> {
+        val json = sharedPrefs.getString(removalsOwedKey(walletAddress), null) ?: return emptyList()
+        return try { gson.fromJson<List<OwedRemoval>>(json, removalsOwedType) ?: emptyList() } catch (e: Exception) { emptyList() }
+    }
+
+    @Synchronized
+    fun updateOwedRemovals(walletAddress: String, change: (List<OwedRemoval>) -> List<OwedRemoval>) {
+        val updated = change(loadOwedRemovals(walletAddress)).takeLast(MAX_OWED_REMOVALS)
+        if (updated.isEmpty()) sharedPrefs.edit().remove(removalsOwedKey(walletAddress)).apply()
+        else sharedPrefs.edit().putString(removalsOwedKey(walletAddress), gson.toJson(updated)).apply()
+    }
+
+    // Whose invites were passed over, the newest 200: too many were waiting, or they were blocked (iOS
+    // `kachat_group_invites_passed_over`, audit 2027-01-02 M3).
+    private fun passedOverKey(walletAddress: String) = "group_invites_passed_over_$walletAddress"
+    private val passedOverType = object : TypeToken<List<String>>() {}.type
+
+    @Synchronized
+    fun loadPassedOverInvites(walletAddress: String): List<String> {
+        val json = sharedPrefs.getString(passedOverKey(walletAddress), null) ?: return emptyList()
+        return try { gson.fromJson<List<String>>(json, passedOverType) ?: emptyList() } catch (e: Exception) { emptyList() }
+    }
+
+    @Synchronized
+    fun notePassedOverInvite(walletAddress: String, adminAddress: String) {
+        val passed = loadPassedOverInvites(walletAddress)
+        if (adminAddress in passed) return
+        sharedPrefs.edit().putString(passedOverKey(walletAddress), gson.toJson((passed + adminAddress).takeLast(MAX_PASSED_OVER_INVITES))).apply()
+    }
+
+    @Synchronized
+    fun clearPassedOverInvites(walletAddress: String) {
+        sharedPrefs.edit().remove(passedOverKey(walletAddress)).apply()
+    }
+
     /** Everything above, for wiping an account's group data. */
     @Synchronized
     fun clearInviteData(walletAddress: String) {
         sharedPrefs.edit()
             .remove(rootOwedKey(walletAddress))
             .remove(removalsKey(walletAddress))
+            .remove(removalsOwedKey(walletAddress))
+            .remove(passedOverKey(walletAddress))
             .remove(invitesKey(walletAddress))
             .remove(inviteAnswersKey(walletAddress))
             .remove(memberStatusesKey(walletAddress))
@@ -406,3 +457,6 @@ class GroupSecretStore @Inject constructor(
         memberStatusesCache.remove(walletAddress)
     }
 }
+
+private const val MAX_OWED_REMOVALS = 200
+private const val MAX_PASSED_OVER_INVITES = 200

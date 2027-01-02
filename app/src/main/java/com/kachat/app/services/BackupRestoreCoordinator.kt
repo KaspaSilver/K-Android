@@ -136,6 +136,8 @@ class BackupRestoreCoordinator @Inject constructor(
             throw e
         } catch (e: Exception) {
             _phase.value = Phase.Failure(UserFacingError.message(e, "Something went wrong. Please try again."))
+        } finally {
+            chatRepositoryLazy.get().endResync()
         }
     }
 

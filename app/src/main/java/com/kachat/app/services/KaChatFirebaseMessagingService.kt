@@ -902,8 +902,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                             // A payment: "<who> - Sent you 1.5 KAS" (iOS dcb329a).
                             text = if (type == "payment") paymentPushBody(data["amount"]) else body.ifEmpty { pushText(R.string.dm_notif_new_message) },
                             // The contact's own Notifications choice (Off, No Sound, Sound), as
-                            // for their messages (iOS NotificationService `effectiveMode`).
-                            notificationOverride = contactOverride(sender),
+                            // for their messages (iOS NotificationService `effectiveMode`). A payment from somebody K
+                            // doesn't know lands in your own chat, so that chat's switch decides (iOS e0b9b90f, audit
+                            // 2027-01-02 L25).
+                            notificationOverride = if (type == "payment" && ownAddress != null && !isKnownContact(sender)) contactOverride(ownAddress)
+                                else contactOverride(sender),
                             dedupeTxId = data["tx_id"]?.takeIf { it.isNotBlank() },
                             fromPush = true,
                             // with K open, its own banner: "Received 1.5 KAS" (iOS f4e704f4 `ReceivedBanner`)
@@ -1502,6 +1505,16 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        // What is never a message of its own (a reaction to one you deleted with their chat, a payment's notice) isn't a
+        // request, and doesn't use up their one ring (iOS e0b9b90f NotificationService, audit 2027-01-02). Edits, call
+        // signals and what isn't for this account went above.
+        if (plaintext != null && (MessageReaction.parseOrNull(plaintext) != null || com.kachat.app.util.PaymentPoolProtocol.parse(plaintext) != null) &&
+            !isAcceptedSender(sender)
+        ) {
+            data["tx_id"]?.takeIf { it.isNotBlank() }?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
+
         // Message Requests (NO_HANDSHAKE_MESSAGING.md §4): one "New message request" per new
         // sender, then nothing from them until accepted; nothing at all from a blocked address.
         if (applyMessageRequestRule(sender, data)) return
@@ -1664,6 +1677,17 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         return com.kachat.app.util.KaspaUnit.label(
             pushText(com.kachat.app.R.string.push_sent_you_kas, com.kachat.app.util.KaspaUnit.plain(sompi))
         )
+    }
+
+    private suspend fun isKnownContact(senderId: String): Boolean =
+        runCatching { chatRepository.getContact(senderId) }.getOrNull() != null
+
+    /** Somebody K has as a chat of yours: not a request, nor only looked at. Your own address always. */
+    private suspend fun isAcceptedSender(sender: String): Boolean {
+        val myAddress = runCatching { walletManager.getAddress() }.getOrNull() ?: return true
+        if (sender.equals(myAddress, ignoreCase = true)) return true
+        val contact = runCatching { chatRepository.getContact(sender) }.getOrNull() ?: return false
+        return !chatRepository.isMessageRequest(contact, myAddress) && chatRepository.isAcceptedChat(contact, myAddress)
     }
 
     private suspend fun contactOverride(senderId: String): ContactNotificationMode? {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">سود/زیان تحقق‌یافته</string>
+    <string name="s57_sold_for">مبلغ فروش</string>
+    <string name="s57_cost">هزینه خرید</string>
+    <string name="s57_sells">فروش‌ها</string>
+    <string name="s57_no_past_sells">در سال‌های گذشته فروشی نبوده است.</string>
+    <string name="s57_fifo_note">هر فروش ابتدا با قدیمی‌ترین خریدهای شما تطبیق داده می‌شود (FIFO). انتقال‌ها و کارمزدهای شبکه حساب نمی‌شوند.</string>
+</resources>

@@ -554,6 +554,11 @@ fun BroadcastChannelScreen(
             }
             broadcastViewModel.sendEdit(channelName, editing.id, messageText)
         } else {
+            // before the field is emptied: the words stay (iOS e0b9b90f, audit 2027-01-02 L21)
+            if (!broadcastViewModel.fitsRoom(messageText.trim())) {
+                IosToasts.show(com.kachat.app.util.tr(R.string.grcoreb4_message_too_long))
+                return@send
+            }
             // a speed with no current estimate (one waiting for a pause in typing, or none): Send waits for it, so the
             // question below is asked about the real fee, as 1:1's (iOS 7612c310, audit 2026-12-08-6 M2)
             if (!textFeeTyped && com.kachat.app.util.FeeSpeed.isFaster(feeSpeeds.textScale) && (isEstimatingFee || estimatedFee == null)) {

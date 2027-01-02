@@ -448,6 +448,7 @@ class KaChatApplication : Application(), Configuration.Provider {
                 // Android's notification switch as the background starts (the loops' gate).
                 owner.lifecycleScope.launch(Dispatchers.IO + logOnly) { pushState.get().refreshSystemNotifications() }
                 startupStep("address activity: background") { addressActivityNotifier.get().onAppBackground() }
+                startupStep("push registration: leaving") { pushRegistrationManager.get().sendWatchedChangesBeforeLeaving() }
                 // a bell save still waiting is written before Android may end the process
                 startupStep("bell: save") { globalNotificationCenter.get().flushPendingSave() }
                 startupStep("profile rescans: background") { contactProfileRescanner.get().stop() }

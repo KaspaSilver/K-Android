@@ -207,6 +207,10 @@ class BroadcastRepository @Inject constructor(
         database.broadcastDao().joinChannel(
             BroadcastChannelEntity(channelName = name, walletAddress = address)
         )
+        // unread from now on: joined again, it counted everything written while you were out (iOS e0b9b90f, audit 2027-01-02 L18)
+        if (!alreadyJoined && !FeaturedBroadcastChannels.isReservedRoom(name) && readState.currentWallet == address.lowercase()) {
+            readState.markRead(name, System.currentTimeMillis())
+        }
         if (com.kachat.app.services.publicchats.AutoAddedRooms.bellOnJoin(name, alreadyJoined, notify)) {
             setNotifyEnabled(name, true)
         }
@@ -239,6 +243,12 @@ class BroadcastRepository @Inject constructor(
         // A failed edit's text waits in memory for Retry, and what was fetched and applied is
         // forgotten, so a rejoin this session pages the room in again (iOS 369794e).
         _failedEdits.value = _failedEdits.value - channelName
+        forgetWhatWasRead(channelName)
+    }
+
+    /** The room is paged in from its newest message again (iOS e0b9b90f `forgetWhatWasRead`). Hidden people's rows are kept
+     *  and left out only when drawn, so nobody unhidden or unblocked needs this here as on iPhone. */
+    private fun forgetWhatWasRead(channelName: String) {
         deepBackfilledChannels.remove(channelName)
         deepBackfillResume.remove(channelName)
         deepBackfillFloor.remove(channelName)
@@ -247,6 +257,13 @@ class BroadcastRepository @Inject constructor(
         deepUnverifiedRetries.remove(channelName)
         failedBackfillResumes.remove(channelName)
         indexerCoveredUntil.remove(channelName)
+    }
+
+    /** A room follows another indexer now: what the last one had served says nothing about this one, and only its newest
+     *  messages showed (iOS e0b9b90f, audit 2027-01-02 L17). */
+    fun roomIndexerChanged(channelName: String) {
+        val channel = MessageProtocol.normalizeChannelName(channelName)
+        if (!FeaturedBroadcastChannels.isReservedRoom(channel)) forgetWhatWasRead(channel)
     }
 
     /** Joins a retired default room's replacement for an account that had the old one
@@ -730,6 +747,12 @@ class BroadcastRepository @Inject constructor(
         /** The most of one room the Chats search reads (iOS `maxSearchedPerRoom`). */
         private const val MAX_SEARCHED_PER_ROOM = 20_000
 
+        /** The most characters (code points, as the indexer counts) of one room message. */
+        const val MAX_ROOM_MESSAGE_CHARS = 25_000
+
+        /** Whether [payload] is short enough for the indexer to keep. */
+        fun fitsRoom(payload: String): Boolean = payload.codePointCount(0, payload.length) <= MAX_ROOM_MESSAGE_CHARS
+
         /** More rows than any indexer page is asked for: the rest of an answer is ignored (iOS
          *  `PublicChatIndexerClient.maxRowsPerPage`). */
         private const val MAX_INDEXER_ROWS_PER_PAGE = 500
@@ -879,6 +902,12 @@ class BroadcastRepository @Inject constructor(
             (watchedRooms + rows.map { it.channelName }.filter { it.isNotEmpty() }).toSortedSet()
                 .associateWith { hiddenAddressesIn(it, rows).sorted() }
                 .filterValues { it.isNotEmpty() }
+                // a mention skips whoever is hidden in any room: with no bell on and nobody hidden in one, whom you blocked
+                // wasn't sent at all (iOS e0b9b90f, audit 2027-01-02 L22)
+                .ifEmpty {
+                    val everywhere = rows.filter { it.channelName.isEmpty() }.map { it.senderAddress }.distinct().sorted()
+                    if (everywhere.isEmpty()) emptyMap() else mapOf("kaspa" to everywhere)
+                }
 
         /** A message row, not a reaction or an edit (both are rows of the same table). A cheap
          *  substring check first: the type marker has to be there for either to parse, and most
@@ -2032,6 +2061,7 @@ class BroadcastRepository @Inject constructor(
         val oldest = page.mapNotNull { it.blockTime }.minOrNull() ?: return
         val now = System.currentTimeMillis()
         val span = IndexerAbsence.span(oldest, before, now) ?: return
+        val newestServed = page.mapNotNull { it.blockTime }.maxOrNull() ?: oldest
         val onPage = page.mapNotNull { it.txId?.lowercase() }.toSet()
         retimeOwnSendsSeenOnPage(page, channel, turn)
         val held = database.broadcastDao().deliveredInSpan(channel, networkSenderPattern(), span.first, span.last)
@@ -2039,6 +2069,7 @@ class BroadcastRepository @Inject constructor(
         val considered = held
             .filter {
                 PushBannerFetch.isTxIdShaped(it.id) &&
+                    !IndexerAbsence.mayNotBeThereYet(it.blockTimestamp, before, newestServed, now) &&
                     IndexerAbsence.considers(
                         isLocalAccountAddress(it.senderAddress),
                         // an own send's grace runs from when it went out (audit 2026-12-07 L2)
@@ -2054,6 +2085,8 @@ class BroadcastRepository @Inject constructor(
         if (gone.isEmpty()) return
         if (!removeMessages(channel, gone) || !isCurrentWallet(turn)) return
         absenceStrikes.forget(channel, gone)
+        // a removed @mention leaves the bell and the notifications too, as a deleted one does (iOS e0b9b90f, audit 2027-01-02 M11)
+        roomMentionBell.get().forgetNotices(gone)
         android.util.Log.i("BroadcastRepository", "#$channel: ${gone.size} message(s) no longer on the indexer, removed here too")
     }
 
@@ -2962,8 +2995,11 @@ class BroadcastRepository @Inject constructor(
         // Pending again and worked on by this run, so the settle must not touch it (iOS e5a9b11).
         pendingSendsThisRun.add(message.id)
         if (database.broadcastDao().claimFailedForRetry(message.id) == 0) return
+        // it goes out now, so it's now's: it stayed at the place of its first try (iOS e0b9b90f, audit 2027-01-02 L20)
+        val goesOutAt = if (FeaturedBroadcastChannels.isReservedRoom(message.channelName)) message.blockTimestamp else System.currentTimeMillis()
+        if (goesOutAt != message.blockTimestamp) database.broadcastDao().updateBlockTime(message.id, goesOutAt)
         try {
-            sendPendingRow(message.copy(deliveryStatus = "pending"), keepTime = false, deferNoCoin = deferNoCoinRetry)
+            sendPendingRow(message.copy(deliveryStatus = "pending", blockTimestamp = goesOutAt), keepTime = false, deferNoCoin = deferNoCoinRetry)
         } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
             // May have landed: "Not confirmed" with no Retry (iOS 33095ac). Passed on so a room
             // message can say so; a reaction's retry says nothing, as iOS's `try?` does.
@@ -3090,6 +3126,20 @@ class BroadcastRepository @Inject constructor(
             pendingSendsThisRun.add(part.id)
             // Only once: a second tap before the list re-emits would send it twice.
             if (dao.claimFailedForRetry(part.id) > 0) claimed.add(part.copy(deliveryStatus = "pending"))
+        }
+        // now's, as a text tried again, unless other parts of it are in the room already (iOS e0b9b90f, audit 2027-01-02 L20)
+        claimed.firstOrNull()?.let { first ->
+            val note = com.kachat.app.util.BroadcastVoiceParts.noteKey(first)
+            val isPartlySent = FeaturedBroadcastChannels.isReservedRoom(first.channelName) || note == null ||
+                dao.getLatestMessagesForChannel(first.channelName, networkSenderPattern(), emptyList(), ROOM_WINDOW_SIZE).first()
+                    .any { it.deliveryStatus == "sent" && com.kachat.app.util.BroadcastVoiceParts.noteKey(it) == note }
+            if (!isPartlySent) {
+                val now = System.currentTimeMillis()
+                for (offset in claimed.indices) {
+                    claimed[offset] = claimed[offset].copy(blockTimestamp = now + offset)
+                    dao.updateBlockTime(claimed[offset].id, now + offset)
+                }
+            }
         }
         for ((offset, part) in claimed.withIndex()) {
             // Sending stops between parts on log out or an account switch (iOS 369794e).

@@ -162,7 +162,7 @@ private val walletPushedRoutes = setOf(
     com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS,
     // Covenants, a Wallet square again (iOS 63daa3ed); its own pages are [covenantsPushedRoutes]
     com.kachat.app.ui.screens.WalletRoutes.COVENANTS,
-    PortfolioRoutes.PRICE_CHART, PortfolioRoutes.VALUE_CHART,
+    PortfolioRoutes.PRICE_CHART, PortfolioRoutes.VALUE_CHART, PortfolioRoutes.REALIZED_PL,
     "manage_addresses", "identity_address_detail?sends={sends}", SPENDING_ADDRESS_DETAIL_ROUTE, "kns_domains",
 )
 
@@ -2230,6 +2230,12 @@ fun MainShell(
                 val portfolioVm = sharedPortfolioViewModel(navController)
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     PortfolioValueChartScreen(navController, portfolioVm)
+                }
+            }
+            whitePage(PortfolioRoutes.REALIZED_PL) {
+                val portfolioVm = sharedPortfolioViewModel(navController)
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.portfolio.RealizedPLHistoryScreen(navController, portfolioVm)
                 }
             }
             // Contacts, pushed from Chats' top left with the dock kept (iOS a512e744, owner 2026-12-02; a

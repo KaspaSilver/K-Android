@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">Gerçekleşen K/Z</string>
+    <string name="s57_sold_for">Satış Tutarı</string>
+    <string name="s57_cost">Maliyet</string>
+    <string name="s57_sells">Satışlar</string>
+    <string name="s57_no_past_sells">Geçmiş yıllarda satış yok.</string>
+    <string name="s57_fifo_note">Her satış önce en eski alımlarınla eşleştirilir (FIFO). Aktarımlar ve ağ ücretleri sayılmaz.</string>
+</resources>

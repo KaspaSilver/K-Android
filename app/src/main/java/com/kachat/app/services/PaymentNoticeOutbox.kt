@@ -145,6 +145,37 @@ class PaymentNoticeOutbox @Inject constructor(
         scheduleUnsentNoticeRetry()
     }
 
+    /** Notices on their way now ("owner|txid"): the timer and the balance watch leave them alone. */
+    private val onTheirWay = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun wayKey(owner: String, txId: String) = "${owner.trim().lowercase()}|${txId.lowercase()}"
+
+    /**
+     * Sends [notice] with [send], kept from before it goes until it's sent: K closed meanwhile, it never went, and the payee
+     * never learned whose payment it was (iOS e0b9b90f, audit 2027-01-02). One that fails stays for later. [dropsUnknown]: one
+     * that may have landed goes, so it's never sent twice (audit 2026-11-25 P6).
+     */
+    suspend fun sendKeeping(notice: UnsentPaymentNotice, owner: String, dropsUnknown: Boolean = true, send: suspend () -> Unit) {
+        val way = wayKey(owner, notice.txId)
+        onTheirWay += way
+        try {
+            keep(notice, owner = owner)
+            send()
+            drop(notice.txId, owner)
+            Log.i(TAG, "Sent a payment notice for ${notice.txId.take(12)}")
+        } catch (e: SendOutcomeUnknownException) {
+            if (dropsUnknown) drop(notice.txId, owner)
+            Log.w(TAG, "Payment notice ${notice.txId.take(12)} not confirmed")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // usually an empty chatting address: sent once it has KAS (IOS-086)
+            Log.w(TAG, "Payment notice ${notice.txId.take(12)} not sent, kept for later: ${e.message}")
+        } finally {
+            onTheirWay -= way
+        }
+    }
+
     /**
      * Sends the notices that failed for want of KAS on the chatting address - called when its
      * balance turns positive. One at a time; any that still fails stays for next time, and so
@@ -168,6 +199,7 @@ class PaymentNoticeOutbox @Inject constructor(
             for (notice in pending) {
                 // a switch mid-run: what was sent so far still leaves the list below
                 if (currentKey() != key) break
+                if (wayKey(owner, notice.txId) in onTheirWay) continue
                 // a contact not loaded yet keeps its notice for a later try
                 if (chatRepository.getContact(notice.contactAddress, walletAddress = owner) == null) continue
                 try {

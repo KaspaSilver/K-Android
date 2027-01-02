@@ -17,6 +17,9 @@ import com.kachat.app.viewmodels.WalletViewModel
 object PortfolioRoutes {
     const val PRICE_CHART = "portfolio_price_chart"
     const val VALUE_CHART = "portfolio_value_chart"
+
+    /** Every year's realized profit or loss, from the Realized P&L card (iOS e0b9b90f). */
+    const val REALIZED_PL = "portfolio_realized_pl"
 }
 
 /**

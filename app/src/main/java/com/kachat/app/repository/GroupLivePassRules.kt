@@ -145,11 +145,66 @@ internal fun sweepGroupCatchUpTurnCame(lastCatchUpAt: Long?, intervalMs: Long, n
  * Whether the backstop's catch-up has anything to add now (iOS 1c54aa68 `sweepGroupCatchUpIsDue`, audit 2026-12-10
  * M9): not while the all-groups live pass completed within [intervalMs], nor, with push covering every group, within
  * the live pass's 5-minute safety net of the last catch-up. Only a catch-up that runs moves [lastCatchUpAt].
+ * One that couldn't read everything ([failuresInARow] > 0) runs again whatever the live pass says, which only reads what's
+ * new: a minute on, then twice as long each time it fails again, a quarter of an hour at most (iOS e0b9b90f, audit 2027-01-02 M6).
  */
 internal fun sweepGroupCatchUpIsDue(
     lastCompletedLivePassAt: Long?, lastCatchUpAt: Long?, intervalMs: Long, pushCoversGroups: Boolean, nowMs: Long,
+    failuresInARow: Int = 0,
 ): Boolean {
+    if (failuresInARow > 0) return lastCatchUpAt == null || nowMs - lastCatchUpAt >= incompleteCatchUpRetryMs(failuresInARow) - 2_000L
     if (lastCompletedLivePassAt != null && nowMs - lastCompletedLivePassAt < intervalMs) return false
     if (pushCoversGroups && lastCatchUpAt != null && nowMs - lastCatchUpAt < 5 * 60_000L - 5_000L) return false
     return true
 }
+
+/** How long after a catch-up that couldn't read everything the next one runs (iOS e0b9b90f, audit 2027-01-02 M6). */
+internal fun incompleteCatchUpRetryMs(failuresInARow: Int): Long =
+    minOf(900_000L, 60_000L shl (failuresInARow.coerceIn(1, 5) - 1))
+
+/**
+ * Whether the last group catch-up read everything, and how many in a row didn't: a request failed, or the indexer was down (iOS
+ * e0b9b90f `catchUpIncomplete`, `catchUpFailures`, audit 2027-01-02 M6). Each account's own.
+ */
+internal class GroupCatchUpFailures {
+    private var wallet: String? = null
+    private var incomplete = false
+    private var failures = 0
+
+    @Synchronized
+    fun begin(wallet: String) {
+        forWallet(wallet)
+        incomplete = false
+    }
+
+    @Synchronized
+    fun failed(wallet: String) {
+        forWallet(wallet)
+        if (!incomplete) failures += 1
+        incomplete = true
+    }
+
+    @Synchronized
+    fun finished(wallet: String) {
+        if (this.wallet == wallet && !incomplete) failures = 0
+    }
+
+    /** 0 when the last one read it all, or there was none for [wallet]. */
+    @Synchronized
+    fun inARow(wallet: String?): Int = if (incomplete && wallet != null && this.wallet == wallet) failures else 0
+
+    private fun forWallet(wallet: String) {
+        if (this.wallet == wallet) return
+        this.wallet = wallet
+        incomplete = false
+        failures = 0
+    }
+}
+
+/** What to do about somebody taken out of a group and not told yet ([OwedRemovalStep]), before anything is sent. */
+internal enum class OwedRemovalStep { SEND, SETTLED }
+
+/** [isBackOrNotOurs]: back in the group, or a group this account doesn't run: nobody to tell. Tried for a week (iOS e0b9b90f
+ *  `sendOwedRemovals`, audit 2027-01-02 L13). */
+internal fun owedRemovalStep(isBackOrNotOurs: Boolean, at: Long, nowMs: Long): OwedRemovalStep =
+    if (isBackOrNotOurs || nowMs - at > 7L * 24 * 60 * 60_000L) OwedRemovalStep.SETTLED else OwedRemovalStep.SEND

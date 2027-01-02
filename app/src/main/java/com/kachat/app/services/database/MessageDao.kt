@@ -510,6 +510,10 @@ interface MessageDao {
     @Query("SELECT MAX(blockTimestamp) FROM messages WHERE contactId = :contactId AND walletAddress = :walletAddress")
     suspend fun getMaxBlockTimestampForContact(contactId: String, walletAddress: String): Long?
 
+    /** [getMaxBlockTimestampForContact], leaving out any dated after [upTo] (a day ahead of this phone's clock). */
+    @Query("SELECT MAX(blockTimestamp) FROM messages WHERE contactId = :contactId AND walletAddress = :walletAddress AND blockTimestamp <= :upTo")
+    suspend fun getMaxBlockTimestampUpTo(contactId: String, walletAddress: String, upTo: Long): Long?
+
     /**
      * Every message id sharing this contact's exact latest blockTimestamp — read alongside
      * [getMaxBlockTimestampForContact] by ChatRepository.deleteChat to build the tombstone's

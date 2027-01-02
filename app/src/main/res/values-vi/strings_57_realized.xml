@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">Lãi/lỗ đã thực hiện</string>
+    <string name="s57_sold_for">Bán được</string>
+    <string name="s57_cost">Giá vốn</string>
+    <string name="s57_sells">Lần bán</string>
+    <string name="s57_no_past_sells">Không có lần bán nào trong các năm trước.</string>
+    <string name="s57_fifo_note">Mỗi lần bán được khớp với các lần mua cũ nhất trước (FIFO). Chuyển khoản và phí mạng không được tính.</string>
+</resources>

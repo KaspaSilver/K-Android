@@ -42,6 +42,17 @@ object IndexerAbsence {
     fun considers(isOwn: Boolean, blockTime: Long, now: Long): Boolean =
         !isOwn || blockTime < now - OWN_MESSAGE_GRACE_MS
 
+    /** How long a message newer than anything the newest page has waits before it counts as missing. */
+    const val BEHIND_GRACE_MS = 900_000L
+
+    /**
+     * Newer than anything the indexer returned, a message may only not have got that far yet: a server minutes behind answers
+     * as ever, and everything since went from the room. Those wait a quarter of an hour (iOS e0b9b90f, audit 2027-01-02 M10).
+     * An older page ([before] set) says nothing of the kind.
+     */
+    fun mayNotBeThereYet(blockTime: Long, before: Long?, newestServed: Long, now: Long): Boolean =
+        before == null && blockTime > newestServed && blockTime >= now - BEHIND_GRACE_MS
+
     /**
      * The time a held own room message is judged by (audit 2026-12-07 L2): it keeps the time it was
      * shown with, and one that waited minutes for a coin went out long after - its grace runs from

@@ -422,16 +422,18 @@ class PortfolioViewModel @Inject constructor(
             com.kachat.app.services.PortfolioCurrencies.feeSummary(fees, activeId, code)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PortfolioFeeSummary())
 
-    /** The active portfolio's realized profit and loss for the current calendar year. */
-    val realizedPLThisYear: StateFlow<RealizedPL> = combine(transactions, settings.currency) { txs, code ->
-        computeRealizedPL(txs, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)).copy(
-            // Buys or sells in another currency can't be netted against this one (iOS e0ecf6ec).
-            fiatCurrencyMismatch = com.kachat.app.services.PortfolioCurrencies.hasFiatCurrencyMismatch(txs, code)
-        )
+    /** The active portfolio's realized profit and loss by calendar year, newest first: every year with a sell, and this
+     *  one always (iOS e0b9b90f `realizedPLByYear`, owner 2027-01-02). */
+    val realizedPLByYear: StateFlow<List<RealizedPL>> = combine(transactions, settings.currency) { txs, code ->
+        computeRealizedPLByYear(txs, thisYear(), code)
     }.flowOn(Dispatchers.Default).stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5_000),
-        RealizedPL(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), listOf(RealizedPL(thisYear()))
     )
+
+    /** The same for the current calendar year. */
+    val realizedPLThisYear: StateFlow<RealizedPL> = realizedPLByYear
+        .map { years -> thisYear().let { year -> years.firstOrNull { it.year == year } ?: RealizedPL(year) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RealizedPL(thisYear()))
 
     /** Holdings' USD value at each price-history point — not the price itself, see [computeValueHistory]. */
     val valueHistory: StateFlow<List<Pair<Long, Double>>> =
@@ -1146,58 +1148,63 @@ class PortfolioViewModel @Inject constructor(
         /** Backoff ceiling — a persistent outage retries every 5 minutes, cheap enough to leave running for the ViewModel's lifetime. */
         private const val MAX_RETRY_BACKOFF_MILLIS = 5 * 60_000L
 
+        private fun thisYear(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+
         /**
-         * FIFO realized profit and loss for the sells dated in [year]. Every buy, from any year,
-         * is a lot; each sell, from any year, takes from the oldest lots first - so a sale this
-         * year is matched against whatever was still held - but only this year's sells add to the
-         * result. Same timestamp: the buy goes first. A sell larger than the lots left counts the
-         * rest at zero cost ([RealizedPL.uncoveredKas]). Transfers within the portfolio are skipped; one to
-         * or from another address of the seed phrase takes its cost along ([PortfolioCostLots]). Mirrors iOS
-         * `computeRealizedPL` (61eff0f).
+         * FIFO realized profit and loss by calendar year, newest first: each year with a sell, and [thisYear]. Every buy,
+         * from any year, is a lot; each sell takes from the oldest lots first and counts in its own year, so a sale is
+         * matched against whatever was still held then. Same timestamp: the buy goes first. A sell larger than the lots left
+         * counts the rest at zero cost ([RealizedPL.uncoveredKas]). Transfers within the portfolio are skipped; one to
+         * or from another address of the seed phrase takes its cost along ([PortfolioCostLots]). A buy with no price yet,
+         * or in another currency than [currencyCode], touches its own year and every later one. Mirrors iOS
+         * `computeRealizedPL` (e0b9b90f).
          */
-        internal fun computeRealizedPL(
+        internal fun computeRealizedPLByYear(
             transactions: List<PortfolioTransactionEntity>,
-            year: Int,
+            thisYear: Int,
+            currencyCode: String,
             timeZone: java.util.TimeZone = java.util.TimeZone.getDefault(),
-        ): RealizedPL {
+        ): List<RealizedPL> {
             val calendar = java.util.Calendar.getInstance(timeZone)
-            var proceeds = 0.0
-            var costBasis = 0.0
-            var sellCount = 0
-            var pendingPriceCount = 0
-            var uncoveredSompi = 0L
+            val years = hashMapOf(thisYear to RealizedPL(thisYear))
+            val uncoveredSompi = HashMap<Int, Long>()
+            val pendingBuyYears = ArrayList<Int>()
+            var firstMixedYear: Int? = null
             val lots = PortfolioCostLots()
             for (tx in transactions.sortedWith(PortfolioCostLots.countingOrder)) {
+                calendar.timeInMillis = tx.timestampMillis
+                val year = calendar.get(java.util.Calendar.YEAR)
                 val pending = com.kachat.app.repository.isPricePending(tx.notes)
+                if (firstMixedYear == null && PortfolioCurrencies.hasFiatCurrencyMismatch(listOf(tx), currencyCode)) firstMixedYear = year
                 when (tx.type) {
                     PortfolioType.BUY, PortfolioType.TRANSFER_IN -> {
                         if (tx.amountSompi <= 0) continue
                         val new = if (tx.type == PortfolioType.BUY) lots.add(tx.amountSompi, tx.fiatValue)
                         else lots.moveIn(tx.amountSompi, worth = tx.fiatValue)
-                        if (new > 0 && pending) pendingPriceCount++
+                        if (new > 0 && pending) pendingBuyYears += year
                     }
                     PortfolioType.SELL -> {
                         val (cost, uncovered) = lots.take(tx.amountSompi)
-                        calendar.timeInMillis = tx.timestampMillis
-                        if (calendar.get(java.util.Calendar.YEAR) != year) continue
-                        proceeds += tx.fiatValue
-                        costBasis += cost
-                        sellCount++
-                        uncoveredSompi = saturatingAdd(uncoveredSompi, uncovered)
-                        if (pending) pendingPriceCount++
+                        val was = years[year] ?: RealizedPL(year)
+                        years[year] = was.copy(
+                            proceeds = was.proceeds + tx.fiatValue,
+                            costBasis = was.costBasis + cost,
+                            sellCount = was.sellCount + 1,
+                            pendingPriceCount = was.pendingPriceCount + if (pending) 1 else 0,
+                        )
+                        uncoveredSompi[year] = saturatingAdd(uncoveredSompi[year] ?: 0L, uncovered)
                     }
                     PortfolioType.TRANSFER_OUT -> lots.moveOut(tx.amountSompi)
                     // "transfer": your own KAS changing address - not a sale, and its cost stays with it.
                 }
             }
-            return RealizedPL(
-                year = year,
-                proceeds = proceeds,
-                costBasis = costBasis,
-                sellCount = sellCount,
-                uncoveredKas = uncoveredSompi / 100_000_000.0,
-                pendingPriceCount = pendingPriceCount,
-            )
+            return years.values.map { pl ->
+                pl.copy(
+                    uncoveredKas = (uncoveredSompi[pl.year] ?: 0L) / 100_000_000.0,
+                    pendingPriceCount = pl.pendingPriceCount + pendingBuyYears.count { it <= pl.year },
+                    fiatCurrencyMismatch = firstMixedYear?.let { it <= pl.year } ?: false,
+                )
+            }.sortedByDescending { it.year }
         }
 
         /** [currencyCode] is what [currentPriceUsd] is in; given, the summary says when a buy or

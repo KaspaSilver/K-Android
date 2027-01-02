@@ -58,6 +58,11 @@ interface ContactDao {
     @Query("SELECT contactId FROM deleted_contacts WHERE walletAddress = :walletAddress AND lifted = 0")
     suspend fun getAllDeletedContactIds(walletAddress: String): List<String>
 
+    /** Everyone whose chat is still deleted, the latest first: what they wrote since is a new request
+     *  (ChatRepository.lookForDeletedSenders). */
+    @Query("SELECT * FROM deleted_contacts WHERE walletAddress = :walletAddress AND lifted = 0 ORDER BY deletedAt DESC, contactId")
+    suspend fun getDeletedPeople(walletAddress: String): List<DeletedContactEntity>
+
     /** Every deletion tombstone for this wallet, gone — used when wiping an entire account, so a same-address re-import later starts genuinely clean. */
     @Query("DELETE FROM deleted_contacts WHERE walletAddress = :walletAddress")
     suspend fun deleteTombstonesForWallet(walletAddress: String)

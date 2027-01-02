@@ -14,7 +14,7 @@ class PushRegistrationLimitsTest {
     @Test
     fun `all chats fit, your own address with them`() {
         val watched = PushRegistrationManager.cappedWatchedAddresses("me", listOf("a", "b", "me", "a"))
-        assertEquals(listOf("a", "b", "me"), watched)
+        assertEquals(listOf("me", "a", "b"), watched)
     }
 
     @Test
@@ -22,7 +22,7 @@ class PushRegistrationLimitsTest {
         val contacts = (1..400).map { "c$it" } + "me"
         val watched = PushRegistrationManager.cappedWatchedAddresses("me", contacts)
         assertEquals(256, watched.size)
-        assertEquals((1..255).map { "c$it" } + "me", watched)
+        assertEquals(listOf("me") + (1..255).map { "c$it" }, watched)
     }
 
     @Test
@@ -112,5 +112,21 @@ class PushRegistrationLimitsTest {
         assertFalse(PushRegistrationManager.failedForWantOfNetwork(http(429)))
         assertFalse(PushRegistrationManager.failedForWantOfNetwork(http(503)))
         assertFalse(PushRegistrationManager.failedForWantOfNetwork(IllegalStateException("bad key")))
+    }
+
+    /** People whose chat was deleted are heard from, in what room is left (iOS e0b9b90f, audit 2027-01-02 H1). */
+    @Test
+    fun `deleted people's aliases come after every chat's`() {
+        val byChat = listOf(setOf("b1"), setOf("a1"))
+        assertEquals(listOf("b1", "a1", "d1", "d2"), PushRegistrationManager.wholeChatAliases(byChat, deleted = listOf("d2", "a1", "d1", "d2")))
+        assertEquals(listOf("b1", "a1", "d1"), PushRegistrationManager.wholeChatAliases(byChat, max = 3, deleted = listOf("d2", "d1")))
+        // a chat's own didn't all fit: none of theirs
+        assertEquals(listOf("b1"), PushRegistrationManager.wholeChatAliases(listOf(setOf("b1"), setOf("c1", "c2")), max = 2, deleted = listOf("d1")))
+    }
+
+    @Test
+    fun `people kept quiet are listed in lowercase, once, the first thousand`() {
+        assertEquals(listOf("kaspa:a", "kaspa:b"), com.kachat.app.repository.quietSenders(listOf("kaspa:b", " KASPA:A", "kaspa:a", "")))
+        assertEquals(1_000, com.kachat.app.repository.quietSenders((1..1_200).map { "kaspa:$it" }).size)
     }
 }

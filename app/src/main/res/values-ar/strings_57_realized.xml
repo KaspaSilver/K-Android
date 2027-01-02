@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.7, from iPhone's own translations -->
+<resources>
+    <string name="s57_realized_pl">الربح/الخسارة المحققة</string>
+    <string name="s57_sold_for">قيمة البيع</string>
+    <string name="s57_cost">التكلفة</string>
+    <string name="s57_sells">المبيعات</string>
+    <string name="s57_no_past_sells">لا توجد مبيعات في الأعوام السابقة.</string>
+    <string name="s57_fifo_note">تُطابَق كل عملية بيع مع أقدم مشترياتك أولًا (FIFO). لا تُحتسب التحويلات ورسوم الشبكة.</string>
+</resources>
