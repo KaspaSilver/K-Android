@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. סכומים שתוקנו: %1$d</string>
+    <string name="s57_transfer_in">העברה נכנסת</string>
+    <string name="s57_transfer_out">העברה יוצאת</string>
+    <string name="s57_transfer_out_footer">‏KAS שהועברו לכתובת אחרת שלכם שאינה בתיק הזה. הם יוצאים מהאחזקות יחד עם העלות שלהם ואינם נחשבים למכירה.</string>
+    <string name="s57_transfer_in_footer">‏KAS שהגיעו מכתובת אחרת שלכם שאינה בתיק הזה. מה שיצא קודם חוזר לפי עלותו, והשאר נחשב לפי המחיר של אותו יום.</string>
+    <string name="s57_add_address_footer">הזינו כתובת Kaspa או שם משתמש כמו @name. כל עסקה שהתקבלה בכתובת הזו הופכת לקנייה, וכל עסקה שנשלחה למכירה, לפי מחיר ה-KAS ההיסטורי באותו יום. KAS שעברו אל כתובת אחרת בחשבון שלכם או ממנה הם העברה. הוספה חוזרת של אותה כתובת בהמשך מייבאת רק עסקאות שנמצאו מאז הייבוא האחרון.</string>
 </resources>

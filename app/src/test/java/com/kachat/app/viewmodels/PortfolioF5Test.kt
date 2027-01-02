@@ -3,7 +3,6 @@ package com.kachat.app.viewmodels
 import com.kachat.app.models.PortfolioTransactionEntity
 import com.kachat.app.repository.PRICE_LOADING_NOTE
 import com.kachat.app.repository.PortfolioRepository
-import com.kachat.app.services.PortfolioImportAmounts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,32 +15,6 @@ class PortfolioF5Test {
     private val me = "kaspa:qme"
     private val change = "kaspa:qchange"
     private val bob = "kaspa:qbob"
-
-    // change to your own addresses is never a sell
-
-    @Test
-    fun `change to an own address is not the sale`() {
-        // 990 to bob, 9.99 change to a fresh own address: the sale is 990, not the change
-        val sent = PortfolioImportAmounts.direction(
-            listOf(me to null), listOf(bob to 990L, change to 9L), me, setOf(change),
-        )
-        assertEquals(true to 990L, sent)
-        // without the account's addresses the first output is the payment: wallets put change last (iOS 75f61141)
-        assertEquals(true to 990L, PortfolioImportAmounts.direction(listOf(me to null), listOf(bob to 990L, change to 9L), me, emptySet()))
-    }
-
-    @Test
-    fun `a send only to own addresses is a move, not a row`() {
-        assertNull(PortfolioImportAmounts.direction(listOf(me to null), listOf(change to 500L, me to 3L), me, setOf(change)))
-    }
-
-    @Test
-    fun `received is what came to this address`() {
-        assertEquals(false to 15L, PortfolioImportAmounts.direction(listOf(bob to null), listOf(me to 10L, me to 5L, bob to 1L), me, emptySet()))
-        assertNull(PortfolioImportAmounts.direction(listOf(bob to null), listOf(bob to 1L), me, emptySet()))
-        // a sum past Long's range is nonsense, not a row
-        assertNull(PortfolioImportAmounts.direction(listOf(bob to null), listOf(me to Long.MAX_VALUE, me to 1L), me, emptySet()))
-    }
 
     // pending prices
 

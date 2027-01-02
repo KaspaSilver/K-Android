@@ -9,7 +9,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kachat.app.models.PortfolioEntity
+import com.kachat.app.models.PortfolioFeeRecord
 import com.kachat.app.models.PortfolioFeeSummary
+import com.kachat.app.models.PortfolioType
+import com.kachat.app.models.signedSompi
+import com.kachat.app.services.PortfolioCostLots
+import com.kachat.app.services.PortfolioCurrencies
 import com.kachat.app.models.RealizedPL
 import com.kachat.app.models.PortfolioTransactionEntity
 import com.kachat.app.repository.AddressImportResult
@@ -305,6 +310,12 @@ class PortfolioViewModel @Inject constructor(
         .readAgainWhenUnreadable()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Every portfolio's network fees: they come out of what it holds (iOS 7eafb246). */
+    private val walletFees = repository.getFeesForActiveWallet()
+
+    /** Every portfolio's rows and fees, for the figures of more than the active one. */
+    private val walletLedger = combine(repository.getAllTransactionsForWallet(), walletFees) { rows, fees -> rows to fees }
+
     /** Every portfolio's rows for this wallet - read synchronously by [portfolioIdsContaining]. */
     private val allWalletTransactions = repository.getAllTransactionsForActiveWallet()
         .readAgainWhenUnreadable()
@@ -400,13 +411,13 @@ class PortfolioViewModel @Inject constructor(
 
     // settings.currency, not [currency]: that one is declared further down, and a property
     // initializer here can't read it yet.
-    val summary: StateFlow<PortfolioSummary> = combine(transactions, currentPriceUsd, settings.currency) { txs, price, code ->
-        computeSummary(txs, price ?: 0.0, code)
+    val summary: StateFlow<PortfolioSummary> = combine(transactions, walletFees, currentPriceUsd, settings.currency) { txs, fees, price, code ->
+        computeSummary(txs, price ?: 0.0, code, PortfolioCurrencies.countedFees(fees, txs))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), computeSummary(emptyList(), 0.0))
 
     /** The active portfolio's network fees, for the Fees Spent card (iOS 61eff0f). */
     val feeSummary: StateFlow<PortfolioFeeSummary> =
-        combine(repository.getFeesForActiveWallet(), activePortfolioId, settings.currency) { fees, activeId, code ->
+        combine(walletFees, activePortfolioId, settings.currency) { fees, activeId, code ->
             // Fees priced in another currency don't add to this one (iOS e0ecf6ec).
             com.kachat.app.services.PortfolioCurrencies.feeSummary(fees, activeId, code)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PortfolioFeeSummary())
@@ -424,10 +435,10 @@ class PortfolioViewModel @Inject constructor(
 
     /** Holdings' USD value at each price-history point — not the price itself, see [computeValueHistory]. */
     val valueHistory: StateFlow<List<Pair<Long, Double>>> =
-        combine(transactions, priceHistory, priceRangeDays) { txs, prices, range ->
+        combine(transactions, walletFees, priceHistory, priceRangeDays) { txs, fees, prices, range ->
             // None with nothing bought yet: not a flat line of zeros (iOS 345a03c3, audit 2026-12-03 L19).
             if (txs.isEmpty()) return@combine emptyList<Pair<Long, Double>>()
-            val series = computeValueHistory(txs, prices)
+            val series = computeValueHistory(txs, prices, PortfolioCurrencies.countedFees(fees, txs))
             // All: from the first transaction to today. The price history reaches back to 2023,
             // and before anything was bought the value is a flat zero - not the portfolio's story
             // (iOS 00a2b88).
@@ -482,16 +493,17 @@ class PortfolioViewModel @Inject constructor(
      *  every portfolio's own transactions (not just the active one) replayed against
      *  [_sevenDayPriceHistory], since every card renders simultaneously. */
     val cardSummaries: StateFlow<Map<String, PortfolioCardData>> = combine(
-        portfolios, repository.getAllTransactionsForWallet(), currentPriceUsd, _sevenDayPriceHistory, currency
-    ) { portfolioList, allTransactions, price, sevenDay, currencyCode ->
+        portfolios, walletLedger, currentPriceUsd, _sevenDayPriceHistory, currency
+    ) { portfolioList, (allTransactions, allFees), price, sevenDay, currencyCode ->
         // the 7-day series in another currency than the live value: no figure (iOS 1e8a5e22, audit 2026-12-06 M1)
         val sevenDayHistory = sevenDay.points.takeIf { sevenDay.currency == currencyCode }
         portfolioList.associate { portfolio ->
             val scoped = allTransactions.filter { it.portfolioId == portfolio.id }
-            val currentValue = price?.let { computeSummary(scoped, it).currentValue }
+            val fees = PortfolioCurrencies.countedFees(allFees, scoped)
+            val currentValue = price?.let { computeSummary(scoped, it, fees = fees).currentValue }
             // against the value shown now, at the live price (iOS e15d1503, owner 2026-12-05: the card and the Value
             // chart disagreed)
-            val todayChange = sevenDayHistory?.let { computeTodayChange(computeValueHistory(scoped, it), currentValue) }
+            val todayChange = sevenDayHistory?.let { computeTodayChange(computeValueHistory(scoped, it, fees), currentValue) }
             portfolio.id to PortfolioCardData(currentValue, todayChange?.first, todayChange?.second)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -499,9 +511,9 @@ class PortfolioViewModel @Inject constructor(
     /** What every portfolio is worth together, on Wallet's Portfolio square (iOS a512e744
      *  `WalletPortfolioValueText`); null with no portfolio or no price yet. */
     val totalValue: StateFlow<Double?> = combine(
-        portfolios, repository.getAllTransactionsForWallet(), currentPriceUsd
-    ) { portfolioList, allTransactions, price ->
-        totalPortfolioValue(portfolioList.map { it.id }, allTransactions, price)
+        portfolios, walletLedger, currentPriceUsd
+    ) { portfolioList, (allTransactions, allFees), price ->
+        totalPortfolioValue(portfolioList.map { it.id }, allTransactions, price, allFees)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The currency code the most recent [refreshPrice] actually fetched in — lets the currency
@@ -1120,10 +1132,12 @@ class PortfolioViewModel @Inject constructor(
             portfolioIds: List<String>,
             transactions: List<PortfolioTransactionEntity>,
             price: Double?,
+            fees: List<PortfolioFeeRecord> = emptyList(),
         ): Double? {
             if (portfolioIds.isEmpty() || price == null) return null
             // the same Kaspa in two portfolios counted once (iOS f5def5c8 `combinedCurrentValue`)
-            return computeSummary(combinedRows(transactions, portfolioIds), price).currentValue
+            val rows = combinedRows(transactions, portfolioIds)
+            return computeSummary(rows, price, fees = PortfolioCurrencies.countedFees(fees, rows)).currentValue
         }
         /** 1.5s behind the launch burst, then a growing backoff - four tries before the card is
          *  left to the next refresh. Mirrors iOS. */
@@ -1137,7 +1151,8 @@ class PortfolioViewModel @Inject constructor(
          * is a lot; each sell, from any year, takes from the oldest lots first - so a sale this
          * year is matched against whatever was still held - but only this year's sells add to the
          * result. Same timestamp: the buy goes first. A sell larger than the lots left counts the
-         * rest at zero cost ([RealizedPL.uncoveredKas]). Transfers are skipped. Mirrors iOS
+         * rest at zero cost ([RealizedPL.uncoveredKas]). Transfers within the portfolio are skipped; one to
+         * or from another address of the seed phrase takes its cost along ([PortfolioCostLots]). Mirrors iOS
          * `computeRealizedPL` (61eff0f).
          */
         internal fun computeRealizedPL(
@@ -1151,39 +1166,27 @@ class PortfolioViewModel @Inject constructor(
             var sellCount = 0
             var pendingPriceCount = 0
             var uncoveredSompi = 0L
-            val lotSompi = mutableListOf<Long>()
-            val lotCostPerSompi = mutableListOf<Double>()
-            var lotStart = 0
-            val ordered = transactions.sortedWith(
-                compareBy<PortfolioTransactionEntity> { it.timestampMillis }.thenBy { if (it.type == "buy") 0 else 1 }
-            )
-            for (tx in ordered) {
+            val lots = PortfolioCostLots()
+            for (tx in transactions.sortedWith(PortfolioCostLots.countingOrder)) {
                 val pending = com.kachat.app.repository.isPricePending(tx.notes)
                 when (tx.type) {
-                    "buy" -> {
+                    PortfolioType.BUY, PortfolioType.TRANSFER_IN -> {
                         if (tx.amountSompi <= 0) continue
-                        lotSompi.add(tx.amountSompi)
-                        lotCostPerSompi.add(tx.fiatValue / tx.amountSompi)
-                        if (pending) pendingPriceCount++
+                        val new = if (tx.type == PortfolioType.BUY) lots.add(tx.amountSompi, tx.fiatValue)
+                        else lots.moveIn(tx.amountSompi, worth = tx.fiatValue)
+                        if (new > 0 && pending) pendingPriceCount++
                     }
-                    "sell" -> {
-                        var remaining = tx.amountSompi
-                        var cost = 0.0
-                        while (remaining > 0 && lotStart < lotSompi.size) {
-                            val take = minOf(remaining, lotSompi[lotStart])
-                            cost += take * lotCostPerSompi[lotStart]
-                            lotSompi[lotStart] -= take
-                            remaining -= take
-                            if (lotSompi[lotStart] == 0L) lotStart++
-                        }
+                    PortfolioType.SELL -> {
+                        val (cost, uncovered) = lots.take(tx.amountSompi)
                         calendar.timeInMillis = tx.timestampMillis
                         if (calendar.get(java.util.Calendar.YEAR) != year) continue
                         proceeds += tx.fiatValue
                         costBasis += cost
                         sellCount++
-                        uncoveredSompi = saturatingAdd(uncoveredSompi, maxOf(remaining, 0L))
+                        uncoveredSompi = saturatingAdd(uncoveredSompi, uncovered)
                         if (pending) pendingPriceCount++
                     }
+                    PortfolioType.TRANSFER_OUT -> lots.moveOut(tx.amountSompi)
                     // "transfer": your own KAS changing address - not a sale, and its cost stays with it.
                 }
             }
@@ -1204,40 +1207,56 @@ class PortfolioViewModel @Inject constructor(
             transactions: List<PortfolioTransactionEntity>,
             currentPriceUsd: Double,
             currencyCode: String? = null,
+            /** What the rows' addresses paid the network ([PortfolioCurrencies.countedFees]): out of what's held. */
+            fees: List<PortfolioFeeRecord> = emptyList(),
         ): PortfolioSummary {
             var holdingsSompi = 0L
-            var totalInvested = 0.0
+            // every buy's cost, and the part of it that moved to other addresses of the seed phrase
+            var totalCost = 0.0
+            var costAway = 0.0
+            val lots = PortfolioCostLots()
             var totalProceeds = 0.0
             var totalBoughtSompi = 0L
             var pendingPriceCount = 0
-            for (tx in transactions) {
+            val ordered = if (PortfolioCostLots.needsOrder(transactions)) transactions.sortedWith(PortfolioCostLots.countingOrder) else transactions
+            for (tx in ordered) {
                 // A row whose price is still loading holds 0 for its money: it's in the holdings,
                 // but not in what was paid or the average, and the figures built on them read "—"
                 // until it lands ([PortfolioSummary.pendingPriceCount]). Counted at 0, an import
                 // under CoinGecko's rate limit showed its whole value as profit (iOS f5def5c8).
-                val pending = tx.type != "transfer" && com.kachat.app.repository.isPricePending(tx.notes)
-                if (pending) pendingPriceCount++
+                val pending = com.kachat.app.repository.isPricePending(tx.notes)
+                holdingsSompi = saturatingAdd(holdingsSompi, tx.signedSompi)
                 when (tx.type) {
-                    "buy" -> {
-                        holdingsSompi = saturatingAdd(holdingsSompi, tx.amountSompi)
-                        if (!pending) {
-                            totalInvested += tx.fiatValue
-                            totalBoughtSompi = saturatingAdd(totalBoughtSompi, tx.amountSompi)
+                    PortfolioType.BUY, PortfolioType.TRANSFER_IN -> {
+                        // Kaspa coming back from another address of the seed phrase brings its cost back; any
+                        // other from one counts at what it was worth that day (iOS 7eafb246).
+                        val new = if (tx.type == PortfolioType.BUY) lots.add(tx.amountSompi, tx.fiatValue)
+                        else lots.moveIn(tx.amountSompi, worth = tx.fiatValue)
+                        if (new <= 0) continue
+                        if (pending) {
+                            pendingPriceCount++
+                            continue
                         }
+                        totalCost += tx.fiatValue * (new.toDouble() / tx.amountSompi.toDouble())
+                        totalBoughtSompi = saturatingAdd(totalBoughtSompi, new)
                     }
-                    "sell" -> {
-                        holdingsSompi = saturatingSubtract(holdingsSompi, tx.amountSompi)
-                        if (!pending) totalProceeds += tx.fiatValue
+                    PortfolioType.SELL -> {
+                        lots.take(tx.amountSompi)
+                        if (pending) pendingPriceCount++ else totalProceeds += tx.fiatValue
                     }
+                    PortfolioType.TRANSFER_OUT -> costAway += lots.moveOut(tx.amountSompi)
                     // "transfer": your own KAS changing address - counted nowhere (iOS 7423330).
                 }
             }
+            // the network took these: what's held is what the addresses hold (iOS 7eafb246, owner 2027-01-01)
+            for (fee in fees) holdingsSompi = saturatingSubtract(holdingsSompi, fee.amountSompi)
             val holdingsKas = holdingsSompi / 100_000_000.0
             val currentValue = holdingsKas * currentPriceUsd
+            val totalInvested = totalCost - (costAway - lots.returnedCost)
             val totalPL = (currentValue + totalProceeds) - totalInvested
             val totalPLPercent = if (totalInvested > 0) (totalPL / totalInvested) * 100.0 else 0.0
             val totalBoughtKas = totalBoughtSompi / 100_000_000.0
-            val averageBuyPriceUsd = if (totalBoughtKas > 0) totalInvested / totalBoughtKas else null
+            val averageBuyPriceUsd = if (totalBoughtKas > 0) totalCost / totalBoughtKas else null
             return PortfolioSummary(
                 holdingsKas = holdingsKas,
                 totalInvested = totalInvested,
@@ -1280,15 +1299,12 @@ class PortfolioViewModel @Inject constructor(
          */
         internal fun computeValueHistory(
             transactions: List<PortfolioTransactionEntity>,
-            priceHistory: List<Pair<Long, Double>>
+            priceHistory: List<Pair<Long, Double>>,
+            fees: List<PortfolioFeeRecord> = emptyList(),
         ): List<Pair<Long, Double>> {
             if (priceHistory.isEmpty()) return emptyList()
-            val sortedTx = transactions.sortedBy { it.timestampMillis }
-            fun applyTx(tx: PortfolioTransactionEntity, holdings: Long): Long = when (tx.type) {
-                "buy" -> saturatingAdd(holdings, tx.amountSompi)
-                "sell" -> saturatingSubtract(holdings, tx.amountSompi)
-                else -> holdings
-            }
+            val sortedTx = (transactions.map { it.timestampMillis to it.signedSompi } + fees.map { it.timestampMillis to -it.amountSompi })
+                .sortedBy { it.first }
             // Price points in time order (the usual case): one running pass over the ledger
             // instead of replaying it from the start for every point - points x transactions on
             // every recomposition (iOS b45cda1).
@@ -1297,8 +1313,8 @@ class PortfolioViewModel @Inject constructor(
                 return priceHistory.map { (timestamp, price) ->
                     var holdingsSompi = 0L
                     for (tx in sortedTx) {
-                        if (tx.timestampMillis > timestamp) break
-                        holdingsSompi = applyTx(tx, holdingsSompi)
+                        if (tx.first > timestamp) break
+                        holdingsSompi = saturatingAdd(holdingsSompi, tx.second)
                     }
                     timestamp to (holdingsSompi / 100_000_000.0 * price)
                 }
@@ -1306,8 +1322,8 @@ class PortfolioViewModel @Inject constructor(
             var holdingsSompi = 0L
             var next = 0
             return priceHistory.map { (timestamp, price) ->
-                while (next < sortedTx.size && sortedTx[next].timestampMillis <= timestamp) {
-                    holdingsSompi = applyTx(sortedTx[next], holdingsSompi)
+                while (next < sortedTx.size && sortedTx[next].first <= timestamp) {
+                    holdingsSompi = saturatingAdd(holdingsSompi, sortedTx[next].second)
                     next++
                 }
                 val holdingsKas = holdingsSompi / 100_000_000.0

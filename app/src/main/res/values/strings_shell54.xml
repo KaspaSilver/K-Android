@@ -6,7 +6,6 @@
     <string name="shell54_chatting_picker_intro">If these words already hold your identity at a different address - a .kachat name or a funded chatting balance - pick it here. Only addresses with a balance or names are shown.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... or username</string>
     <string name="shell54_looking_up_username">Looking up username...</string>
-    <string name="shell54_portfolio_add_address_footer">Enter a Kaspa address or a username like @name. Every received transaction on this address becomes a buy, every sent transaction becomes a sell, priced at that day\'s historical KAS price. Re-adding the same address later only imports transactions found since the last import.</string>
     <string name="shell54_report_copied">Report Copied</string>
     <string name="shell54_report_no_mail_app">No mail app could open it. Paste the report into an email to %1$s.</string>
     <string name="shell54_show_amounts">Show amounts</string>

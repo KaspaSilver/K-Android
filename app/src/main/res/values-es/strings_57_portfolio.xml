@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. Importes corregidos: %1$d</string>
+    <string name="s57_transfer_in">Transferencia recibida</string>
+    <string name="s57_transfer_out">Transferencia enviada</string>
+    <string name="s57_transfer_out_footer">KAS movidos a otra de tus direcciones que no está en este portafolio. Salen de tus tenencias junto con lo que costaron y no cuentan como venta.</string>
+    <string name="s57_transfer_in_footer">KAS que llegaron de otra de tus direcciones que no está en este portafolio. Lo que salió antes vuelve a lo que costó. El resto cuenta al precio de ese día.</string>
+    <string name="s57_add_address_footer">Introduce una dirección de Kaspa o un nombre de usuario como @name. Cada transacción recibida en esta dirección se convierte en una compra y cada enviada en una venta, al precio histórico de KAS de ese día. Los KAS movidos hacia o desde otra dirección de tu cuenta son una transferencia. Si vuelves a añadir la misma dirección más tarde, solo se importan las transacciones nuevas desde la última importación.</string>
 </resources>

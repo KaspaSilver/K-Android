@@ -142,6 +142,7 @@ import com.kachat.app.R
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.components.FloatingActionMenu
 import com.kachat.app.models.PortfolioTransactionEntity
+import com.kachat.app.models.PortfolioType
 import com.kachat.app.models.transactionId
 import com.kachat.app.repository.isPricePending
 import com.kachat.app.ui.theme.KaspaTeal
@@ -786,6 +787,8 @@ private fun PortfolioTransactionsContent(
         val moveNote = portfolioMoveNote(
             typeName = when (tx.type) {
                 "transfer" -> stringResource(R.string.portfolio_type_transfer)
+                "transferIn" -> stringResource(R.string.s57_transfer_in)
+                "transferOut" -> stringResource(R.string.s57_transfer_out)
                 "buy" -> tr(R.string.kp_buy_7ceca)
                 else -> tr(R.string.kp_sell_fa3cf)
             },
@@ -1078,7 +1081,7 @@ private fun AddressEntryDialog(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    stringResource(R.string.shell54_portfolio_add_address_footer),
+                    stringResource(R.string.s57_add_address_footer),
                     color = LocalAppColors.current.textSecondary,
                     fontSize = 12.sp
                 )
@@ -2347,7 +2350,7 @@ private fun TransactionRow(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val isBuy = tx.type == "buy"
     // A transfer is a record only - a two-way arrow in the accent colour (iOS 7423330).
-    val isTransfer = tx.type == "transfer"
+    val isTransfer = PortfolioType.isTransfer(tx.type)
     val typeTint = when {
         isTransfer -> KaspaTeal
         isBuy -> colors.success
@@ -2411,6 +2414,8 @@ private fun TransactionRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
+                        tx.type == PortfolioType.TRANSFER_IN -> stringResource(R.string.s57_transfer_in)
+                        tx.type == PortfolioType.TRANSFER_OUT -> stringResource(R.string.s57_transfer_out)
                         isTransfer -> stringResource(R.string.portfolio_type_transfer)
                         isBuy -> tr(R.string.kp_buy_7ceca)
                         else -> tr(R.string.kp_sell_fa3cf)
@@ -2473,11 +2478,13 @@ private fun TransactionDialog(
     // "buy" | "sell" | "transfer" (iOS 7423330 - the editor's Buy / Sell / Transfer).
     var type by remember {
         mutableStateOf(
-            existing?.type?.takeIf { it == "buy" || it == "sell" || it == "transfer" }
+            existing?.type?.takeIf { it in PortfolioType.all }
                 ?: "buy"
         )
     }
-    val isTransfer = type == "transfer"
+    val isTransfer = PortfolioType.isTransfer(type)
+    // an imported move keeps which way it went (iOS 7eafb246)
+    val transferType = existing?.type?.takeIf { it in PortfolioType.all && PortfolioType.isTransfer(it) } ?: PortfolioType.TRANSFER
     var quantityText by remember {
         mutableStateOf(
             existing?.let { formatKasAmount(it.amountSompi / 100_000_000.0) }
@@ -2535,7 +2542,7 @@ private fun TransactionDialog(
                 Spacer(Modifier.height(16.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(tr(R.string.kp_buy_7ceca) to "buy", tr(R.string.kp_sell_fa3cf) to "sell", stringResource(R.string.portfolio_type_transfer) to "transfer").forEach { (label, value) ->
+                    listOf(tr(R.string.kp_buy_7ceca) to "buy", tr(R.string.kp_sell_fa3cf) to "sell", stringResource(R.string.portfolio_type_transfer) to transferType).forEach { (label, value) ->
                         Surface(
                             color = if (type == value) KaspaTeal else LocalAppColors.current.surfaceVariant,
                             shape = RoundedCornerShape(20.dp),
@@ -2555,7 +2562,15 @@ private fun TransactionDialog(
                 if (isTransfer) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        com.kachat.app.util.KaspaUnit.label(stringResource(R.string.portfolio_transfer_footer)),
+                        com.kachat.app.util.KaspaUnit.label(
+                            stringResource(
+                                when (type) {
+                                    PortfolioType.TRANSFER_OUT -> R.string.s57_transfer_out_footer
+                                    PortfolioType.TRANSFER_IN -> R.string.s57_transfer_in_footer
+                                    else -> R.string.portfolio_transfer_footer
+                                }
+                            )
+                        ),
                         color = LocalAppColors.current.textSecondary,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 4.dp)

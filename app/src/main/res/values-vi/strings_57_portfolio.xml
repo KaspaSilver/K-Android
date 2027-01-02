@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. Số tiền đã sửa: %1$d</string>
+    <string name="s57_transfer_in">Chuyển vào</string>
+    <string name="s57_transfer_out">Chuyển ra</string>
+    <string name="s57_transfer_out_footer">KAS được chuyển đến một địa chỉ khác của bạn không có trong danh mục này. Số KAS đó rời khỏi phần nắm giữ cùng với giá vốn và không tính là bán.</string>
+    <string name="s57_transfer_in_footer">KAS đến từ một địa chỉ khác của bạn không có trong danh mục này. Phần đã chuyển ra trước đó trở về với giá vốn cũ. Phần còn lại tính theo giá ngày hôm đó.</string>
+    <string name="s57_add_address_footer">Nhập địa chỉ Kaspa hoặc tên người dùng như @name. Mỗi giao dịch nhận vào địa chỉ này thành một lần mua, mỗi giao dịch gửi đi thành một lần bán, theo giá KAS lịch sử của ngày đó. KAS chuyển đến hoặc từ một địa chỉ khác trong tài khoản của bạn là chuyển khoản. Thêm lại cùng địa chỉ sau này chỉ nhập các giao dịch tìm thấy kể từ lần nhập trước.</string>
 </resources>

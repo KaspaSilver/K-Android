@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. Amounts corrected: %1$d</string>
+    <string name="s57_transfer_in">Transfer In</string>
+    <string name="s57_transfer_out">Transfer Out</string>
+    <string name="s57_transfer_out_footer">KAS moved to another address of yours that isn\'t in this portfolio. It leaves your holdings along with what it cost, and isn\'t counted as a sale.</string>
+    <string name="s57_transfer_in_footer">KAS that came from another address of yours that isn\'t in this portfolio. What moved out before comes back at what it cost. The rest counts at that day\'s price.</string>
+    <string name="s57_add_address_footer">Enter a Kaspa address or a username like @name. Every received transaction on this address becomes a buy, every sent transaction becomes a sell, priced at that day\'s historical KAS price. KAS moved to or from another address of your account is a transfer. Re-adding the same address later only imports transactions found since the last import.</string>
 </resources>

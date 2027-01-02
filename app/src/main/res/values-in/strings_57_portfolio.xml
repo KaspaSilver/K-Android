@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. Jumlah yang diperbaiki: %1$d</string>
+    <string name="s57_transfer_in">Transfer Masuk</string>
+    <string name="s57_transfer_out">Transfer Keluar</string>
+    <string name="s57_transfer_out_footer">KAS yang dipindahkan ke alamatmu yang lain yang tidak ada di portofolio ini. KAS itu keluar dari kepemilikanmu beserta biayanya, dan tidak dihitung sebagai penjualan.</string>
+    <string name="s57_transfer_in_footer">KAS yang datang dari alamatmu yang lain yang tidak ada di portofolio ini. Yang pernah keluar kembali dengan biayanya semula. Sisanya dihitung dengan harga hari itu.</string>
+    <string name="s57_add_address_footer">Masukkan alamat Kaspa atau nama pengguna seperti @name. Setiap transaksi yang diterima di alamat ini menjadi pembelian, setiap transaksi yang dikirim menjadi penjualan, dihargai dengan harga KAS historis hari itu. KAS yang dipindahkan ke atau dari alamat lain di akunmu adalah transfer. Menambahkan alamat yang sama lagi nanti hanya mengimpor transaksi yang ditemukan sejak impor terakhir.</string>
 </resources>

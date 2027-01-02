@@ -9,6 +9,7 @@ import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import com.kachat.app.models.PortfolioFeeRecord
 import com.kachat.app.models.PortfolioTransactionEntity
+import com.kachat.app.models.PortfolioType
 import com.kachat.app.models.noteWithoutTransactionId
 import com.kachat.app.models.withoutTransactionIdNote
 import com.kachat.app.services.PortfolioImportAmounts
@@ -873,36 +874,31 @@ class PortfolioRepository @Inject constructor(
         val portfolioId = currentPortfolioId() ?: throw PortfolioAddressImportError.NoActivePortfolio
 
         val walletRows = database.portfolioDao().getAllTransactionsForWallet(walletAddress).first()
-        val existingTxIds = walletRows
-            // this portfolio's: another one holding it already doesn't keep it out of here (iOS
-            // 7d1617b9, audit 2026-12-04 M20)
-            .filter { it.portfolioId == portfolioId && it.sourceAddress == trimmed }
-            .mapNotNull { it.sourceTxId }
-            .toMutableSet()
+        val portfolioRows = walletRows.filter { it.portfolioId == portfolioId }
         // A swap added from Buy/Sell History is in the portfolio under its swap key, not its Kaspa
         // txid: its Kaspa transaction (a Trestly trade, a ChangeNOW sale K paid) isn't imported
         // again as a plain buy or sell (iOS 46bde0ad, audit 2026-12-01-3 W2), as Add to Portfolio
         // already checks.
-        val activeKeys = walletRows.filter { it.portfolioId == portfolioId }.mapNotNull { it.sourceTxId }.toSet()
-        existingTxIds += com.kachat.app.services.SwapService.kaspaTxIdsHeldAsSwaps(context, walletAddress, activeKeys)
-        val existingFeeTxIds = loadFees(walletAddress).filter { it.portfolioId == portfolioId }.map { it.txId }.toSet()
-        // Every address of the account, so change to one of them isn't recorded as a sale: the
-        // spending addresses (hidden and quantum too), the chatting address and, for a Cold
-        // Storage address, its account's (iOS f5def5c8).
-        val lowered = trimmed.lowercase()
-        val accountAddresses = withContext(Dispatchers.Default) {
-            walletManager.ownAddressSetLowercased() +
-                runCatching { coldStorageManager.accountAddresses(trimmed) }.getOrDefault(emptySet())
+        val activeKeys = portfolioRows.mapNotNull { it.sourceTxId }.toSet()
+        val swapTxIds = com.kachat.app.services.SwapService.kaspaTxIdsHeldAsSwaps(context, walletAddress, activeKeys).toSet()
+        // What the portfolio has of each transaction, by address: Kaspa moved between two addresses it
+        // follows never left it (iOS 7eafb246).
+        val walletFees = loadFees(walletAddress)
+        val followedRows = PortfolioImportAmounts.followedRows(walletRows, walletFees, portfolioId)
+        val existingFees = HashMap<String, HashMap<String, Long>>()
+        for (fee in walletFees) {
+            if (fee.portfolioId == portfolioId) existingFees.getOrPut(fee.txId) { HashMap() }[fee.sourceAddress.lowercase()] = fee.amountSompi
         }
-        // The sales already here from this address, and from the account's others when it's one of them: a
-        // send several of them paid is split between them (iOS e296b0d8).
-        val existingSales = PortfolioImportAmounts.existingSales(walletRows, portfolioId, lowered, accountAddresses)
-        val ownAddresses = accountAddresses - lowered
-        // Those this portfolio already follows: Kaspa moved in from them is a transfer here.
-        val trackedOwnSources = (
-            walletRows.filter { it.portfolioId == portfolioId }.mapNotNull { it.sourceAddress?.lowercase() } +
-                loadFees(walletAddress).filter { it.portfolioId == portfolioId }.map { it.sourceAddress.lowercase() }
-            ).toSet().intersect(ownAddresses)
+        val lowered = trimmed.lowercase()
+        // The addresses of this account's seed phrase (spending, hidden, quantum, chatting), and of each Cold
+        // Storage account the portfolio follows: Kaspa moved within one is a transfer (iOS 7eafb246).
+        val seeds = withContext(Dispatchers.Default) {
+            val sets = mutableListOf(walletManager.ownAddressSetLowercased())
+            for (source in portfolioRows.mapNotNullTo(LinkedHashSet()) { it.sourceAddress?.lowercase() } + lowered) {
+                if (sets.none { source in it }) sets += runCatching { coldStorageManager.accountAddresses(source) }.getOrDefault(setOf(source))
+            }
+            sets.toList()
+        }
 
         onProgress(tr(R.string.portfolio46_fetching_transactions))
         val historyResult = coldStorageAddressDiscovery.getFullTransactionHistoryPaginated(trimmed) { count ->
@@ -915,121 +911,77 @@ class PortfolioRepository @Inject constructor(
             throw PortfolioAddressImportError.NoActivePortfolio
         }
 
-        data class Candidate(val txId: String, val type: String, val amountSompi: Long, val dayStartMillis: Long, val timestampMillis: Long)
-
-        // Transactions this address sent whose every input is one of the account's own addresses:
-        // what reached another of them is a move, not new money (iOS f5def5c8 `ownMoveTxIds`).
-        val ownMoveTxIds = history.filter { tx ->
-            tx.inputAddresses.isNotEmpty() && lowered in tx.inputAddresses &&
-                tx.inputAddresses.all { it == lowered || it in ownAddresses }
-        }.map { it.txId }.toSet()
-        // Rows already in the portfolio that say the wrong amount: a swap pool's Kaspa as the sale, or the
-        // whole of a send several of the account's addresses paid (iOS e296b0d8).
-        val corrections = history.flatMap { tx ->
-            existingSales[tx.txId]?.let { PortfolioImportAmounts.corrections(tx.txId, tx.inputs, tx.outputs, it, lowered, ownAddresses) }.orEmpty()
-        }
-        val candidates = history.mapNotNull { tx ->
-            val blockTime = tx.blockTimeMillis ?: return@mapNotNull null
-            if (existingTxIds.contains(tx.txId)) return@mapNotNull null
-            // change to the account's own addresses is neither the payment nor a sale (iOS f5def5c8)
-            val (sent, amountSompi) = PortfolioImportAmounts.direction(tx.inputs, tx.outputs, lowered, ownAddresses) ?: return@mapNotNull null
-            // nothing in or out (a message to yourself), or more Kaspa than there is (a server's
-            // nonsense): not a ledger row (iOS 7d1617b9, audit 2026-12-04 L19)
-            if (amountSompi <= 0 || !com.kachat.app.util.UtxoMath.isValidAmount(amountSompi)) return@mapNotNull null
-            // Arriving only from the account's own addresses, one of which this portfolio already
-            // follows: that address's row left it out as change, and its cost is already in here.
-            // Recorded, but as a transfer, so it isn't counted twice (iOS f5def5c8).
-            val allInputsOwn = tx.inputAddresses.isNotEmpty() && tx.inputAddresses.all { it == lowered || it in ownAddresses }
-            val type = when {
-                sent -> "sell"
-                allInputsOwn && tx.inputAddresses.any { it in trackedOwnSources } -> "transfer"
-                else -> "buy"
-            }
-            Candidate(tx.txId, type, amountSompi, utcDayStartMillis(blockTime), blockTime)
-        }
-        // Fees on their own terms: a message to yourself has no buy or sell in it but it still
-        // paid a fee. Only a transaction this address sent (one of its coins is an input), and
-        // only when every input's amount is known - the whole fee goes to this address, since
-        // KaChat's sends spend one address's coins (iOS feeSompi(of:paidBy:)).
-        val feeCandidates = history.mapNotNull { tx ->
-            val blockTime = tx.blockTimeMillis ?: return@mapNotNull null
-            if (!tx.sent || existingFeeTxIds.contains(tx.txId)) return@mapNotNull null
-            // no fee is anywhere near the supply: nonsense (L19)
-            val fee = tx.feeSompi?.takeIf { it > 0 && com.kachat.app.util.UtxoMath.isValidAmount(it) } ?: return@mapNotNull null
-            val cachedPrice = readPersistedHistoricalPrice(utcDayStartMillis(blockTime), currency)
-            PortfolioFeeRecord(
-                txId = tx.txId,
-                portfolioId = portfolioId,
-                sourceAddress = trimmed,
-                amountSompi = fee,
-                timestampMillis = blockTime,
-                fiatValue = cachedPrice?.let { fee / 100_000_000.0 * it },
-                // The day prices are in it (iOS e0ecf6ec).
-                fiatCurrency = currency,
+        val plan = withContext(Dispatchers.Default) {
+            PortfolioImportAmounts.plan(
+                history = history.map { PortfolioImportAmounts.Tx(it.txId, it.blockTimeMillis, it.inputs, it.outputs) },
+                address = lowered,
+                swapTxIds = swapTxIds,
+                existingFees = existingFees,
+                followedRows = followedRows,
+                seeds = seeds,
             )
         }
-        if (candidates.isEmpty() && feeCandidates.isEmpty() && corrections.isEmpty()) {
+        if (plan.isEmpty) {
             // Nothing new because the fetch gave up is not "no new transactions" (iOS).
             throw if (historyResult.complete) PortfolioAddressImportError.NoTransactions
             else PortfolioAddressImportError.HistoryFetchFailed
         }
-        if (feeCandidates.isNotEmpty()) {
-            updateFees(walletAddress) { it + feeCandidates }
+        if (plan.fees.isNotEmpty() || plan.feeCorrections.isNotEmpty()) {
+            val newFees = plan.fees.map { fee ->
+                val cachedPrice = readPersistedHistoricalPrice(utcDayStartMillis(fee.timestampMillis), currency)
+                PortfolioFeeRecord(
+                    txId = fee.txId,
+                    portfolioId = portfolioId,
+                    sourceAddress = trimmed,
+                    amountSompi = fee.sompi,
+                    timestampMillis = fee.timestampMillis,
+                    fiatValue = cachedPrice?.let { fee.sompi / 100_000_000.0 * it },
+                    // The day prices are in it (iOS e0ecf6ec).
+                    fiatCurrency = currency,
+                )
+            }
+            updateFees(walletAddress) { PortfolioImportAmounts.correctedFees(it, plan.feeCorrections, portfolioId) + newFees }
         }
 
         // the pricing step, in iOS's words and the app's language (iOS 46bde0ad, audit 2026-12-01-2 M9)
         onProgress(tr(R.string.portfolio46_fetching_prices))
         var importedCount = 0
         var pendingPriceCount = 0
-        val importedRows = ArrayList<PortfolioTransactionEntity>(candidates.size)
-        for (candidate in candidates) {
+        val importedRows = ArrayList<PortfolioTransactionEntity>(plan.rows.size)
+        for (new in plan.rows) {
             // Days already in the persistent cache price instantly and for free — only genuinely
             // unknown days go to the background backfill.
-            val cachedPrice = readPersistedHistoricalPrice(candidate.dayStartMillis, currency)
-            val amountKas = candidate.amountSompi / 100_000_000.0
-            val id = UUID.randomUUID().toString()
+            val cachedPrice = readPersistedHistoricalPrice(utcDayStartMillis(new.timestampMillis), currency)
             importedRows.add(
                 PortfolioTransactionEntity(
-                    id = id,
+                    id = UUID.randomUUID().toString(),
                     walletAddress = walletAddress,
                     portfolioId = portfolioId,
-                    type = candidate.type,
-                    amountSompi = candidate.amountSompi,
-                    fiatValue = amountKas * (cachedPrice ?: 0.0),
-                    timestampMillis = candidate.timestampMillis,
+                    type = new.row.type,
+                    amountSompi = new.row.sompi,
+                    fiatValue = new.row.sompi / 100_000_000.0 * (cachedPrice ?: 0.0),
+                    timestampMillis = new.timestampMillis,
                     notes = if (cachedPrice == null) PRICE_LOADING_NOTE else null,
-                    sourceAddress = trimmed,
-                    sourceTxId = candidate.txId,
+                    sourceAddress = if (new.address == lowered) trimmed else new.address,
+                    sourceTxId = new.txId,
                     fiatCurrency = currency,
                 )
             )
             importedCount++
             if (cachedPrice == null) pendingPriceCount++
         }
-        // This address moved Kaspa to another of the account's addresses this portfolio already
-        // follows, imported first as a buy: that buy is a transfer now, since this address's own
-        // buys already count that Kaspa and its row leaves the move out. Not for a transaction
-        // this address already had a row for: an older import recorded its change as a sale,
-        // which that buy still balances (iOS f5def5c8).
-        val ownMoves = ownMoveTxIds - existingTxIds
-        // read again: one somebody changed while the history loaded stays as they left it
-        val rowsNow = if (ownMoves.isEmpty() && corrections.isEmpty()) emptyList()
-        else database.portfolioDao().getAllTransactionsForWalletOnce(walletAddress)
-        val retyped = rowsNow.filter { row ->
-            val source = row.sourceAddress?.lowercase()
-            row.portfolioId == portfolioId && row.type == "buy" && row.sourceTxId?.let { it in ownMoves } == true &&
-                source != null && source != lowered && source in ownAddresses
-        }.map { it.copy(type = "transfer") }
-        // Sales an older build got wrong. Only sells, so never one of those retyped (iOS e296b0d8).
-        val corrected = PortfolioImportAmounts.corrected(rowsNow, corrections, portfolioId)
-        ledgerStore.saveTransactions(retyped + corrected + importedRows)
+        // The other ends of moves this address was part of, and what an older build got wrong (iOS 7eafb246).
+        // Read again: one somebody changed while the history loaded stays as they left it.
+        val corrected = if (plan.corrections.isEmpty()) emptyList()
+        else PortfolioImportAmounts.corrected(database.portfolioDao().getAllTransactionsForWalletOnce(walletAddress), plan.corrections, portfolioId)
+        ledgerStore.saveTransactions(corrected + importedRows)
 
         // Rows and fees the cache couldn't price land with the right balance and a "price
         // loading" note - the backfill fills their prices in behind, so the import never blocks
         // (or fails) on CoinGecko's rate limit.
         startPriceBackfillIfNeeded(walletAddress)
 
-        return AddressImportResult(importedCount, pendingPriceCount, feeCandidates.size, corrections.size, historyComplete = historyResult.complete)
+        return AddressImportResult(importedCount, pendingPriceCount, plan.fees.size, plan.corrections.count { it.isMistake }, historyComplete = historyResult.complete)
     }
 
     /**
@@ -1297,12 +1249,13 @@ class PortfolioRepository @Inject constructor(
         // transactions (iOS 1652437, f5def5c8).
         val rowsBySecond = HashMap<String, MutableMap<Long, MutableList<PortfolioTransactionEntity>>>()
         val rowBySource = HashMap<String, MutableMap<String, PortfolioTransactionEntity>>()
-        fun sourceKey(address: String?, txId: String) = "${(address ?: "").lowercase()}|$txId"
+        // one transaction can be part sale, part transfer: a row of each (iOS 7eafb246)
+        fun sourceKey(address: String?, txId: String, isTransfer: Boolean) = "${(address ?: "").lowercase()}|$txId|$isTransfer"
         for (tx in existing) {
             rowsBySecond.getOrPut(tx.portfolioId) { HashMap() }
                 .getOrPut(Math.floorDiv(tx.timestampMillis, 1000L)) { mutableListOf() }
                 .add(tx)
-            tx.sourceTxId?.let { rowBySource.getOrPut(tx.portfolioId) { HashMap() }[sourceKey(tx.sourceAddress, it)] = tx }
+            tx.sourceTxId?.let { rowBySource.getOrPut(tx.portfolioId) { HashMap() }[sourceKey(tx.sourceAddress, it, PortfolioType.isTransfer(tx.type))] = tx }
         }
         val replaced = HashSet<String>()
 
@@ -1315,13 +1268,7 @@ class PortfolioRepository @Inject constructor(
             val token = fields[1].trim()
             if (!token.equals(trackedToken, ignoreCase = true)) continue
 
-            val typeRaw = fields[2].trim().lowercase()
-            // CoinMarketCap writes "Transfer In" / "Transfer Out"; both are a transfer here.
-            val type = when {
-                typeRaw == "buy" || typeRaw == "sell" || typeRaw == "transfer" -> typeRaw
-                typeRaw.startsWith("transfer") -> "transfer"
-                else -> continue
-            }
+            val type = PortfolioType.fromCsv(fields[2]) ?: continue
             val timestampMillis = try { dateFormat.parse(fields[0].trim())?.time } catch (e: Exception) { null } ?: continue
             val kas = parseLenientDouble(fields[4]) ?: continue
             val totalValue = parseLenientDouble(fields[5]) ?: continue
@@ -1353,8 +1300,12 @@ class PortfolioRepository @Inject constructor(
             val fileSourceTxId = field(fields, sourceTxIdIndex)
             // an export from before the transaction ID left the note (iOS e296b0d8, owner 2027-01-01)
             val notes = noteWithoutTransactionId(fileNotes, fileSourceTxId)
-            val match = fileSourceTxId?.let { rowBySource[portfolioId]?.get(sourceKey(fileSourceAddress, it)) }
-                ?.takeIf { it.id !in replaced }
+            val isTransfer = PortfolioType.isTransfer(type)
+            val match = fileSourceTxId?.let { txId ->
+                listOf(isTransfer, !isTransfer).firstNotNullOfOrNull { kind ->
+                    rowBySource[portfolioId]?.get(sourceKey(fileSourceAddress, txId, kind))?.takeIf { it.id !in replaced }
+                }
+            }
                 ?: rowsBySecond[portfolioId]?.get(Math.floorDiv(timestampMillis, 1000L))?.firstOrNull { row ->
                     row.id !in replaced && row.type == type && row.amountSompi == amountSompi
                 }

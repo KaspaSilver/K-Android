@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">。修正した金額：%1$d</string>
+    <string name="s57_transfer_in">移動（入）</string>
+    <string name="s57_transfer_out">移動（出）</string>
+    <string name="s57_transfer_out_footer">このポートフォリオにない自分の別のアドレスへ移動した KAS です。取得原価とともに保有量から外れ、売却としては数えません。</string>
+    <string name="s57_transfer_in_footer">このポートフォリオにない自分の別のアドレスから届いた KAS です。以前に移動した分は元の取得原価で戻り、残りはその日の価格で計算します。</string>
+    <string name="s57_add_address_footer">Kaspaアドレス、または@nameのようなユーザー名を入力してください。このアドレスで受け取った取引はすべて購入、送った取引はすべて売却として、その日の過去のKAS価格で記録されます。自分のアカウントの別のアドレスとの間で移動した KAS は移動として記録されます。後で同じアドレスを再度追加すると、前回のインポート以降の取引だけが取り込まれます。</string>
 </resources>

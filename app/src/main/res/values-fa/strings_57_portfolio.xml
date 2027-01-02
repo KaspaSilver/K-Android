@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. مبالغ اصلاح‌شده: %1$d</string>
+    <string name="s57_transfer_in">انتقال ورودی</string>
+    <string name="s57_transfer_out">انتقال خروجی</string>
+    <string name="s57_transfer_out_footer">KAS منتقل‌شده به نشانی دیگری از خودتان که در این سبد نیست. همراه با هزینه‌اش از دارایی شما خارج می‌شود و فروش به حساب نمی‌آید.</string>
+    <string name="s57_transfer_in_footer">KAS رسیده از نشانی دیگری از خودتان که در این سبد نیست. آنچه پیش‌تر خارج شده با همان هزینه برمی‌گردد و بقیه با قیمت همان روز حساب می‌شود.</string>
+    <string name="s57_add_address_footer">یک آدرس Kaspa یا نام کاربری مثل @name وارد کنید. هر تراکنش دریافتی در این آدرس خرید و هر تراکنش ارسالی فروش حساب می‌شود، با قیمت تاریخی KAS در همان روز. KAS جابه‌جاشده به نشانی دیگری از حساب شما یا از آن، انتقال است. افزودن دوباره‌ی همین آدرس در آینده فقط تراکنش‌های پیدا‌شده از آخرین ورود را وارد می‌کند.</string>
 </resources>

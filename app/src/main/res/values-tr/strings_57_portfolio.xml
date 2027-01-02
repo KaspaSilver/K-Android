@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. Düzeltilen tutarlar: %1$d</string>
+    <string name="s57_transfer_in">Gelen Aktarım</string>
+    <string name="s57_transfer_out">Giden Aktarım</string>
+    <string name="s57_transfer_out_footer">Bu portföyde olmayan başka bir adresine taşınan KAS. Maliyetiyle birlikte varlıklarından çıkar ve satış sayılmaz.</string>
+    <string name="s57_transfer_in_footer">Bu portföyde olmayan başka bir adresinden gelen KAS. Daha önce çıkanlar kendi maliyetiyle geri döner. Kalanı o günün fiyatıyla sayılır.</string>
+    <string name="s57_add_address_footer">Bir Kaspa adresi veya @name gibi bir kullanıcı adı gir. Bu adrese gelen her işlem alım, gönderilen her işlem satım olur ve o günün geçmiş KAS fiyatıyla fiyatlanır. Hesabındaki başka bir adrese giden ya da oradan gelen KAS bir aktarımdır. Aynı adresi daha sonra tekrar eklemek yalnızca son içe aktarmadan bu yana bulunan işlemleri içe aktarır.</string>
 </resources>

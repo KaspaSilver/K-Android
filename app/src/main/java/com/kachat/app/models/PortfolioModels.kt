@@ -27,7 +27,7 @@ data class PortfolioTransactionEntity(
     val id: String,
     val walletAddress: String = "",
     val portfolioId: String = "",
-    /** "buy" | "sell" | "transfer". A transfer is KAS moved between your own addresses - sent
+    /** One of [PortfolioType]. A transfer is KAS moved between your own addresses - sent
      *  away and brought back later, or between two wallets. A record only: it changes neither
      *  holdings nor cost basis nor profit, so marking both ends of a move as transfers keeps the
      *  portfolio right (iOS 7423330). */
@@ -56,6 +56,42 @@ data class PortfolioTransactionEntity(
      *  known (legacy rows are stamped on load, so that's only ever a moment). iOS `fiatIsIn`. */
     fun fiatIsIn(currencyCode: String): Boolean = fiatCurrency == null || fiatCurrency == currencyCode
 }
+
+/** [PortfolioTransactionEntity.type]'s values, iOS `PortfolioTransactionType`'s raw ones. */
+object PortfolioType {
+    const val BUY = "buy"
+    const val SELL = "sell"
+    const val TRANSFER = "transfer"
+    /** Kaspa that came from, or went to, another address of the same seed phrase that the portfolio doesn't
+     *  follow (iOS 7eafb246, owner 2027-01-01: a move isn't a sale). It changes the holdings, and its cost goes
+     *  with it: no proceeds, no profit. Written by an address import. */
+    const val TRANSFER_IN = "transferIn"
+    const val TRANSFER_OUT = "transferOut"
+
+    val all = listOf(BUY, SELL, TRANSFER, TRANSFER_IN, TRANSFER_OUT)
+
+    /** Moved between your own addresses, whichever way. */
+    fun isTransfer(type: String): Boolean = type != BUY && type != SELL
+
+    /** Its money is part of what was paid or taken out. What moved out takes its cost along instead. */
+    fun countsFiat(type: String): Boolean = type == BUY || type == SELL || type == TRANSFER_IN
+
+    /** [sompi] as it counts in the holdings: what left is negative, a transfer within the portfolio 0. */
+    fun signed(type: String, sompi: Long): Long = when (type) {
+        BUY, TRANSFER_IN -> sompi
+        SELL, TRANSFER_OUT -> -sompi
+        else -> 0L
+    }
+
+    /** The type a CSV's Type column names, any case: an export from here says "transferIn"; CoinMarketCap's
+     *  "Transfer In" and "Transfer Out" are both a plain transfer. Null for any other. */
+    fun fromCsv(text: String): String? {
+        val lowered = text.trim().lowercase()
+        return all.firstOrNull { it.lowercase() == lowered } ?: TRANSFER.takeIf { lowered.startsWith(it) }
+    }
+}
+
+val PortfolioTransactionEntity.signedSompi: Long get() = PortfolioType.signed(type, amountSompi)
 
 /** The Kaspa transaction this row is, shown on a row of its own (iOS e296b0d8, owner 2027-01-01). Null for one
  *  typed by hand, and for a ChangeNOW swap, whose id is the exchange's. */

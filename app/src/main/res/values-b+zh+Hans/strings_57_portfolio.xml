@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">。已更正金额：%1$d</string>
+    <string name="s57_transfer_in">转入</string>
+    <string name="s57_transfer_out">转出</string>
+    <string name="s57_transfer_out_footer">转到你自己另一个不在此投资组合中的地址的 KAS。它连同成本一起离开你的持仓，不算作卖出。</string>
+    <string name="s57_transfer_in_footer">从你自己另一个不在此投资组合中的地址转来的 KAS。之前转出的部分按原成本转回，其余按当天价格计算。</string>
+    <string name="s57_add_address_footer">输入 Kaspa 地址或用户名，例如 @name。该地址上每笔收到的交易都记为买入，每笔发出的交易都记为卖出，按当天的历史 KAS 价格计价。与你账户下其他地址之间转移的 KAS 记为转移。之后再次添加同一地址，只会导入自上次导入以来的交易。</string>
 </resources>

@@ -22,11 +22,12 @@ object PortfolioCurrencies {
     /**
      * True when a buy or sell's fiat amount is in another currency than [currencyCode], so its
      * sums can't be shown as one figure. Rows whose price is still loading are left out: they
-     * count 0 and the backfill prices them in the app currency. Transfers count nowhere. iOS
+     * count 0 and the backfill prices them in the app currency. Of transfers only one in counts
+     * (what came in is worth something that day). iOS
      * `PortfolioViewModel.hasFiatCurrencyMismatch`.
      */
     fun hasFiatCurrencyMismatch(transactions: List<PortfolioTransactionEntity>, currencyCode: String): Boolean =
-        transactions.any { tx -> tx.type != "transfer" && !isPricePending(tx.notes) && !tx.fiatIsIn(currencyCode) }
+        transactions.any { tx -> com.kachat.app.models.PortfolioType.countsFiat(tx.type) && !isPricePending(tx.notes) && !tx.fiatIsIn(currencyCode) }
 
     /** Fees saved before they carried their currency get [currencyCode], once - only priced ones
      *  (an unpriced fee is stamped when the backfill prices it). iOS `stampLegacyCurrencies`. */
@@ -39,13 +40,14 @@ object PortfolioCurrencies {
         if (activePortfolioId == null) return PortfolioFeeSummary()
         var totalKas = 0.0
         var totalFiat = 0.0
-        var count = 0
+        // several addresses can have paid for one transaction (iOS 7eafb246)
+        val transactions = HashSet<String>()
         var unpriced = 0
         var mismatch = false
         for (fee in fees) {
             if (fee.portfolioId != activePortfolioId) continue
             totalKas += fee.amountKas
-            count++
+            transactions += fee.txId
             val fiat = fee.fiatValue
             if (fiat != null) {
                 totalFiat += fiat
@@ -54,7 +56,19 @@ object PortfolioCurrencies {
                 unpriced++
             }
         }
-        return PortfolioFeeSummary(totalKas, totalFiat, count, unpriced, mismatch)
+        return PortfolioFeeSummary(totalKas, totalFiat, transactions.size, unpriced, mismatch)
+    }
+
+    /** The fees that come out of what [rows] hold: those their addresses paid, each once. An address with no row
+     *  left in the portfolio has none (iOS 7eafb246 `countedFees`). */
+    fun countedFees(fees: List<PortfolioFeeRecord>, rows: List<PortfolioTransactionEntity>): List<PortfolioFeeRecord> {
+        if (fees.isEmpty()) return emptyList()
+        val followed = rows.mapNotNullTo(HashSet()) { row -> row.sourceAddress?.let { row.portfolioId to it.lowercase() } }
+        val seen = HashSet<Pair<String, String>>()
+        return fees.filter { fee ->
+            val address = fee.sourceAddress.lowercase()
+            (fee.portfolioId to address) in followed && seen.add(address to fee.txId)
+        }
     }
 
     /**

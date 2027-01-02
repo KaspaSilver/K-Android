@@ -2,4 +2,9 @@
 <!-- K 5.7, from iPhone's own translations -->
 <resources>
     <string name="s57_amounts_corrected">. Montants corrigés : %1$d</string>
+    <string name="s57_transfer_in">Transfert entrant</string>
+    <string name="s57_transfer_out">Transfert sortant</string>
+    <string name="s57_transfer_out_footer">KAS déplacés vers une autre de vos adresses qui n\'est pas dans ce portefeuille. Ils quittent vos avoirs avec leur coût et ne comptent pas comme une vente.</string>
+    <string name="s57_transfer_in_footer">KAS venus d\'une autre de vos adresses qui n\'est pas dans ce portefeuille. Ce qui était sorti avant revient à son coût. Le reste compte au prix de ce jour-là.</string>
+    <string name="s57_add_address_footer">Saisissez une adresse Kaspa ou un nom d\'utilisateur comme @name. Chaque transaction reçue sur cette adresse devient un achat, chaque transaction envoyée une vente, au prix historique du KAS ce jour-là. Les KAS déplacés vers ou depuis une autre adresse de votre compte sont un transfert. Ajouter à nouveau la même adresse plus tard n\'importe que les transactions trouvées depuis la dernière importation.</string>
 </resources>
