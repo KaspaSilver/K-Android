@@ -208,9 +208,8 @@ fun AddToPortfolioSheet(
     // A swap paid in dollars carries its own price, used when the app counts in dollars too;
     // otherwise the day's price, as for any transaction (iOS 5d9bb760).
     var priceText by remember { mutableStateOf(PortfolioCandidateTransaction.presetPriceText(candidate, currencyCode).orEmpty()) }
-    // a swap's own note, else the transaction ID, as Import Address writes it (iOS bbb15042, owner
-    // 2026-12-04)
-    var notes by remember { mutableStateOf(candidate.presetNotes ?: candidate.txId) }
+    // the transaction ID has a row of its own, not the note (iOS e296b0d8, owner 2027-01-01)
+    var notes by remember { mutableStateOf(candidate.presetNotes.orEmpty()) }
     var isLookingUpPrice by remember { mutableStateOf(false) }
     var alreadyAdded by remember { mutableStateOf(false) }
     // Set on the first Confirm tap, so a second tap before the sheet closes adds nothing (iOS 5848fb0).
@@ -509,16 +508,14 @@ fun AddToPortfolioSheet(
                         }
 
                         Text(
-                            if (candidate.isSwap) stringResource(R.string.wallet_swap) else tr(R.string.kp_transaction_1a7b7),
+                            if (candidate.isSwap) stringResource(R.string.wallet_swap) else stringResource(R.string.transaction_id),
                             color = colors.textSecondary, fontSize = 12.sp,
                         )
-                        Text(
+                        com.kachat.app.ui.screens.MiddleEllipsisText(
                             candidate.txId,
-                            color = colors.textPrimary,
+                            color = colors.textSecondary,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             // Recording the txid is what lets a later add of the same transaction warn

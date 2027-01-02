@@ -142,6 +142,7 @@ import com.kachat.app.R
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.components.FloatingActionMenu
 import com.kachat.app.models.PortfolioTransactionEntity
+import com.kachat.app.models.transactionId
 import com.kachat.app.repository.isPricePending
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.components.panelMenuPress
@@ -2431,12 +2432,13 @@ private fun TransactionRow(
             }
             Text(dateStr, color = colors.textSecondary, fontSize = 12.sp)
             tx.notes?.takeIf { it.isNotEmpty() }?.let { notes ->
-                // a transaction ID is told apart by both its ends (iOS bbb15042)
-                if (notes == tx.sourceTxId) {
-                    com.kachat.app.ui.screens.MiddleEllipsisText(notes, color = colors.textSecondary, fontSize = 12.sp)
-                } else {
-                    Text(notes, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(notes, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // on a row of its own, never the note, told apart by both its ends (iOS e296b0d8, owner 2027-01-01)
+            tx.transactionId?.let { txId ->
+                com.kachat.app.ui.screens.MiddleEllipsisText(
+                    txId, color = colors.textSecondary, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                )
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -2522,7 +2524,8 @@ private fun TransactionDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = LocalAppColors.current.surface, shape = RoundedCornerShape(20.dp)) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Box {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (existing != null) tr(R.string.kp_edit_transaction_8172a) else tr(R.string.kp_add_transaction_ea77f), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
@@ -2619,6 +2622,9 @@ private fun TransactionDialog(
                 }
                 Spacer(Modifier.height(12.dp))
 
+                // a row of its own, never the note: a tap copies it (iOS e296b0d8, owner 2027-01-01)
+                existing?.transactionId?.let { TransactionIdRow(it) }
+
                 // A transfer has no fee: it is a record of your own KAS moving.
                 if (!isTransfer) {
                     com.kachat.app.ui.theme.IosTextField(
@@ -2697,6 +2703,9 @@ private fun TransactionDialog(
                     }
                 }
             }
+            // over the editor: its own window hides the app's toast
+            com.kachat.app.ui.screens.IosToastHost(Modifier.matchParentSize())
+            }
         }
     }
 
@@ -2710,6 +2719,31 @@ private fun TransactionDialog(
             }
         )
     }
+}
+
+/** The editor's Transaction ID row: the whole ID, copied by a tap. */
+@Composable
+private fun TransactionIdRow(txId: String) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val copied = stringResource(R.string.transaction_id_copied)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(LocalAppColors.current.surfaceVariant)
+            .clickable(onClickLabel = stringResource(R.string.copy_transaction_id)) {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(txId))
+                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                IosToasts.show(copied)
+            }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(stringResource(R.string.transaction_id), color = LocalAppColors.current.textSecondary, fontSize = 12.sp)
+        Text(txId, color = LocalAppColors.current.textPrimary, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    }
+    Spacer(Modifier.height(12.dp))
 }
 
 /** Date picker first, then a time picker, merged into one epoch-millis value in the local timezone. */

@@ -1825,7 +1825,7 @@ class SwapService @Inject constructor(
                 fiatValue = if (isDollar) otherAmount else 0.0,
                 currency = if (isDollar) "usd" else null,
                 timestampMillis = swap.createdAtMillis,
-                notes = if (swap.isTrestly) "kUSDT swap (Trestly) ${swap.id}" else "ChangeNOW swap ${swap.id}",
+                notes = if (swap.isTrestly) "kUSDT swap (Trestly)" else "ChangeNOW swap ${swap.id}",
             )
         }
 

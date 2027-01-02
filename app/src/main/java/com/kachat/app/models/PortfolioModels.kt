@@ -57,6 +57,32 @@ data class PortfolioTransactionEntity(
     fun fiatIsIn(currencyCode: String): Boolean = fiatCurrency == null || fiatCurrency == currencyCode
 }
 
+/** The Kaspa transaction this row is, shown on a row of its own (iOS e296b0d8, owner 2027-01-01). Null for one
+ *  typed by hand, and for a ChangeNOW swap, whose id is the exchange's. */
+val PortfolioTransactionEntity.transactionId: String? get() = transactionIdIn(sourceTxId)
+
+private fun transactionIdIn(sourceTxId: String?): String? =
+    sourceTxId?.substringAfterLast(':')
+        ?.takeIf { id -> id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } }
+
+/** [notes] without the transaction ID builds from 2026-12-04 to 2027-01-01 wrote there, alone, before the
+ *  price marker, or after a kUSDT swap's words. What somebody typed stays (iOS e296b0d8). */
+fun noteWithoutTransactionId(notes: String?, sourceTxId: String?): String? {
+    val id = transactionIdIn(sourceTxId) ?: return notes
+    return when {
+        notes == null || notes == id -> null
+        notes.startsWith("$id · ") -> notes.removePrefix("$id · ")
+        notes == "kUSDT swap (Trestly) $id" -> "kUSDT swap (Trestly)"
+        else -> notes
+    }
+}
+
+/** The row as it's read: [noteWithoutTransactionId]. */
+fun PortfolioTransactionEntity.withoutTransactionIdNote(): PortfolioTransactionEntity {
+    val note = noteWithoutTransactionId(notes, sourceTxId)
+    return if (note == notes) this else copy(notes = note)
+}
+
 /**
  * One of up to 5 named, independent buy/sell ledgers a wallet can have — e.g. "Investing",
  * "Long Term" — all still tracking the same on-chain wallet/address. Only the manually-entered

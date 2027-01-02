@@ -142,27 +142,8 @@ class PortfolioLedgerStore @Inject constructor(
     /** A ledger save the database refused, for Portfolio to say the change isn't saved. */
     val writeFailures: kotlinx.coroutines.flow.SharedFlow<Unit> = _writeFailures
 
+    /** A flag older builds kept (the transaction ID used to be in the note); only removed now. */
     private fun txIdNotesKey(walletAddress: String) = "txid_notes_" + walletAddress.replace(":", "_")
-
-    /**
-     * [walletAddress]'s rows imported from an address before their note held the transaction ID get
-     * it, once (iOS bbb15042 `fillTransactionIdNotesOnce`, owner 2026-12-04): a note deleted after
-     * that stays deleted.
-     */
-    suspend fun fillTransactionIdNotesOnce(walletAddress: String) = writeMutex.withLock {
-        if (walletAddress.isEmpty() || runCatching { listPrefs.getBoolean(txIdNotesKey(walletAddress), false) }.getOrDefault(false)) return@withLock
-        val dao = database.portfolioDao()
-        val now = System.currentTimeMillis()
-        val filled = dao.getAllTransactionsForWalletOnce(walletAddress)
-            .mapNotNull { com.kachat.app.repository.withTransactionIdNote(it)?.copy(updatedAtMillis = now) }
-        if (filled.isNotEmpty()) {
-            dao.insertAll(filled)
-            noteChanged()
-        }
-        runCatching { listPrefs.edit().putBoolean(txIdNotesKey(walletAddress), true).apply() }
-            .onFailure { Log.w(TAG, "Transaction ID notes mark not saved", it) }
-        Unit
-    }
 
     /** Deletes [ids] of [walletAddress]'s ledger. */
     suspend fun deleteTransactions(walletAddress: String, ids: Collection<String>) = writeMutex.withLock {

@@ -90,7 +90,7 @@ class KusdtSwapHistoryTest {
         assertEquals("buy", prefill!!.type)
         assertEquals(100.0, prefill.amountKas, 0.0)
         assertEquals(2.61, prefill.fiatValue, 0.0)
-        assertEquals("kUSDT swap (Trestly) $txid", prefill.notes)
+        assertEquals("kUSDT swap (Trestly)", prefill.notes)
         val buy = SwapService.kusdtSwapTransaction(txid, true, 10_000_000_000L, 2_610_000L, address, true, 9L)
         assertEquals("sell", SwapService.portfolioPrefill(buy)!!.type)
     }

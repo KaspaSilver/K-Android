@@ -363,13 +363,14 @@ class ColdStorageAddressDiscovery @Inject constructor(
         val moved: Boolean = false,
         /** What it is in K, told as the Explorer tells it ([historyKind]). */
         val kind: com.kachat.app.services.explorer.ExplorerTxKind? = null,
-        /** Every input's address as the REST API resolved it, lowercased ("" when it didn't), and
-         *  every output's address (lowercased) and amount: Portfolio's import reads change to the
-         *  account's own addresses from them (iOS f5def5c8 `PortfolioAddressImporter.direction`).
-         *  Filled by [getFullTransactionHistoryPaginated] only. */
-        val inputAddresses: List<String> = emptyList(),
+        /** Every input's address (lowercased, "" when the REST API didn't resolve it) and amount (null
+         *  when it didn't), and every output's: Portfolio's import counts from them what left the account
+         *  ([PortfolioImportAmounts]). Filled by [getFullTransactionHistoryPaginated] only. */
+        val inputs: List<Pair<String, Long?>> = emptyList(),
         val outputs: List<Pair<String, Long>> = emptyList(),
-    )
+    ) {
+        val inputAddresses: List<String> get() = inputs.map { it.first }
+    }
 
     /**
      * Whether a history fetch actually finished, alongside what it got.
@@ -505,7 +506,7 @@ class ColdStorageAddressDiscovery @Inject constructor(
                     }
                     AddressTransaction(
                         tx.transactionId, sent, amount, tx.blockTime, tx.feeSompi,
-                        inputAddresses = tx.inputs.map { it.previousOutpointAddress?.lowercase().orEmpty() },
+                        inputs = tx.inputs.map { it.previousOutpointAddress?.lowercase().orEmpty() to it.previousOutpointAmount },
                         // in the transaction's own order, the payment first (iOS 75f61141)
                         outputs = tx.outputs.withIndex().sortedBy { (at, output) -> output.index ?: at }
                             .map { (_, output) -> (output.scriptPublicKeyAddress?.lowercase().orEmpty()) to output.amount },
